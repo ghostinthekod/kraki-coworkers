@@ -1,0 +1,31 @@
+direction: right
+
+people: "Foo employees\n3,021 people" {class: person}
+mm: "Mattermost\nchat" {class: ext}
+plat: "Coworker platform" {
+  class: core
+  style.font-size: 18
+  style.bold: true
+  width: 220
+  height: 90
+}
+systems: "Foo systems" {
+  class: group
+  gitea: "Gitea\ncode, CODEOWNERS" {class: ext}
+  bs: "BookStack\nwiki" {class: ext}
+  rm: "Redmine\ntickets" {class: ext}
+}
+support: "Supporting services" {
+  class: group
+  kc: "Keycloak\nidentity" {class: ext}
+  llm: "LLM provider\nmodel API" {class: ext}
+}
+
+people -> mm: "@mention, DM,\n/coworker, Approve"
+mm -> plat: "bot WebSockets"
+plat -> mm: "replies, cards" {class: reply}
+plat -> systems.gitea: "reads as requester,\napproved writes"
+plat -> systems.bs
+plat -> systems.rm
+plat -> support.kc: "coworker logins"
+plat -> support.llm: "model calls"

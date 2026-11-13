@@ -1,0 +1,32 @@
+shape: sequence_diagram
+
+lee: "Lee\n(requester)" {class: person}
+mm: "Mattermost" {class: ext}
+in: "Event intake\n+ job queue" {class: core}
+rt: "Agent runtime" {class: core}
+ts: "Run token\nservice" {class: core}
+llm: "LLM" {class: ext}
+gw: "MCP gateway" {class: core}
+g: "Gitea MCP" {class: core}
+
+lee -> mm: "1  @eng-bot who owns api-gateway?"
+mm -> in: "2  posted event" {class: reply}
+in -> in: "3  not a bot, mentions it,\nnot off limits"
+in -> in: "4  enqueue post + coworker"
+in -> mm: "5  eyes reaction"
+
+in -> rt: "6  next job"
+rt -> ts: "7  token for this post"
+ts -> mm: "8  fetch post: author, channel"
+ts -> rt: "9  signed token, 15 min" {class: reply}
+
+rt -> llm: "10  question + this coworker's tools"
+llm -> rt: "11  call who_owns(api-gateway)" {class: reply}
+rt -> gw: "12  tool call + token"
+gw -> gw: "13  off limits? scope? audience?"
+gw -> g: "14  read CODEOWNERS\nSudo: lee.kowalski"
+g -> gw: "15  team-eng-api-gateway\n(was team-atlas)" {class: reply}
+gw -> rt: "16  result + source + date" {class: reply}
+rt -> llm: "17  tool result"
+llm -> rt: "18  answer with links" {class: reply}
+rt -> mm: "19  reply in thread"

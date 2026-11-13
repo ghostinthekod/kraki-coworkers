@@ -1,0 +1,45 @@
+direction: down
+
+start: "Where runs start" {
+  class: group
+  mm: "Mattermost\nmentions, DMs, threads" {class: ext}
+  sch: "Scheduler\nper-coworker times" {class: core}
+  wh: "Webhooks, polling\n(after v1)" {class: later}
+}
+
+core: "Coworker platform" {
+  class: group
+  intake: "Event intake\nbot WebSockets, catch-up" {class: core}
+  queue: "Job queue\none job per post + coworker" {class: queue}
+  runtime: "Agent runtime\nmodel loop per run" {class: core}
+  sts: "Run token service\nverifies post, signs token" {class: core}
+  setup: "Setup\n/coworker, dialogs" {class: core}
+  cfg: "Coworker config\nversioned" {class: store}
+  idmap: "Identity map" {class: store}
+}
+
+tools: "Tool layer" {
+  class: group
+  gw: "MCP gateway\nscope, audience, off-limits" {class: core}
+  servers: "One MCP server per system" {
+    class: inner
+    g: "Gitea MCP" {class: core}
+    r: "Redmine MCP" {class: core}
+    b: "BookStack MCP" {class: core}
+    m: "Mattermost MCP" {class: core}
+  }
+  audit: "Audit log" {class: store}
+}
+
+start.mm -> core.intake
+start.wh -> core.intake {class: soon}
+start.sch -> core.queue
+core.intake -> core.queue
+core.queue -> core.runtime
+core.runtime -> core.sts: "token"
+core.sts -> core.idmap
+core.sts -> core.cfg
+core.setup -> core.cfg
+core.runtime -> tools.gw: "tool calls"
+tools.gw -> tools.servers
+tools.gw -> tools.audit

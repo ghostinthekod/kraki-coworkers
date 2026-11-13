@@ -1,0 +1,32 @@
+direction: down
+
+compose: "Docker Compose, bound to 127.0.0.1" {
+  class: group
+
+  new: "Coworker platform (new)" {
+    class: inner
+    agent: "agent service\nintake, runtime, token service,\nsetup, scheduler" {class: core}
+    mcp: "MCP gateway\n+ 4 MCP servers" {class: core}
+    kc: "Keycloak" {class: core}
+  }
+
+  existing: "Existing Foo stack" {
+    class: inner
+    mm: "Mattermost 11.5" {class: ext}
+    gitea: "Gitea 1.24" {class: ext}
+    bs: "BookStack" {class: ext}
+    rm: "Redmine 6.0" {class: ext}
+    pg: "Postgres 16" {class: store}
+  }
+}
+
+llm: "LLM provider\n(outside)" {class: ext}
+
+compose.new.agent -> compose.existing.mm: "WebSockets, REST"
+compose.new.agent -> compose.new.mcp
+compose.new.agent -> compose.new.kc
+compose.new.agent -> compose.existing.pg: "queue, config, audit"
+compose.new.mcp -> compose.existing.gitea
+compose.new.mcp -> compose.existing.bs
+compose.new.mcp -> compose.existing.rm
+compose.new.agent -> llm

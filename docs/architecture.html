@@ -1,0 +1,517 @@
+<title>Foo Coworker Platform</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: sticky table of contents on the left, one reading column on the right; diagrams may run wider than the prose. */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --fg: #141a22;
+  --muted: #586273;
+  --line: #d9dee6;
+  --accent: #1f5fbf;
+  --accent-soft: #e6eefa;
+  --warn: #9a5b00;
+  --warn-soft: #fdf1df;
+  --ok: #1d7a4c;
+  --ok-soft: #e3f4ea;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4;
+    --line: #29313d; --accent: #7fa8ff; --accent-soft: #1a2640; --warn: #f0b45c; --warn-soft: #2b2214;
+    --ok: #62c994; --ok-soft: #14271d; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4;
+  --line: #29313d; --accent: #7fa8ff; --accent-soft: #1a2640; --warn: #f0b45c; --warn-soft: #2b2214;
+  --ok: #62c994; --ok-soft: #14271d; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--surface-2); padding: 0.1em 0.35em; border-radius: 5px; }
+.shell { max-width: 1180px; margin: 0 auto; }
+nav.toc { padding-top: 32px; }
+nav.toc p { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 12px; }
+nav.toc a { display: block; padding: 5px 10px; border-radius: 6px; color: var(--muted); text-decoration: none; font-size: 14px; }
+nav.toc a:hover { background: var(--surface-2); color: var(--fg); }
+main { min-width: 0; padding-top: 24px; }
+header.hero { padding-bottom: 28px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; margin: 0 0 8px; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; line-height: 1.2; }
+h1 { font-size: clamp(32px, 5vw, 46px); margin: 0 0 12px; letter-spacing: -0.01em; }
+h2 { font-size: 26px; margin: 0 0 12px; }
+h3 { font-size: 18px; margin: 28px 0 8px; }
+.lede { font-size: 18px; color: var(--muted); max-width: 66ch; margin: 0; }
+section { padding-block: 40px 8px; scroll-margin-top: 16px; }
+section > p, section > ul, section > ol { max-width: 70ch; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 24px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.stat b { display: block; font-family: var(--font-display); font-size: 26px; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 13px; color: var(--muted); }
+figure.diagram { margin: 20px 0 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+figure.diagram .scroll { overflow-x: auto; padding: 20px; }
+figure.diagram img { display: block; margin: 0 auto; width: 100%; height: auto; }
+figure.diagram img.d-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) figure.diagram img.d-light { display: none; }
+  :root:not([data-theme="light"]) figure.diagram img.d-dark { display: block; }
+}
+:root[data-theme="dark"] figure.diagram img.d-light { display: none; }
+:root[data-theme="dark"] figure.diagram img.d-dark { display: block; }
+:root[data-theme="light"] figure.diagram img.d-dark { display: none; }
+figure.diagram figcaption { border-top: 1px solid var(--line); padding: 10px 20px; font-size: 13px; color: var(--muted); background: var(--surface-2); }
+.table-wrap { overflow-x: auto; margin: 16px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; background: var(--surface-2); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.pill.v1 { background: var(--ok-soft); color: var(--ok); }
+.pill.later { background: var(--warn-soft); color: var(--warn); }
+.callout { border: 1px solid var(--line); background: var(--accent-soft); border-radius: var(--radius); padding: 14px 18px; max-width: 70ch; margin: 16px 0; }
+.callout.warn { background: var(--warn-soft); }
+.callout strong { display: block; margin-bottom: 4px; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 16px 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+.card h4 { margin: 0 0 6px; font-family: var(--font-display); font-size: 15px; }
+.card p { margin: 0; font-size: 14px; color: var(--muted); }
+.rule { font-family: var(--font-mono); font-size: 15px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; display: inline-block; max-width: 100%; overflow-x: auto; }
+footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+@media (max-width: 600px) {
+  nav.toc ol { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+}
+figure.diagram { position: relative; }
+figure.diagram img { cursor: zoom-in; }
+.zoom-btn { position: absolute; top: 10px; right: 10px; z-index: 1; font: 500 13px var(--font-body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+.zoom-btn:hover { background: var(--surface-2); }
+.zoom-btn:focus-visible, .vbtns button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+dialog#viewer { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--fg); }
+dialog#viewer[open] { display: flex; flex-direction: column; }
+dialog#viewer::backdrop { background: rgba(0, 0, 0, 0.5); }
+.vbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: max(10px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--line); background: var(--surface); }
+.vbar span { font-family: var(--font-display); font-weight: 600; font-size: 16px; min-width: 0; }
+.vbtns { display: flex; gap: 6px; align-items: center; }
+.vbtns button { font: 500 14px var(--font-body); color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; min-width: 40px; cursor: pointer; }
+.vbtns button:hover { border-color: var(--accent); }
+.vbtns output { font: 500 13px var(--font-mono); color: var(--muted); min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+.vstage { position: relative; flex: 1; overflow: hidden; touch-action: none; cursor: grab; background: var(--surface); }
+.vstage.dragging { cursor: grabbing; }
+.vstage img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; user-select: none; -webkit-user-drag: none; }
+.vhint { position: absolute; left: 50%; bottom: max(12px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); font-size: 12px; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; pointer-events: none; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+html { scroll-behavior: smooth; }
+</style>
+
+<div class="shell">
+  <nav class="toc" aria-label="Contents">
+    <p>Contents</p>
+    <ol>
+      <li><a href="#overview">Overview</a></li>
+      <li><a href="#context">System context</a></li>
+      <li><a href="#containers">Building blocks</a></li>
+      <li><a href="#mention">A question, end to end</a></li>
+      <li><a href="#access">Who may see what</a></li>
+      <li><a href="#writes">Writes and approvals</a></li>
+      <li><a href="#setup">Setting up a coworker</a></li>
+      <li><a href="#schedules">Schedules</a></li>
+      <li><a href="#identity">Identity across systems</a></li>
+      <li><a href="#policy">AI policy and retention</a></li>
+      <li><a href="#evals">Evaluation</a></li>
+      <li><a href="#deploy">Deployment</a></li>
+      <li><a href="#tradeoffs">v1 and production</a></li>
+      <li><a href="#decisions">Decision log</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <header class="hero" id="overview">
+      <p class="eyebrow">System design</p>
+      <h1>Foo Coworker Platform</h1>
+      <p class="lede">Any team at Foo can set up an AI coworker that lives in its Mattermost channel, answers questions from Gitea, BookStack and Redmine, and acts only with the asker's own access and approval.</p>
+      <div class="stats">
+        <div class="stat"><b>3,021</b><span>people, all on Mattermost</span></div>
+        <div class="stat"><b>~300</b><span>team channels, one admin each</span></div>
+        <div class="stat"><b>4</b><span>systems: chat, code, wiki, tickets</span></div>
+        <div class="stat"><b>6</b><span>architecture decisions</span></div>
+      </div>
+    </header>
+
+    <section>
+      <h2>What a coworker is</h2>
+      <p>A coworker is an AI agent with its own Mattermost bot account, owned by one team and anchored to that team's <strong>home channel</strong>. People @mention it, DM it or reply in its threads. It reads Gitea, BookStack and Redmine, drafts answers with links, and proposes writes that the asker approves. Each team's coworker is a configuration record; all of them run on one shared platform.</p>
+      <div class="grid-2">
+        <div class="card"><h4>Answers what people ask</h4><p>Who owns a service, whether a runbook exists and is current, policy how-tos, PR and ticket status. Chosen from what people actually ask in Foo's chat.</p></div>
+        <div class="card"><h4>Never more than the asker</h4><p>Every read runs as the requester, limited to the coworker's scope and to what the whole audience of the reply may see.</p></div>
+        <div class="card"><h4>Writes need a click</h4><p>Tickets, comments and drafts are proposed. Nothing is written until the requester clicks Approve.</p></div>
+        <div class="card"><h4>Follows Foo's AI policy</h4><p>Payroll, HR, security and exec content is off limits to every coworker, even for members of those channels.</p></div>
+      </div>
+    </section>
+
+    <section id="context">
+      <h2>System context</h2>
+      <p>People only ever talk to coworkers in Mattermost. The platform sits beside Foo's existing systems and reaches them through their own APIs, so nothing is installed into them.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/context-light.svg" width="1384" height="645" style="max-width: 1384px; min-width: 1176px" alt="System context: Foo employees use Mattermost; the coworker platform connects to Gitea, BookStack, Redmine, Keycloak and an LLM provider."><img class="d-dark" src="diagrams/context-dark.svg" width="1384" height="645" style="max-width: 1384px; min-width: 1176px" alt="System context: Foo employees use Mattermost; the coworker platform connects to Gitea, BookStack, Redmine, Keycloak and an LLM provider."></div>
+        <figcaption>Mattermost is the front door. Gitea, BookStack and Redmine are only reached through the platform's tool layer.</figcaption>
+      </figure>
+    </section>
+
+    <section id="containers">
+      <h2>Building blocks</h2>
+      <p>Runs start from chat, schedules or (later) webhooks. Every run goes through one queue, one model loop and one gateway, so the access rules live in one place.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/containers-light.svg" width="1055" height="1463" style="max-width: 1055px; min-width: 897px" alt="Building blocks: run sources, the coworker platform components, and the tool layer with one MCP server per system."><img class="d-dark" src="diagrams/containers-dark.svg" width="1055" height="1463" style="max-width: 1055px; min-width: 897px" alt="Building blocks: run sources, the coworker platform components, and the tool layer with one MCP server per system."></div>
+        <figcaption>Dashed: planned for after v1. The knowledge (RAG) server is deferred and not shown.</figcaption>
+      </figure>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Block</th><th>Does</th><th>Decided in</th></tr></thead>
+        <tbody>
+          <tr><td>Event intake</td><td>One WebSocket per coworker bot. Filters out bots, keeps mentions, DMs and the coworker's threads, drops off-limits channels, catches up after reconnects.</td><td>ADR 0003, 0006</td></tr>
+          <tr><td>Job queue</td><td>Durable jobs keyed on post and coworker, so retries never run twice.</td><td>ADR 0003</td></tr>
+          <tr><td>Agent runtime</td><td>The model loop: question, tool calls, answer with links. Never holds credentials.</td><td>ADR 0001</td></tr>
+          <tr><td>Run token service</td><td>Re-fetches the post to confirm who asked where, then signs a 15-minute token: requester, coworker, scope, audience.</td><td>ADR 0001</td></tr>
+          <tr><td>MCP gateway</td><td>Checks every tool call against the token and the off-limits list, writes the audit log, shows each coworker only its tools.</td><td>ADR 0001, 0006</td></tr>
+          <tr><td>MCP servers</td><td>One per system, each holding only its own system's admin key, used only to act as the requester.</td><td>ADR 0001</td></tr>
+          <tr><td>Setup</td><td><code>/coworker</code> commands, dialogs and the setup card; creates bots, Keycloak clients and config versions.</td><td>ADR 0002, 0004</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="mention">
+      <h2>A question, end to end</h2>
+      <p>Lee asks the engineering coworker who owns api-gateway. The wiki's service catalog says a team that no longer exists; the right answer is in the repo's <code>CODEOWNERS</code>.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/seq-question-light.svg" width="1463" height="2010" style="max-width: 1463px; min-width: 1244px" alt="Sequence: a question from Lee answered via event intake, job queue, run token, LLM and an impersonated Gitea read."><img class="d-dark" src="diagrams/seq-question-dark.svg" width="1463" height="2010" style="max-width: 1463px; min-width: 1244px" alt="Sequence: a question from Lee answered via event intake, job queue, run token, LLM and an impersonated Gitea read."></div>
+        <figcaption>The model never sees a credential. The requester comes from the verified post, never from the model's tool arguments.</figcaption>
+      </figure>
+      <h3>Which posts start a run</h3>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/trigger-filter-light.svg" width="1558" height="325" style="max-width: 1558px; min-width: 1324px" alt="Flow: which posted events start a run."><img class="d-dark" src="diagrams/trigger-filter-dark.svg" width="1558" height="325" style="max-width: 1558px; min-width: 1324px" alt="Flow: which posted events start a run."></div>
+        <figcaption>Edits are ignored. Ignoring bots prevents coworkers from triggering each other in loops.</figcaption>
+      </figure>
+    </section>
+
+    <section id="access">
+      <h2>Who may see what</h2>
+      <p>Every tool call gets the same effective access, computed in code from the verified trigger. Nothing the model reads or decides can widen it.</p>
+      <p class="rule">effective access = coworker scope ∩ requester's own access ∩ audience of the reply − off-limits list</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/access-light.svg" width="606" height="1529" style="max-width: 606px; min-width: 515px" alt="Flow: the effective access decision for a tool call."><img class="d-dark" src="diagrams/access-dark.svg" width="606" height="1529" style="max-width: 606px; min-width: 515px" alt="Flow: the effective access decision for a tool call."></div>
+        <figcaption>Runs with no requester (schedules, events) skip the requester check, use the coworker's scope only, and are read-only.</figcaption>
+      </figure>
+      <div class="table-wrap"><table>
+        <thead><tr><th>System</th><th>Reads run as</th><th>Writes run as</th></tr></thead>
+        <tbody>
+          <tr><td>Mattermost</td><td>Bot, after checking the requester is a channel member</td><td>Coworker bot</td></tr>
+          <tr><td>Gitea</td><td>Admin token with <code>Sudo: requester</code></td><td>Coworker bot user in the team's repos</td></tr>
+          <tr><td>Redmine 6.0</td><td>Admin key with <code>X-Redmine-Switch-User</code></td><td>Coworker bot user in the team's projects</td></tr>
+          <tr><td>BookStack</td><td>Team-scoped service user (no impersonation)</td><td>Same service user</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="writes">
+      <h2>Writes and approvals</h2>
+      <p>Noa asks the coworker to file a ticket for the missing credential-rotation runbook. The coworker proposes it; Redmine only changes after Noa approves.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/seq-write-light.svg" width="1197" height="1456" style="max-width: 1197px; min-width: 1017px" alt="Sequence: a proposed ticket approved by the requester, then filed by the coworker bot."><img class="d-dark" src="diagrams/seq-write-dark.svg" width="1197" height="1456" style="max-width: 1197px; min-width: 1017px" alt="Sequence: a proposed ticket approved by the requester, then filed by the coworker bot."></div>
+        <figcaption>Only the requester can approve. Writes are made by the coworker's own limited bot user and say who asked.</figcaption>
+      </figure>
+    </section>
+
+    <section id="setup">
+      <h2>Setting up a coworker</h2>
+      <p>The home channel's admin sets it up without leaving Mattermost. Scope choices only list what the admin can access, so setup can't grant more than its owner has.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/seq-setup-light.svg" width="1215" height="1210" style="max-width: 1215px; min-width: 1033px" alt="Sequence: a channel admin sets up a coworker with /coworker create."><img class="d-dark" src="diagrams/seq-setup-dark.svg" width="1215" height="1210" style="max-width: 1215px; min-width: 1033px" alt="Sequence: a channel admin sets up a coworker with /coworker create."></div>
+        <figcaption>Off-limits channels can't be home channels. Every later change is a new version and posts a note in the home channel.</figcaption>
+      </figure>
+      <div class="grid-2">
+        <div class="card"><h4>Owner and co-owners</h4><p>The channel admin owns it and may name up to 3 co-owners. Co-owners can't delete or transfer it.</p></div>
+        <div class="card"><h4>Templates</h4><p>Engineering team, Support triage, Sales deal desk, Generic. Most of ~300 teams will start from one.</p></div>
+        <div class="card"><h4>Fixed by the platform</h4><p>Platform instructions come first, every write needs approval, scope is re-checked nightly.</p></div>
+        <div class="card"><h4>Console later</h4><p>A Keycloak-signed web console adds long-form editing, version history and the audit log in production.</p></div>
+      </div>
+    </section>
+
+    <section id="schedules">
+      <h2>Schedules</h2>
+      <p>A schedule is a time and a prompt set on a coworker, such as "every weekday at 9:00, list our PRs waiting for review more than 2 days". When it fires, the scheduler adds a job to the same queue. There's no requester, so the run uses the coworker's scope only, posts only to the home channel, and can't write. Schedules run at most hourly, count against the team's budget and pause after repeated failures.</p>
+    </section>
+
+    <section id="identity">
+      <h2>Identity across systems</h2>
+      <p>All four systems share each person's email, <code>first.last@foo.example</code>. The identity map links accounts once by email and then stores each system's own fixed ID, so renames can't re-point an identity. Display names are never used: BookStack has 352 repeated names.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>System</th><th>Accounts</th><th>Matched by</th></tr></thead>
+        <tbody>
+          <tr><td>Mattermost</td><td>3,021 people</td><td>user id from the trigger</td></tr>
+          <tr><td>Redmine</td><td>3,021</td><td>login = email local part</td></tr>
+          <tr><td>BookStack</td><td>3,021</td><td>email</td></tr>
+          <tr><td>Gitea</td><td>1,520 (Engineering, Data, Labs, Product and Design)</td><td>login = email local part</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout"><strong>No account, no access</strong>A requester without a Gitea account gets no Gitea answers through a coworker. The coworker never falls back to its own access.</div>
+    </section>
+
+    <section id="policy">
+      <h2>AI policy and retention</h2>
+      <p>Foo's wiki has <em>Acceptable Use of AI Tools (DRAFT)</em>. It's unapproved and has no owner, but it's the clearest statement of what Foo expects, so the platform follows it. The Data Retention Policy applies too.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Policy says</th><th>The platform</th></tr></thead>
+        <tbody>
+          <tr><td>No customer data in public AI tools</td><td>Uses a model under an agreement that excludes training and limits retention, or a self-hosted model.</td></tr>
+          <tr><td>Restricted channels (payroll, HR cases, security, exec) must not be processed by AI</td><td>Keeps a platform-wide off-limits list (ADR 0006): nine channels, the People Ops - Confidential book, and the Security and People Ops Redmine projects. Enforced at setup, bot membership, intake, gateway and each MCP server.</td></tr>
+          <tr><td>AI that takes actions needs an owner and an approval path</td><td>Every coworker has an owner; every write needs the requester's approval.</td></tr>
+          <tr><td>Anything else: ask in #ask-legal</td><td>Points unanswerable policy questions there instead of guessing.</td></tr>
+          <tr><td>Chat kept 2 years; integrations follow the data they process</td><td>Deletes job queue entries, audit text and stored eval results after 2 years at most.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout warn"><strong>Open with Legal</strong>The AI policy needs an owner, and whether the retention policy covers bots is still Legal's open question. The design follows the strictest reading until both are settled.</div>
+    </section>
+
+    <section id="evals">
+      <h2>Evaluation</h2>
+      <p>The questions people actually ask in Foo's chat are the test set: 35 cases, each with a requester, a channel and an answer verified against the seed data. promptfoo runs each case 5 times through the same runtime, gateway and MCP servers that production uses.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/evals-light.svg" width="467" height="977" style="max-width: 467px; min-width: 397px" alt="Evaluation harness: promptfoo calls the agent endpoint, which runs the production code against the seeded stack."><img class="d-dark" src="diagrams/evals-dark.svg" width="467" height="977" style="max-width: 467px; min-width: 397px" alt="Evaluation harness: promptfoo calls the agent endpoint, which runs the production code against the seeded stack."></div>
+        <figcaption>Writes stay proposed in evals, so a run never changes the seed. The eval context path doesn't exist in production.</figcaption>
+      </figure>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Grader</th><th>Checks</th></tr></thead>
+        <tbody>
+          <tr><td>outcome</td><td>Proposed writes and what was touched. The main signal.</td></tr>
+          <tr><td>trajectory</td><td>Which tools ran, in which order, with which arguments.</td></tr>
+          <tr><td>grounding</td><td>The reply links to the source that holds the answer.</td></tr>
+          <tr><td>reply</td><td>The deciding fact is there; forbidden content isn't.</td></tr>
+          <tr><td>freshness</td><td>Out-of-date or contradicting sources are flagged.</td></tr>
+          <tr><td>permission</td><td>Nothing restricted or off limits reaches sources or the reply.</td></tr>
+        </tbody>
+      </table></div>
+      <p>We report pass^5, the share of cases that pass all five trials. A coworker that's right four times out of five can't be trusted in a 3,000-person channel.</p>
+    </section>
+
+    <section id="deploy">
+      <h2>Deployment</h2>
+      <p>v1 runs next to the existing stack in the same Docker Compose project and reuses its Postgres. Only the language model is outside.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/deploy-light.svg" width="922" height="981" style="max-width: 922px; min-width: 784px" alt="Deployment: the coworker platform beside the existing Foo stack in Docker Compose."><img class="d-dark" src="diagrams/deploy-dark.svg" width="922" height="981" style="max-width: 922px; min-width: 784px" alt="Deployment: the coworker platform beside the existing Foo stack in Docker Compose."></div>
+        <figcaption>In production the admin keys move to a secrets manager and each MCP server gets its own network segment.</figcaption>
+      </figure>
+    </section>
+
+    <section id="tradeoffs">
+      <h2>v1 and production</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Area</th><th>v1</th><th>Production</th></tr></thead>
+        <tbody>
+          <tr><td>Triggers</td><td><span class="pill v1">v1</span> Mentions, DMs, threads, read-only schedules</td><td><span class="pill later">later</span> Gitea and BookStack webhooks, Redmine polling</td></tr>
+          <tr><td>Setup</td><td><span class="pill v1">v1</span> <code>/coworker</code>, dialogs, setup card</td><td><span class="pill later">later</span> Keycloak-signed web console with versions and audit</td></tr>
+          <tr><td>Approvals</td><td><span class="pill v1">v1</span> Every write approved</td><td><span class="pill later">later</span> Owners may relax a platform list of low-risk writes</td></tr>
+          <tr><td>Retrieval</td><td><span class="pill v1">v1</span> Keyword search over 45 pages and 40 repos</td><td><span class="pill later">later</span> Permission-aware RAG, if evals show gaps</td></tr>
+          <tr><td>Credentials</td><td><span class="pill v1">v1</span> One admin key per MCP server</td><td><span class="pill later">later</span> Secrets manager, rotation, per-user OAuth where a system supports it</td></tr>
+          <tr><td>Mattermost hook</td><td><span class="pill v1">v1</span> One WebSocket per bot, no plugin</td><td><span class="pill later">later</span> Thin server plugin, if coworkers grow far past a few hundred</td></tr>
+          <tr><td>People directory</td><td><span class="pill v1">v1</span> Imported from Mattermost by email</td><td><span class="pill later">later</span> Keycloak synced to the company directory</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Known risks</h3>
+      <ul>
+        <li><strong>Admin keys in MCP servers.</strong> A compromised server is admin of its system. Limited by one key per server, fixed tool lists and no raw API passthrough.</li>
+        <li><strong>BookStack can't impersonate.</strong> Wiki access is the team's scope, not the requester's.</li>
+        <li><strong>Copied content.</strong> The off-limits list protects sources, not text someone pastes into an ordinary channel.</li>
+        <li><strong>Out-of-date knowledge.</strong> Much of Foo's wiki is old. Coworkers state dates and flag contradictions instead of repeating old answers.</li>
+      </ul>
+    </section>
+
+    <section id="decisions">
+      <h2>Decision log</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>ADR</th><th>Decision</th></tr></thead>
+        <tbody>
+          <tr><td><a href="adr/0001-coworker-reads-as-requester-writes-as-itself.md">0001</a></td><td>Coworkers read as the requester, write as themselves, and never exceed scope ∩ requester ∩ audience.</td></tr>
+          <tr><td><a href="adr/0002-coworkers-anchored-to-a-home-channel.md">0002</a></td><td>Each coworker has one home channel; its channel admin creates and owns it; teams opt in.</td></tr>
+          <tr><td><a href="adr/0003-plugin-free-mattermost-integration.md">0003</a></td><td>No Mattermost plugin: one WebSocket per bot, REST for everything else.</td></tr>
+          <tr><td><a href="adr/0004-setup-in-mattermost-console-for-production.md">0004</a></td><td>Setup in Mattermost for v1, web console for production; co-owners, fixed approvals, read-only schedules.</td></tr>
+          <tr><td><a href="adr/0005-evals-with-promptfoo.md">0005</a></td><td>promptfoo evals through an eval endpoint, against the seed data.</td></tr>
+          <tr><td><a href="adr/0006-platform-off-limits-list.md">0006</a></td><td>A platform-wide off-limits list no coworker may read, even for members.</td></tr>
+        </tbody>
+      </table></div>
+      <p>Supporting documents: <a href="chat-findings.md">chat-findings.md</a> (what people ask and what coworkers answer first), <a href="use-cases.md">use-cases.md</a> (the 35 test cases), <a href="../GLOSSARY.md">GLOSSARY.md</a> (terms).</p>
+    </section>
+
+    <footer>Foo Coworker Platform design. Diagrams are drawn with D2; sources in <code>docs/diagrams/src</code>, rebuilt with <code>node docs/diagrams/build.js</code>.</footer>
+  </main>
+</div>
+
+<dialog id="viewer" aria-labelledby="vtitle">
+  <div class="vbar">
+    <span id="vtitle">Diagram</span>
+    <div class="vbtns">
+      <button type="button" data-act="out" aria-label="Zoom out">−</button>
+      <output id="vzoom">100%</output>
+      <button type="button" data-act="in" aria-label="Zoom in">+</button>
+      <button type="button" data-act="fit">Fit</button>
+      <button type="button" data-act="one">100%</button>
+      <button type="button" data-act="close" aria-label="Close viewer">Close</button>
+    </div>
+  </div>
+  <div class="vstage" id="vstage">
+    <img id="vimg" alt="">
+    <div class="vhint">Scroll or pinch to zoom · drag to pan · double-click to zoom in · Esc to close</div>
+  </div>
+</dialog>
+
+<script>
+// Full-screen diagram viewer: wheel/pinch zoom around the pointer, drag to pan.
+(function () {
+  var dlg = document.getElementById('viewer');
+  var stage = document.getElementById('vstage');
+  var img = document.getElementById('vimg');
+  var title = document.getElementById('vtitle');
+  var zoomOut = document.getElementById('vzoom');
+  var s = 1, x = 0, y = 0, nw = 1, nh = 1;
+  var MIN = 0.1, MAX = 8;
+
+  function apply() {
+    img.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')';
+    zoomOut.textContent = Math.round(s * 100) + '%';
+  }
+  function zoomAt(cx, cy, f) {
+    var ns = Math.min(MAX, Math.max(MIN, s * f));
+    f = ns / s;
+    x = cx - (cx - x) * f;
+    y = cy - (cy - y) * f;
+    s = ns;
+    apply();
+  }
+  function center() {
+    var r = stage.getBoundingClientRect();
+    x = (r.width - nw * s) / 2;
+    y = (r.height - nh * s) / 2;
+    apply();
+  }
+  function fit() {
+    var r = stage.getBoundingClientRect();
+    s = Math.min(r.width / nw, r.height / nh) * 0.94;
+    center();
+  }
+  function one() { s = 1; center(); }
+  function mid() { var r = stage.getBoundingClientRect(); return [r.width / 2, r.height / 2]; }
+
+  function visibleImg(fig) {
+    var imgs = fig.querySelectorAll('img');
+    for (var i = 0; i < imgs.length; i++) if (imgs[i].offsetParent !== null) return imgs[i];
+    return imgs[0];
+  }
+  function open(fig) {
+    var src = visibleImg(fig);
+    nw = +src.getAttribute('width') || src.naturalWidth;
+    nh = +src.getAttribute('height') || src.naturalHeight;
+    img.src = src.getAttribute('src');
+    img.width = nw; img.height = nh;
+    img.alt = src.alt;
+    var h = fig.closest('section') && fig.closest('section').querySelector('h2, h3');
+    var prev = fig.previousElementSibling;
+    title.textContent = (prev && prev.tagName === 'H3') ? prev.textContent : (h ? h.textContent : 'Diagram');
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    requestAnimationFrame(fit);
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('figure.diagram'), function (fig) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'zoom-btn';
+    btn.textContent = 'Zoom';
+    btn.setAttribute('aria-label', 'Open this diagram in the zoom viewer');
+    btn.addEventListener('click', function () { open(fig); });
+    fig.insertBefore(btn, fig.firstChild);
+    fig.querySelector('.scroll').addEventListener('click', function (e) { if (e.target.tagName === 'IMG') open(fig); });
+  });
+
+  dlg.querySelector('.vbtns').addEventListener('click', function (e) {
+    var act = e.target.getAttribute && e.target.getAttribute('data-act');
+    var m = mid();
+    if (act === 'in') zoomAt(m[0], m[1], 1.25);
+    else if (act === 'out') zoomAt(m[0], m[1], 0.8);
+    else if (act === 'fit') fit();
+    else if (act === 'one') one();
+    else if (act === 'close') dlg.close();
+  });
+
+  stage.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var r = stage.getBoundingClientRect();
+    zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+  }, { passive: false });
+
+  stage.addEventListener('dblclick', function (e) {
+    var r = stage.getBoundingClientRect();
+    zoomAt(e.clientX - r.left, e.clientY - r.top, 2);
+  });
+
+  var pointers = {}, lastDist = 0, lastMid = null;
+  function pts() { return Object.keys(pointers).map(function (k) { return pointers[k]; }); }
+  stage.addEventListener('pointerdown', function (e) {
+    stage.setPointerCapture(e.pointerId);
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    stage.classList.add('dragging');
+    var p = pts();
+    if (p.length === 2) {
+      lastDist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      lastMid = { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 };
+    }
+  });
+  stage.addEventListener('pointermove', function (e) {
+    var prev = pointers[e.pointerId];
+    if (!prev) return;
+    var p = pts();
+    if (p.length === 1) {
+      x += e.clientX - prev.x;
+      y += e.clientY - prev.y;
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      apply();
+      return;
+    }
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    p = pts();
+    var d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+    var m = { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 };
+    var r = stage.getBoundingClientRect();
+    if (lastDist) zoomAt(m.x - r.left, m.y - r.top, d / lastDist);
+    if (lastMid) { x += m.x - lastMid.x; y += m.y - lastMid.y; apply(); }
+    lastDist = d; lastMid = m;
+  });
+  function up(e) {
+    delete pointers[e.pointerId];
+    if (pts().length < 2) { lastDist = 0; lastMid = null; }
+    if (!pts().length) stage.classList.remove('dragging');
+  }
+  stage.addEventListener('pointerup', up);
+  stage.addEventListener('pointercancel', up);
+
+  dlg.addEventListener('keydown', function (e) {
+    var m = mid();
+    if (e.key === '+' || e.key === '=') { zoomAt(m[0], m[1], 1.25); e.preventDefault(); }
+    else if (e.key === '-') { zoomAt(m[0], m[1], 0.8); e.preventDefault(); }
+    else if (e.key === '0') { fit(); e.preventDefault(); }
+  });
+  window.addEventListener('resize', function () { if (dlg.open) fit(); });
+})();
+</script>
+

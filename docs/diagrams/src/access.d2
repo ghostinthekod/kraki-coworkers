@@ -1,0 +1,26 @@
+direction: down
+
+a: "Tool call\nwith run token" {class: core}
+ol: "On the\noff-limits list?" {class: decision}
+sc: "In the coworker's\nscope?" {class: decision}
+ac: "Requester has an\naccount here?" {class: decision}
+w: "A write?" {class: decision}
+r: "Read as the requester\nSudo, Switch-User, membership" {class: core}
+au: "Visible to the\nwhole audience?" {class: decision}
+p: "Propose, wait for the\nrequester's approval" {class: core}
+ok: "Return with\nsource and date" {class: allow}
+drop: "Leave it out\nof the result" {class: refuse}
+no: "Refuse and audit" {class: refuse}
+
+a -> ol
+ol -> sc: "no"
+sc -> ac: "yes"
+ac -> w: "yes"
+w -> r: "no"
+w -> p: "yes"
+r -> au
+au -> ok: "yes"
+au -> drop: "no"
+ol -> no: "yes"
+sc -> no: "no"
+ac -> no: "no"

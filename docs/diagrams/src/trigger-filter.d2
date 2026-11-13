@@ -1,0 +1,19 @@
+direction: right
+
+e: "posted event" {class: core}
+b: "From a bot\nor system?" {class: decision}
+o: "Off-limits\nchannel?" {class: decision}
+m: "Mentions it, DM,\nor its thread?" {class: decision}
+d: "Already\nqueued?" {class: decision}
+q: "Enqueue\nand react" {class: allow}
+x: "Ignore" {class: refuse}
+
+e -> b
+b -> o: "no"
+o -> m: "no"
+m -> d: "yes"
+d -> q: "no"
+b -> x: "yes"
+o -> x: "yes"
+m -> x: "no"
+d -> x: "yes"

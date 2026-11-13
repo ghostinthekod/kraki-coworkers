@@ -1,0 +1,26 @@
+shape: sequence_diagram
+
+noa: "Noa\n(requester)" {class: person}
+mm: "Mattermost" {class: ext}
+rt: "Agent runtime" {class: core}
+gw: "MCP gateway" {class: core}
+r: "Redmine MCP" {class: core}
+
+noa -> mm: "1  file a ticket to write the\napi-gateway rotation runbook"
+mm -> rt: "2  intake, queue, token as before" {class: reply}
+rt -> gw: "3  propose create_ticket(Engineering, ...)"
+gw -> rt: "4  stored as proposed action" {class: reply}
+rt -> mm: "5  card with the draft: Approve / Reject"
+
+approval: "Only the requester can approve" {
+  class: group
+  noa -> mm: "6  clicks Approve"
+  mm -> rt: "7  button callback with Noa's user id"
+  rt -> rt: "8  clicker is the requester?\ntoken still valid?"
+}
+
+rt -> gw: "9  execute create_ticket"
+gw -> r: "10  create issue as coworker bot,\n\"requested by noa.tanaka\""
+r -> gw: "11  issue #612" {class: reply}
+gw -> rt: "12  done, audited" {class: reply}
+rt -> mm: "13  Filed #612, in the thread"

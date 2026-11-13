@@ -40,6 +40,10 @@ _Avoid_: Permissions, allow-list
 **Audience**:
 The people who will see a coworker's reply: the channel's members, or only the requester in a direct message.
 
+**Off-limits list**:
+Channels, books and projects that no coworker may read or act on for anyone, because Foo's AI policy excludes them from AI processing.
+_Avoid_: Blocklist, deny-list
+
 **Effective access**:
 What a single tool call may touch: coworker scope ∩ requester's access ∩ audience.
 

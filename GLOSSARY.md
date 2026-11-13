@@ -17,6 +17,9 @@ _Avoid_: Caller, user (when ambiguous with the coworker's bot user)
 **Owner**:
 The person accountable for a coworker's configuration and behaviour. Normally the channel admin of its home channel.
 
+**Co-owner**:
+A home-channel member the owner allows to edit a coworker, except deleting the coworker or transferring ownership.
+
 **Home channel**:
 The Mattermost channel a coworker belongs to. Its members are the coworker's team.
 _Avoid_: Team (when meaning a Mattermost team), workspace
@@ -45,6 +48,10 @@ What a single tool call may touch: coworker scope ∩ requester's access ∩ aud
 **Run**:
 One piece of work by a coworker, started by a post, a schedule or an external event.
 _Avoid_: Session, job, conversation
+
+**Schedule**:
+A standing instruction that makes a coworker run at set times with no requester, posting to its home channel.
+_Avoid_: Cron job, recurring task
 
 **Run token**:
 A short-lived credential for one run that states the requester, the coworker, the scope and the audience.

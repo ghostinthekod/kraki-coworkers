@@ -53,8 +53,31 @@ Teams need to create and configure a coworker: identity, instructions, scope, tr
 - **Configuration as code (YAML in a Gitea repo, reviewed through pull requests).** Rejected for team coworkers: Sales, Support, Finance, People, Legal, IT and Executive staff have no Gitea accounts. Used only for the platform's templates, which the platform team owns.
 - **Mirroring channel-admin status into Keycloak groups.** Rejected: it would go stale, so it's checked live instead.
 
-## Open questions (recommendation in brackets)
+## Further decisions
 
-- **Co-owners** who may edit besides the channel admin? [Yes, so a coworker doesn't stall when the owner is away.]
-- **Per-tool relaxation of write approvals**, e.g. commenting on our own PRs without approval? [Not in v1; production feature.]
-- **Schedules and event triggers in v1**, or mentions only? [Schedules yes, they're cheap. Event triggers later, since they need webhook registration and Redmine polling.]
+**Co-owners.**
+- The owner can name **up to 3 co-owners** from the home channel's members. Each team channel has exactly one admin, so without co-owners a coworker stalls when that person is away.
+- Co-owners can edit everything **except deleting the coworker or transferring ownership**.
+- The no-privilege-gain rule applies to whoever makes each change: a co-owner can only add resources they can access themselves.
+- Rejected:
+  - *owner only*: the coworker stalls whenever the owner is away, and system admins become the fallback for routine edits;
+  - *any channel member*: no clear accountability.
+
+**Write approvals.**
+- **Fixed in v1:** every write needs the requester's approval.
+- **Production:** owners may relax approval for a **platform-defined list of low-risk writes**, such as comments on in-scope issues and PRs. Creating, closing, merging, editing wiki pages and anything posted outside the home channel always need approval.
+- Rejected:
+  - *always fixed*: approving routine comments over and over trains people to click Approve without reading;
+  - *owner decides per tool from day one*: too easy to remove the main safeguard against prompt injection.
+
+**Triggers in v1.**
+- **Mentions, DMs, thread replies and schedules.**
+- A **schedule** is a cron-style time plus a prompt set on the coworker. When it fires, it puts a job in the same queue a mention does. It has no requester, so it:
+  - runs with the coworker's scope only;
+  - posts only to the home channel;
+  - is **read-only**, because nobody is there to approve a write;
+  - is limited to hourly at most, counts against the team's budget, and pauses itself after repeated failures.
+- **Event triggers come later:** Gitea and BookStack webhooks and Redmine polling. They need webhook registration per repo, polling and filtering so a busy repo doesn't start hundreds of runs. Event-triggered runs will follow the same no-requester rules.
+- Rejected:
+  - *mentions only*: schedules are cheap and cover the most-requested proactive work (digests, stale-PR lists);
+  - *everything in v1*: event plumbing is the most expensive part and not needed to prove the platform.

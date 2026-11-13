@@ -15,7 +15,14 @@ The person whose Mattermost post started a run. Their own access limits what the
 _Avoid_: Caller, user (when ambiguous with the coworker's bot user)
 
 **Owner**:
-The person accountable for a coworker's configuration and behaviour.
+The person accountable for a coworker's configuration and behaviour. Normally the channel admin of its home channel.
+
+**Home channel**:
+The Mattermost channel a coworker belongs to. Its members are the coworker's team.
+_Avoid_: Team (when meaning a Mattermost team), workspace
+
+**Service coworker**:
+A coworker owned by one team that serves a company-wide channel, such as an IT helpdesk coworker.
 
 **Person**:
 One human employee, linked to their accounts in every system.

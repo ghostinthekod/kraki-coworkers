@@ -1,0 +1,42 @@
+# OpenTelemetry Collector for the coworker platform (ADR 0005).
+# One trace pipeline, fanned out to:
+#   * Langfuse, the trace store (always, while the observability profile runs)
+#   * promptfoo's OTLP receiver, which the trajectory assertions read (only reachable while an
+#     eval runs; otherwise the export is retried briefly, then dropped)
+#   * debug (collector logs: `docker compose -p kraki logs otel-collector`)
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+      grpc:
+        endpoint: 0.0.0.0:4317
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 200
+  batch:
+    timeout: 200ms
+
+exporters:
+  debug:
+    verbosity: basic
+  otlphttp/langfuse:
+    endpoint: http://langfuse-web:3000/api/public/otel   # exporter appends /v1/traces
+    compression: none
+    headers:
+      Authorization: "Basic ${env:LANGFUSE_AUTH_B64}"
+      x-langfuse-ingestion-version: "4"   # Langfuse v4: ingest without the ~10 min delay
+  otlphttp/promptfoo:
+    endpoint: http://promptfoo:4319
+    compression: none
+    retry_on_failure:
+      max_elapsed_time: 30s
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug, otlphttp/langfuse, otlphttp/promptfoo]

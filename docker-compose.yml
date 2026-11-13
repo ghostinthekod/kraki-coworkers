@@ -180,7 +180,225 @@ services:
       - giteadata:/gitea
       - wikidata:/wiki
 
+  # ---------------------------------------------------------------------------
+  # Coworker platform (profile: platform). `cargo xtask up` starts it.
+  # ---------------------------------------------------------------------------
+  agent:
+    profiles: [platform]
+    build:
+      context: .
+      dockerfile: crates/agent/Dockerfile
+    image: foo/coworker-agent:dev
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      PLATFORM_ENV: eval
+      LLM_MODE: ${LLM_MODE:-openai}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:14b}
+      # Eval-only: lets promptfoo say who is asking (ADR 0005). Never set in production.
+      EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: coworker-agent
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"
+      RUST_LOG: info
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]   # the image has no curl
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # ---------------------------------------------------------------------------
+  # Observability (profile: observability, ADR 0005): OTel Collector + Langfuse.
+  # Adapted from Langfuse's own docker-compose.yml. Local-only defaults below are fine on
+  # 127.0.0.1 only; override any of them in .env before Langfuse's first start.
+  # ---------------------------------------------------------------------------
+  otel-collector:
+    profiles: [observability]
+    image: otel/opentelemetry-collector:0.115.0
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      LANGFUSE_AUTH_B64: ${LANGFUSE_AUTH_B64:-cGstbGYtbG9jYWw6c2stbGYtbG9jYWw=}   # base64(public:secret key)
+    volumes:
+      - ./deploy/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:14318:4318"   # host access for local runs (4318 is often taken)
+    depends_on:
+      langfuse-web:
+        condition: service_started
+
+  # One eval run (profile: eval): docker compose -p kraki --profile eval run --rm --use-aliases promptfoo
+  # `cargo xtask eval` wraps it. Results land in ./eval-results (gitignored).
+  promptfoo:
+    profiles: [eval]
+    image: ghcr.io/promptfoo/promptfoo:0.125.1
+    working_dir: /evals
+    entrypoint: ["sh", "/evals/run.sh"]
+    volumes:
+      - ./evals:/evals:ro
+      - ./eval-results:/out
+    environment:
+      RUN_NAME: ${RUN_NAME:-}
+      RUN_KIND: ${RUN_KIND:-eval}
+      EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
+      PROMPTFOO_CONFIG_DIR: /out/.promptfoo
+      PROMPTFOO_DISABLE_TELEMETRY: "1"
+      PROMPTFOO_DISABLE_UPDATE: "1"
+      PROMPTFOO_DISABLE_SHARING: "1"
+      PROMPTFOO_DISABLE_REMOTE_GENERATION: "true"
+      PROMPTFOO_TRACE_FETCH_MAX_ATTEMPTS: "10"
+      PROMPTFOO_TRACE_FETCH_RETRY_DELAY_MS: "1000"
+      LANGFUSE_HOST: http://langfuse-web:3000
+      LANGFUSE_AUTH_B64: ${LANGFUSE_AUTH_B64:-cGstbGYtbG9jYWw6c2stbGYtbG9jYWw=}
+      LANGFUSE_ENVIRONMENT: eval
+    depends_on:
+      agent:
+        condition: service_healthy
+
+  # Creates Langfuse's database on the existing Postgres (its init scripts only run on a fresh volume).
+  langfuse-db-init:
+    profiles: [observability]
+    image: postgres:16-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: mmpass
+    entrypoint:
+      - sh
+      - -c
+      - |
+        psql -h postgres -U mmuser -d mattermost -tc "SELECT 1 FROM pg_roles WHERE rolname='langfuse'" | grep -q 1 \
+          || psql -h postgres -U mmuser -d mattermost -c "CREATE USER langfuse WITH PASSWORD 'langfusepass'"
+        psql -h postgres -U mmuser -d mattermost -tc "SELECT 1 FROM pg_database WHERE datname='langfuse'" | grep -q 1 \
+          || psql -h postgres -U mmuser -d mattermost -c "CREATE DATABASE langfuse OWNER langfuse"
+
+  langfuse-worker:
+    profiles: [observability]
+    image: docker.langfuse.com/langfuse/langfuse-worker:4.77.0
+    restart: unless-stopped
+    depends_on: &langfuse-depends-on
+      langfuse-db-init:
+        condition: service_completed_successfully
+      minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    environment: &langfuse-env
+      NEXTAUTH_URL: http://localhost:3100
+      DATABASE_URL: postgresql://langfuse:langfusepass@postgres:5432/langfuse
+      SALT: ${LANGFUSE_SALT:-local-salt}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      TELEMETRY_ENABLED: "false"
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:-clickhouse}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:-miniosecret}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:-miniosecret}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: ${LANGFUSE_REDIS_PASSWORD:-myredissecret}
+
+  langfuse-web:
+    profiles: [observability]
+    image: docker.langfuse.com/langfuse/langfuse:4.77.0
+    restart: unless-stopped
+    depends_on: *langfuse-depends-on
+    ports:
+      - "127.0.0.1:3100:3000"   # 3000 is Gitea's
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-local-nextauth-secret}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:9090
+      LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: http://minio:9000
+      # Headless first-start provisioning: org, project, API keys and an admin user.
+      LANGFUSE_INIT_ORG_ID: foo-org
+      LANGFUSE_INIT_ORG_NAME: Foo
+      LANGFUSE_INIT_PROJECT_ID: foo-coworkers
+      LANGFUSE_INIT_PROJECT_NAME: foo-coworkers
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local}
+      LANGFUSE_INIT_USER_EMAIL: admin@foo.example
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_ADMIN_PASSWORD:-Foo-Admin-2026!}
+
+  clickhouse:
+    profiles: [observability]
+    image: clickhouse/clickhouse-server:26.8.36.3
+    restart: unless-stopped
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:-clickhouse}
+    volumes:
+      - lf_clickhouse:/var/lib/clickhouse
+      - lf_clickhouse_logs:/var/log/clickhouse-server
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    profiles: [observability]
+    image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: ${LANGFUSE_MINIO_PASSWORD:-miniosecret}
+    ports:
+      - "127.0.0.1:9090:9000"   # media links the browser opens
+    volumes:
+      - lf_minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  redis:
+    profiles: [observability]
+    image: valkey/valkey:8.0
+    restart: unless-stopped
+    command: ["valkey-server", "--requirepass", "${LANGFUSE_REDIS_PASSWORD:-myredissecret}", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - lf_redis:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "-a", "${LANGFUSE_REDIS_PASSWORD:-myredissecret}", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+
 volumes:
+  lf_clickhouse:
+  lf_clickhouse_logs:
+  lf_minio:
+  lf_redis:
   pgdata:
   mmdata:
   mmconfig:

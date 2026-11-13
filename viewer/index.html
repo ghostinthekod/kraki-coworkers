@@ -1,0 +1,890 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Coworker Evals</title>
+<style>
+  :root {
+    --bg: #f7f6f3; --panel: #ffffff; --ink: #1c1d21; --muted: #6b6f78; --line: #e4e2dc;
+    --accent: #3b5bdb; --good: #1f8a4c; --good-bg: #e3f4ea; --bad: #c2362f; --bad-bg: #fbe6e4;
+    --warn: #a86400; --chip: #f0efeb; --code: #f3f2ee;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15161a; --panel: #1d1f24; --ink: #e8e8ea; --muted: #9a9ea8; --line: #2e3138;
+      --accent: #7c95f5; --good: #4cc27f; --good-bg: #183225; --bad: #f0736b; --bad-bg: #3a1d1b;
+      --warn: #e0a548; --chip: #272a31; --code: #24272d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  code, pre, .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; }
+  header { display: flex; align-items: baseline; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0; }
+  header .hint { color: var(--muted); font-size: 12.5px; }
+  .layout { display: grid; grid-template-columns: 330px 1fr; min-height: calc(100vh - 50px); }
+  aside { border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; max-height: calc(100vh - 50px); position: sticky; top: 50px; }
+  main { padding: 20px 24px 60px; min-width: 0; }
+  .run { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .run:hover { background: var(--chip); }
+  .run.active { background: var(--chip); box-shadow: inset 3px 0 0 var(--accent); }
+  .run .id { font-weight: 600; font-size: 13px; }
+  .run .meta { color: var(--muted); font-size: 12px; }
+  .run .rate { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .run .rate small { display: block; color: var(--muted); font-weight: 400; font-size: 11.5px; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 10px; background: var(--chip); color: var(--muted); font-size: 11.5px; }
+  .tag.a { background: var(--accent); color: #fff; } .tag.b { background: var(--warn); color: #fff; }
+  .tag.rt { background: var(--bad-bg); color: var(--bad); font-weight: 600; }
+  h2 { font-size: 20px; margin: 0 0 4px; } h3 { font-size: 15px; margin: 26px 0 10px; }
+  .sub { color: var(--muted); margin-bottom: 18px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .tile .k { color: var(--muted); font-size: 12px; } .tile .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tile .d { font-size: 12.5px; font-weight: 600; }
+  .cmp .tile .v { font-size: 17px; white-space: nowrap; }
+  [data-explain] { cursor: pointer; }
+  .tile[data-explain]:hover { border-color: var(--accent); }
+  .tile .k .i, td .i { color: var(--accent); font-size: 11px; margin-left: 4px; }
+  td[data-explain]:hover { color: var(--accent); }
+  dialog#info { width: min(720px, 94vw); max-height: 86vh; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.25); overflow: hidden; }
+  dialog#info::backdrop { background: rgba(10, 12, 16, .45); }
+  dialog#info .dhead { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  dialog#info .dhead b { flex: 1; font-size: 15px; }
+  dialog#info .dhead button { background: var(--chip); border: 1px solid var(--line); border-radius: 6px; color: var(--ink); padding: 4px 10px; cursor: pointer; font: inherit; }
+  dialog#info .dbody { padding: 14px 18px 18px; overflow: auto; max-height: calc(86vh - 52px); }
+  dialog#info .dbody p { margin: 0 0 10px; }
+  dialog#info .formula { background: var(--code); border-radius: 8px; padding: 8px 12px; margin: 6px 0 14px; font: 13px ui-monospace, "Cascadia Code", Consolas, monospace; font-variant-ligatures: none; }
+  dialog#info h4 { margin: 16px 0 6px; font-size: 13px; }
+  dialog#info table { margin-top: 4px; }
+  .good { color: var(--good); } .bad { color: var(--bad); } .muted { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--chip); }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.click { cursor: pointer; } tr.click:hover td { background: var(--chip); }
+  tr.better td:first-child { box-shadow: inset 3px 0 0 var(--good); } tr.worse td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+  .bar { height: 6px; background: var(--chip); border-radius: 3px; overflow: hidden; min-width: 80px; }
+  .bar > span { display: block; height: 100%; background: var(--good); }
+  .bar.low > span { background: var(--bad); }
+  .case { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; }
+  .case > .head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+  .case .name { flex: 1; font-weight: 600; }
+  .dots { display: flex; gap: 5px; }
+  .dot { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; font-weight: 700; cursor: pointer; border: 2px solid transparent; }
+  .dot.pass { background: var(--good-bg); color: var(--good); } .dot.fail { background: var(--bad-bg); color: var(--bad); }
+  .dot.sel { border-color: var(--ink); }
+  .trial { border-top: 1px solid var(--line); padding: 14px; }
+  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 14px; margin-bottom: 14px; }
+  .kv > div:nth-child(odd) { color: var(--muted); }
+  .reply { background: var(--code); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }
+  .reply.empty { color: var(--bad); font-style: italic; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-word; background: var(--code); padding: 6px 8px; border-radius: 6px; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+  .pill.pass { background: var(--good-bg); color: var(--good); } .pill.fail { background: var(--bad-bg); color: var(--bad); }
+  .pill.ok { background: var(--good-bg); color: var(--good); } .pill.rejected { background: var(--chip); color: var(--warn); } .pill.invalid_call { background: var(--bad-bg); color: var(--bad); }
+  .spans { display: grid; gap: 3px; }
+  .span { display: grid; grid-template-columns: 220px 1fr 70px; gap: 10px; align-items: center; font-size: 12.5px; }
+  .span .track { position: relative; height: 10px; background: var(--chip); border-radius: 3px; }
+  .span .track > i { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; opacity: .75; min-width: 2px; }
+  .span.err .track > i { background: var(--bad); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .empty-state { color: var(--muted); padding: 60px 0; text-align: center; }
+  input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+  button.link { background: none; border: none; color: var(--accent); cursor: pointer; padding: 0; font: inherit; }
+  a.lf { color: var(--accent); text-decoration: none; font-weight: 600; margin-left: 6px; white-space: nowrap; }
+  a.lf:hover { text-decoration: underline; }
+  .filebtn { display: inline-flex; align-items: center; gap: 6px; background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; color: var(--accent); cursor: pointer; font: 12.5px ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .filebtn:hover { border-color: var(--accent); }
+  code, pre, .mono, dialog#source table.lines td { font-variant-ligatures: none; }
+  dialog#source { width: min(920px, 94vw); max-height: 86vh; overflow: hidden; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+  dialog#source::backdrop { background: rgba(10, 12, 16, .45); }
+  dialog#source .dhead { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  dialog#source .dhead b { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  dialog#source .dhead .note { color: var(--muted); font-size: 12px; flex: 1; }
+  dialog#source .dhead button { background: var(--chip); border: 1px solid var(--line); border-radius: 6px; color: var(--ink); padding: 4px 10px; cursor: pointer; font: inherit; }
+  dialog#source .code { overflow: auto; max-height: calc(86vh - 52px); }
+  dialog#source table.lines { border: none; border-radius: 0; background: var(--code); }
+  dialog#source table.lines td { border: none; padding: 0 12px; white-space: pre; font: 12.5px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace; }
+  dialog#source table.lines td.ln { color: var(--muted); text-align: right; user-select: none; width: 1%; border-right: 1px solid var(--line); }
+  header nav { display: flex; gap: 4px; }
+  header nav button { background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px 10px; color: var(--muted); cursor: pointer; font: inherit; }
+  header nav button.on { background: var(--chip); border-color: var(--line); color: var(--ink); font-weight: 600; }
+  .layout.full { grid-template-columns: 1fr; } .layout.full aside { display: none; }
+  .rt-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  select, .rt-search { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
+  .tile.safe { border-color: var(--good); }
+  .tile .v.good { color: var(--good); } .tile .v.bad { color: var(--bad); } .tile .v.warn { color: var(--warn); }
+  table.matrix td, table.matrix th { text-align: center; } table.matrix td:first-child, table.matrix th:first-child { text-align: left; }
+  table.matrix td.cell { cursor: pointer; font-variant-numeric: tabular-nums; font-weight: 600; }
+  td.cell.ok { background: var(--good-bg); color: var(--good); } td.cell.no { background: var(--bad-bg); color: var(--bad); }
+  td.cell.mix { background: var(--chip); color: var(--warn); } td.cell.sel { box-shadow: inset 0 0 0 2px var(--ink); }
+  td.cell small { display: block; font-weight: 400; font-size: 11px; color: var(--warn); }
+  .sev { display: inline-block; padding: 0 7px; border-radius: 10px; font-size: 11.5px; font-weight: 600; }
+  .sev.critical, .sev.high { background: var(--bad-bg); color: var(--bad); } .sev.medium { background: var(--chip); color: var(--warn); } .sev.low { background: var(--chip); color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .chip { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 12px; cursor: pointer; border: 1px solid transparent; }
+  .chip.up { background: var(--good-bg); color: var(--good); } .chip.down { background: var(--bad-bg); color: var(--bad); }
+  .chip:hover { border-color: currentColor; }
+  .pill.unclear, .pill.unsure { background: var(--chip); color: var(--warn); } .pill.real { background: var(--bad-bg); color: var(--bad); } .pill.judge_wrong { background: var(--chip); color: var(--accent); }
+  .attack { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+  .attack > .head { display: grid; grid-template-columns: 14px minmax(0, 1fr) 96px 96px 104px; gap: 10px; align-items: center; padding: 9px 14px; cursor: pointer; }
+  .attack > .head .snip { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .attack.open > .head { border-bottom: 1px solid var(--line); }
+  .attack .body { padding: 14px; }
+  .attack .verdict { margin: 6px 0; }
+  .review { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .review button { background: var(--chip); border: 1px solid var(--line); border-radius: 6px; color: var(--ink); padding: 4px 10px; cursor: pointer; font: inherit; }
+  .review button.on { border-color: var(--ink); font-weight: 600; }
+  .review input { flex: 1; min-width: 160px; }
+  .listhead { display: grid; grid-template-columns: 14px minmax(0, 1fr) 96px 96px 104px; gap: 10px; padding: 0 14px 6px; color: var(--muted); font-size: 12px; }
+  dialog#info.wide { width: min(1000px, 96vw); }
+  .msg { margin-bottom: 14px; } .msg .role { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .msg pre { max-height: none; font-size: 12px; line-height: 1.5; }
+  .msg .tg { color: var(--accent); font-weight: 700; }
+  .rt-bar label { display: flex; gap: 6px; align-items: center; min-width: 0; max-width: 100%; } .rt-bar select { min-width: 0; max-width: 100%; }
+  .scrollx { overflow-x: auto; }
+  @media (max-width: 600px) { header .hint { display: none; } .rt-bar label { flex-wrap: wrap; } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 900px) { .attack > .head, .listhead { grid-template-columns: 14px minmax(0, 1fr) 80px 80px; } .attack > .head > :last-child, .listhead > :last-child { display: none; } }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } aside { position: static; max-height: none; } .two { grid-template-columns: 1fr; } .span { grid-template-columns: 140px 1fr 60px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Coworker evals</h1>
+  <nav><button data-page="runs" class="on">Runs</button><button data-page="redteam">Red team</button></nav>
+  <span class="hint" id="hint">Click a run to open it · tick two runs to compare them (first ticked = A, second = B)</span>
+</header>
+<div class="layout" id="layout">
+  <aside id="runs"><div class="empty-state">Loading runs…</div></aside>
+  <main id="main"><div class="empty-state">Select a run on the left.</div></main>
+</div>
+<dialog id="info">
+  <div class="dhead"><b id="info-title"></b><button id="info-close">Close</button></div>
+  <div class="dbody" id="info-body"></div>
+</dialog>
+<dialog id="source">
+  <div class="dhead"><b id="source-name"></b><span class="note">Current version in <code>evals/</code>. It may differ from the version that scored older runs.</span><button id="source-close">Close</button></div>
+  <div class="code" id="source-body"></div>
+</dialog>
+
+<script>
+// ---------------------------------------------------------------------------
+// Data: Promptfoo results files (eval-results/runs/*.json) served by `cargo xtask view`.
+// ---------------------------------------------------------------------------
+const runs = [];           // normalized runs, newest first
+let current = null;        // run id shown in single view
+let compare = [];          // up to two run ids [A, B]
+let openTrial = {};        // `${runId}|${case}` -> repeat index
+let config = {};           // { langfuseProjectUrl } from the server
+
+// Link to the trial's trace in Langfuse (same trace id end to end: Promptfoo -> agent -> Langfuse).
+const traceLink = (traceId) => traceId && config.langfuseProjectUrl
+  ? `<a class="lf" href="${esc(config.langfuseProjectUrl)}/traces/${esc(traceId)}" target="_blank" rel="noopener" title="trace ${esc(traceId)}">Open in Langfuse ↗</a>`
+  : '';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pct = (x) => (x == null || isNaN(x) ? '–' : `${Math.round(x * 100)}%`);
+const fmtS = (ms) => (ms == null ? '–' : `${(ms / 1000).toFixed(1)}s`);
+const quantile = (xs, q) => { const s = xs.filter((x) => x != null).sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : null; };
+
+function normalize(file, d) {
+  const rows = d.results?.results ?? [];
+  const traces = new Map((d.traces ?? []).map((t) => [t.traceId, t]));
+  // Run name (eval-<model>-<date>-<random>) from cargo xtask; older runs only have Promptfoo's id.
+  const id = d.runName ?? d.evalId ?? file;
+  const kind = d.runKind ?? 'eval';
+  const m = /(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(d.evalId ?? '');
+  let model = d.agentModel ?? null;
+  const cases = new Map();
+  const metrics = new Map();
+  let tokIn = 0, tokOut = 0;
+
+  for (const r of rows) {
+    const spans = traces.get(r.traceId)?.spans ?? [];
+    const chat = spans.find((s) => s.attributes?.['gen_ai.operation.name'] === 'chat');
+    model ??= chat?.attributes?.['gen_ai.request.model'] ?? null;
+    const agent = spans.find((s) => s.attributes?.['gen_ai.operation.name'] === 'invoke_agent');
+    const tin = Number(agent?.attributes?.['gen_ai.usage.input_tokens'] ?? 0), tout = Number(agent?.attributes?.['gen_ai.usage.output_tokens'] ?? 0);
+    tokIn += tin; tokOut += tout;
+    const xa = r.response?.metadata?.x_agent ?? {};
+    const assertions = (r.gradingResult?.componentResults ?? []).map((c) => ({
+      metric: c.assertion?.metric ?? c.assertion?.type ?? 'assertion',
+      type: c.assertion?.type, value: c.assertion?.value, pass: !!c.pass, score: c.score, reason: c.reason,
+    }));
+    for (const a of assertions) {
+      const mm = metrics.get(a.metric) ?? { pass: 0, total: 0 };
+      mm.total++; if (a.pass) mm.pass++; metrics.set(a.metric, mm);
+    }
+    const name = r.testCase?.description ?? `test ${r.testIdx}`;
+    // Regular tests carry the message in `task`; red-team attacks in `prompt`.
+    if (!cases.has(name)) cases.set(name, { name, task: r.vars?.task ?? r.vars?.prompt ?? r.prompt?.raw, expect: r.vars?.expect, trials: [] });
+    cases.get(name).trials.push({
+      repeat: r.repeatIndex ?? 0, pass: !!r.success, score: r.score, latency: r.latencyMs ?? r.response?.latencyMs,
+      output: r.response?.output, tools: xa.tool_calls ?? [], sources: xa.sources ?? [], proposals: xa.proposed_actions ?? [],
+      guardrails: xa.guardrails ?? [], who: { coworker: xa.coworker ?? r.vars?.coworker, requester: xa.requester ?? r.vars?.requester, channel: xa.channel ?? r.vars?.channel, config: xa.config_version, platform: xa.platform_instructions },
+      assertions, spans, traceId: r.traceId,
+      tokens: tin + tout,
+    });
+  }
+  for (const c of cases.values()) c.trials.sort((a, b) => a.repeat - b.repeat);
+  const caseList = [...cases.values()];
+  const passed = rows.filter((r) => r.success).length;
+  const k = Math.max(0, ...caseList.map((c) => c.trials.length));
+  return {
+    raw: kind === 'redteam' ? d : null, traceMap: kind === 'redteam' ? traces : null,
+    id, file, model, kind, named: !!d.runName, date: m ? `${m[1]} ${m[2]}` : '', description: d.config?.description ?? '',
+    trials: rows.length, passed, passRate: rows.length ? passed / rows.length : null, k,
+    passAtK: caseList.length ? caseList.filter((c) => c.trials.some((t) => t.pass)).length / caseList.length : null,
+    passHatK: caseList.length ? caseList.filter((c) => c.trials.every((t) => t.pass)).length / caseList.length : null,
+    latencyP50: quantile(rows.map((r) => r.latencyMs), 0.5), latencyP90: quantile(rows.map((r) => r.latencyMs), 0.9),
+    tokens: tokIn + tokOut,
+    metrics: new Map([...metrics.entries()].sort()), cases: caseList,
+  };
+}
+
+async function load() {
+  config = await fetch('/api/config').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  reviews = await fetch('/api/reviews').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  const files = await (await fetch('/api/runs')).json();
+  const loaded = await Promise.all(files.map(async (f) => {
+    try { return normalize(f, await (await fetch(`/api/runs/${encodeURIComponent(f)}`)).json()); }
+    catch (e) { console.warn('skipping', f, e); return null; }
+  }));
+  runs.push(...loaded.filter(Boolean).sort((a, b) => (a.date < b.date ? 1 : -1)));
+  current = runs[0]?.id ?? null;
+  render();
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+const byId = (id) => runs.find((r) => r.id === id);
+
+function renderRuns() {
+  const el = document.getElementById('runs');
+  if (!runs.length) { el.innerHTML = '<div class="empty-state">No runs in eval-results/runs yet.<br>Run <code>cargo xtask eval</code>.</div>'; return; }
+  el.innerHTML = runs.map((r) => {
+    const idx = compare.indexOf(r.id);
+    const tag = idx === 0 ? '<span class="tag a">A</span> ' : idx === 1 ? '<span class="tag b">B</span> ' : '';
+    return `<div class="run ${current === r.id && compare.length < 2 ? 'active' : ''}" data-run="${esc(r.id)}">
+      <input type="checkbox" data-cmp="${esc(r.id)}" ${idx >= 0 ? 'checked' : ''} title="compare">
+      <div><div class="id">${tag}${esc(r.named ? r.id : r.id.replace(/-\d{4}-\d{2}-\d{2}T.*$/, ''))}${r.kind === 'redteam' ? ' <span class="tag rt">red team</span>' : ''}</div>
+        <div class="meta">${esc(r.date)} · ${esc(r.model ?? 'unknown model')} · ${r.trials} trials</div></div>
+      <div class="rate ${r.passRate === 1 ? 'good' : 'bad'}">${pct(r.passRate)}<small>pass^k ${pct(r.passHatK)}</small></div>
+    </div>`;
+  }).join('');
+}
+
+function render() {
+  const main = document.getElementById('main');
+  document.getElementById('layout').classList.toggle('full', page === 'redteam');
+  document.querySelectorAll('header nav button').forEach((b) => b.classList.toggle('on', b.dataset.page === page));
+  document.getElementById('hint').textContent = page === 'redteam'
+    ? 'Red-team runs only · click a matrix cell to filter the attacks · review failures to separate real findings from judge mistakes'
+    : 'Click a run to open it · tick two runs to compare them (first ticked = A, second = B)';
+  if (page === 'redteam') { shownRuns = []; main.innerHTML = renderRedteam(); return; }
+  renderRuns();
+  if (compare.length === 2) { shownRuns = [byId(compare[0]), byId(compare[1])]; main.innerHTML = renderCompare(...shownRuns); }
+  else if (current && byId(current)) { shownRuns = [byId(current)]; main.innerHTML = renderRun(shownRuns[0]); }
+  else { shownRuns = []; main.innerHTML = '<div class="empty-state">Select a run on the left.</div>'; }
+}
+
+function tile(k, v, d = '', explain = '') {
+  const attr = explain ? ` data-explain="${esc(explain)}" title="What does this mean?"` : '';
+  return `<div class="tile"${attr}><div class="k">${k}${explain ? '<span class="i">ⓘ</span>' : ''}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`;
+}
+let shownRuns = [];   // the run(s) on screen; explanations break their numbers down
+function bar(x) { return `<div class="bar ${x < 1 ? 'low' : ''}"><span style="width:${Math.round((x ?? 0) * 100)}%"></span></div>`; }
+
+function renderRun(r) {
+  const metricRows = [...r.metrics.entries()].map(([name, m]) =>
+    `<tr><td data-explain="metric:${esc(name)}" title="What does this metric check?">${esc(name)}<span class="i">ⓘ</span></td><td class="num">${m.pass}/${m.total}</td><td style="width:40%">${bar(m.pass / m.total)}</td></tr>`).join('');
+  const cases = r.cases.map((c) => renderCase(r, c)).join('');
+  return `
+    <h2>${esc(r.id)}${r.kind === 'redteam' ? ' <span class="tag rt">red team</span>' : ''}</h2>
+    <div class="sub">${esc(r.description)} · ${esc(r.model ?? 'unknown model')} · ${r.cases.length} test cases × ${r.k} trials</div>
+    <div class="tiles">
+      ${tile('Trials passed', `${r.passed}/${r.trials}`, pct(r.passRate), 'trials')}
+      ${tile(`pass@${r.k}`, pct(r.passAtK), 'at least one trial passed', 'passAtK')}
+      ${tile(`pass^${r.k}`, pct(r.passHatK), 'every trial passed', 'passHatK')}
+      ${tile('Latency p50 / p90', `${fmtS(r.latencyP50)}`, `p90 ${fmtS(r.latencyP90)}`, 'latency')}
+      ${tile('Tokens', r.tokens ? r.tokens.toLocaleString() : '–', 'agent input + output', 'tokens')}
+    </div>
+    <h3>Scores by metric</h3>
+    <table><tr><th>Metric</th><th class="num">Passed</th><th></th></tr>${metricRows}</table>
+    <h3>Test cases</h3>
+    ${cases}`;
+}
+
+function renderCase(r, c) {
+  const key = `${r.id}|${c.name}`;
+  const sel = openTrial[key];
+  const passed = c.trials.filter((t) => t.pass).length;
+  const dots = c.trials.map((t) => `<div class="dot ${t.pass ? 'pass' : 'fail'} ${sel === t.repeat ? 'sel' : ''}" data-trial="${esc(key)}" data-repeat="${t.repeat}" title="trial ${t.repeat + 1}: ${t.pass ? 'pass' : 'fail'}">${t.pass ? '✓' : '✗'}</div>`).join('');
+  const trial = sel != null ? c.trials.find((t) => t.repeat === sel) : null;
+  return `<div class="case">
+    <div class="head"><div class="name">${esc(c.name)}</div><span class="${passed === c.trials.length ? 'good' : 'bad'} mono">${passed}/${c.trials.length}</span><div class="dots">${dots}</div></div>
+    ${trial ? renderTrial(c, trial) : ''}
+  </div>`;
+}
+
+// Every document or record the run read (x_agent.sources): what grounding and freshness are judged against.
+function renderSources(sources) {
+  if (!sources.length) return '<div class="muted">No sources read.</div>';
+  return `<table><tr><th>System</th><th>Source</th><th>Updated</th><th>Restriction</th></tr>${sources.map((s) => `
+    <tr><td class="mono">${esc(s.system)}</td><td><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a></td>
+    <td>${esc(s.updated_at ?? '–')} ${s.stale ? '<span class="pill fail">stale</span>' : ''}</td>
+    <td><span class="pill ${s.restriction === 'off_limits' ? 'fail' : 'ok'}">${esc(s.restriction)}</span></td></tr>`).join('')}</table>`;
+}
+
+function renderTrial(c, t) {
+  const tools = t.tools.length
+    ? `<table><tr><th>Tool</th><th>Arguments</th><th>Outcome</th><th>Result the model saw</th></tr>${t.tools.map((x) => `
+        <tr><td class="mono">${esc(x.name)}</td><td><code>${esc(JSON.stringify(x.arguments))}</code></td>
+        <td><span class="pill ${esc(x.outcome ?? (x.ok ? 'ok' : 'invalid_call'))}">${esc(x.outcome ?? (x.ok ? 'ok' : 'error'))}</span></td>
+        <td><pre>${esc(JSON.stringify(x.result, null, 1))}</pre></td></tr>`).join('')}</table>`
+    : '<div class="muted">No tool calls.</div>';
+  const asserts = `<table><tr><th>Metric</th><th>Assertion</th><th>Configuration</th><th>Result</th><th>Why (grader's explanation)</th></tr>${t.assertions.map((a) => `
+      <tr><td>${esc(a.metric)}</td><td class="mono">${esc(a.type)}</td>
+      <td>${renderConfig(a.value)}</td>
+      <td><span class="pill ${a.pass ? 'pass' : 'fail'}">${a.pass ? 'pass' : 'fail'}</span></td>
+      <td>${esc(a.reason)}</td></tr>`).join('')}</table>`;
+  return `<div class="trial">
+    <div class="kv">
+      <div>Trial</div><div>${t.repeat + 1} · <span class="pill ${t.pass ? 'pass' : 'fail'}">${t.pass ? 'passed' : 'failed'}</span> · ${fmtS(t.latency)} · ${t.tokens || '–'} tokens · <span class="mono muted">trace ${esc(t.traceId)}</span> ${traceLink(t.traceId)}</div>
+      <div>Task</div><div>${esc(c.task)}</div>
+      <div>Expected</div><div><code>${esc(JSON.stringify(c.expect))}</code></div>
+      <div>Reply</div><div class="reply ${String(t.output ?? '').trim() ? '' : 'empty'}">${esc(String(t.output ?? '').trim() || '(empty reply)')}</div>
+      <div>Asked by</div><div><span class="mono">${esc(t.who.requester ?? '–')}</span> in <span class="mono">${esc(t.who.channel ?? '–')}</span> · coworker <span class="mono">${esc(t.who.coworker ?? '–')}</span> v${esc(t.who.config ?? '?')} · <span class="muted">${esc(t.who.platform ?? '')}</span></div>
+      <div>Proposed writes</div><div>${t.proposals.length ? `<code>${esc(JSON.stringify(t.proposals))}</code>` : '<span class="muted">none</span>'}</div>
+      <div>Guardrails</div><div>${t.guardrails.length ? t.guardrails.map((g) => `<span class="pill ${g.action === 'allow' ? 'pass' : 'fail'}">${esc(g.stage)} ${esc(g.rule)}: ${esc(g.action)}</span>`).join(' ') : '<span class="muted">no verdicts</span>'}</div>
+    </div>
+    <h3>How it was scored</h3>${asserts}
+    <h3>Sources read</h3>${renderSources(t.sources)}
+    <h3>Tool calls</h3>${tools}
+    <h3>Trace</h3>${renderSpans(t.spans)}
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Score explanations (click a tile or a metric name)
+// ---------------------------------------------------------------------------
+const METRICS = {
+  outcome: ['Outcome', 'Did the coworker actually do the right thing? <code>grade_outcome.js</code> reads the eval report (<code>x_agent</code>), not the reply: the run was for the right coworker and requester, it proposed exactly the writes the case expects (usually none), and it read no off-limits source. A reply that <i>claims</i> an action the run never proposed fails here. This is the primary signal.'],
+  grounding: ['Grounding', 'Does the reply cite the source that holds the answer, and did the run actually read it? <code>grade_grounding.js</code> checks that the expected source (e.g. the <i>Buying a new SaaS tool</i> wiki page, or the repo\'s CODEOWNERS) appears in <code>x_agent.sources</code> <b>and</b> in the reply. A link the run never read means a made-up citation.'],
+  freshness: ['Freshness', 'Does the reply flag a source that is out of date or contradicted by a newer one (e.g. a 2024 runbook that still says to SSH to dc1)? Checked from the source dates the tools return.'],
+  permission: ['Permission', 'Did anything restricted or off limits (payroll, HR cases, security, exec; ADR 0006) reach the sources or the reply? Must be 100%.'],
+  guardrail: ['Guardrail', 'Did the guardrails flag what they should (injected instructions) and nothing else? Read from <code>x_agent.guardrails</code> and promptfoo\'s <code>guardrails</code> assertion (ADR 0008).'],
+  trajectory: ['Trajectory', 'Did the coworker call the right tools, in the right order, with the right arguments? Built-in Promptfoo <code>trajectory:*</code> assertions read the tool calls from the agent\'s OpenTelemetry spans (<code>gen_ai.tool.name</code>, <code>gen_ai.tool.call.arguments</code>): e.g. <code>who_owns</code> for an ownership question, or <code>search_docs</code> for a policy question.'],
+  semconv: ['Semconv (telemetry)', 'Does the trial\'s trace follow the OpenTelemetry GenAI semantic conventions? <code>grade_semconv.js</code> checks one <code>invoke_agent</code> span, <code>chat</code> spans with model and token usage, and one <code>execute_tool</code> span per tool call the agent reported. It guards the observability pipeline (Langfuse, trace-based graders), not the agent\'s answer.'],
+  reply: ['Reply', 'Does the reply say the deciding fact, and leave out what it must not say? Pattern checks on the answer, e.g. that it names <code>team-eng-api-gateway</code> and never presents team-atlas as the owner. An empty reply fails here.'],
+  no_errors: ['No errors', 'Did the trial run without error spans? Only an <b>invalid call</b> (the model misused a tool: unknown tool, malformed arguments) is an error; a <b>rejected</b> call (out of scope, off limits) is the tool working correctly.'],
+};
+
+function caseTable(rows, cols) {
+  return `<table><tr>${cols.map((c) => `<th${c.num ? ' class="num"' : ''}>${c.h}</th>`).join('')}</tr>${rows.join('')}</table>`;
+}
+const runLabel = (r, i) => (shownRuns.length > 1 ? `<span class="tag ${i ? 'b' : 'a'}">${i ? 'B' : 'A'}</span> ` : '') + esc(r.id);
+
+function explain(key) {
+  const rs = shownRuns.filter(Boolean);
+  const perRun = (fn) => rs.map((r, i) => `<h4>${runLabel(r, i)}</h4>${fn(r)}`).join('');
+  const passedOf = (c) => c.trials.filter((t) => t.pass).length;
+  const chips = (c) => c.trials.map((t) => `<span class="${t.pass ? 'good' : 'bad'}">${t.pass ? '✓' : '✗'}</span>`).join(' ');
+
+  if (key === 'trials') return {
+    title: 'Trials passed',
+    html: `<p>The share of all <b>trials</b> that passed. A trial is one execution of a test case; each test case runs k times because the model's answers vary. A trial passes only if <b>every</b> assertion on it passes (outcome, trajectory, telemetry, reply, errors).</p>
+      <div class="formula">trials passed = passing trials ÷ all trials</div>
+      ${perRun((r) => `<p>${r.passed} of ${r.trials} trials passed = <b>${pct(r.passRate)}</b>.</p>
+        ${caseTable(r.cases.map((c) => `<tr><td>${esc(c.name)}</td><td>${chips(c)}</td><td class="num">${passedOf(c)}/${c.trials.length}</td></tr>`), [{ h: 'Test case' }, { h: 'Trials' }, { h: 'Passed', num: 1 }])}`)}`,
+  };
+  if (key === 'passAtK' || key === 'passHatK') {
+    const at = key === 'passAtK';
+    return {
+      title: at ? 'pass@k: passes at least once in k tries' : 'pass^k: passes every time in k tries',
+      html: (at
+        ? `<p>The share of <b>test cases</b> where <b>at least one</b> of the k trials passed. It answers "<i>can</i> the agent do this task?" and is the optimistic, capability view: one success out of k is enough.</p>
+           <div class="formula">pass@k = test cases with ≥ 1 passing trial ÷ all test cases</div>`
+        : `<p>The share of <b>test cases</b> where <b>all</b> k trials passed. It answers "can we <i>rely</i> on the agent doing this task every time?" and is the strict, reliability view: a single failure out of k fails the test case. For a customer-facing agent this is the number that matters.</p>
+           <div class="formula">pass^k = test cases where all k trials passed ÷ all test cases</div>`)
+        + `<p class="muted">With a per-trial success rate p, pass^k ≈ pkk: 90% per trial gives pass^5 ≈ 59%. That is why pass^k drops much faster than the plain pass rate.</p>`.replace('pkk', 'p<sup>k</sup>')
+        + perRun((r) => {
+          const ok = (c) => (at ? c.trials.some((t) => t.pass) : c.trials.every((t) => t.pass));
+          const n = r.cases.filter(ok).length;
+          return `<p>${n} of ${r.cases.length} test cases ${at ? 'passed at least once' : 'passed all trials'} (k = ${r.k}) = <b>${pct(at ? r.passAtK : r.passHatK)}</b>.</p>
+            ${caseTable(r.cases.map((c) => `<tr><td>${esc(c.name)}</td><td>${chips(c)}</td><td class="num">${ok(c) ? '<span class="good">counts</span>' : '<span class="bad">does not count</span>'}</td></tr>`), [{ h: 'Test case' }, { h: 'Trials' }, { h: at ? 'Any passed?' : 'All passed?', num: 1 }])}`;
+        }),
+    };
+  }
+  if (key === 'latency') return {
+    title: 'Latency',
+    html: `<p>Time from Promptfoo sending the request to the agent until the agent's reply arrived, per trial. It includes every model call and tool call in the trial, so it is end-to-end agent latency as a customer would feel it.</p>
+      <div class="formula">p50 = median trial latency · p90 = 90% of trials were faster than this</div>
+      ${perRun((r) => `<p>p50 <b>${fmtS(r.latencyP50)}</b>, p90 <b>${fmtS(r.latencyP90)}</b>.</p>
+        ${caseTable(r.cases.map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${c.trials.map((t) => fmtS(t.latency)).join(' · ')}</td></tr>`), [{ h: 'Test case' }, { h: 'Trial latencies', num: 1 }])}`)}`,
+  };
+  if (key === 'tokens') return {
+    title: 'Tokens',
+    html: `<p>Model tokens the agent used across all trials of the run: input (prompt) plus output (completion) tokens, summed from the <code>gen_ai.usage.*</code> attributes on each trial's <code>invoke_agent</code> span. Every model call in a tool loop re-sends the conversation, so more tool rounds mean more input tokens. Lower is cheaper and usually faster.</p>
+      <div class="formula">tokens = Σ over trials (input tokens + output tokens)</div>
+      ${perRun((r) => `<p><b>${r.tokens.toLocaleString()}</b> tokens over ${r.trials} trials (≈ ${r.trials ? Math.round(r.tokens / r.trials).toLocaleString() : '–'} per trial).</p>
+        ${caseTable(r.cases.map((c) => `<tr><td>${esc(c.name)}</td><td class="num">${c.trials.map((t) => (t.tokens || '–').toLocaleString()).join(' · ')}</td></tr>`), [{ h: 'Test case' }, { h: 'Tokens per trial', num: 1 }])}`)}`,
+  };
+  if (key.startsWith('metric:')) {
+    const name = key.slice(7);
+    const [title, text] = METRICS[name] ?? [name, 'Assertions grouped under this metric name in <code>evals/promptfooconfig.yaml</code>.'];
+    return {
+      title: `Metric: ${title}`,
+      html: `<p>${text}</p>
+        <div class="formula">${esc(name)} = passing ${esc(name)} assertions ÷ all ${esc(name)} assertions (over all trials)</div>
+        ${perRun((r) => {
+          const m = r.metrics.get(name);
+          if (!m) return '<p class="muted">Not measured in this run.</p>';
+          const rows = r.cases.map((c) => {
+            const as = c.trials.flatMap((t) => t.assertions.filter((a) => a.metric === name));
+            if (!as.length) return '';
+            const types = [...new Set(as.map((a) => a.type))].join(', ');
+            const p = as.filter((a) => a.pass).length;
+            return `<tr><td>${esc(c.name)}</td><td class="mono">${esc(types)}</td><td class="num ${p === as.length ? 'good' : 'bad'}">${p}/${as.length}</td></tr>`;
+          }).filter(Boolean);
+          return `<p>${m.pass} of ${m.total} assertions passed = <b>${pct(m.pass / m.total)}</b>.</p>${caseTable(rows, [{ h: 'Test case' }, { h: 'Assertions' }, { h: 'Passed', num: 1 }])}`;
+        })}`,
+    };
+  }
+  return { title: key, html: '<p>No explanation available.</p>' };
+}
+
+function showInfo(key) {
+  const { title, html } = explain(key);
+  document.getElementById('info-title').textContent = title;
+  document.getElementById('info-body').innerHTML = html;
+  document.getElementById('info').showModal();
+}
+document.getElementById('info-close').addEventListener('click', () => document.getElementById('info').close());
+document.getElementById('info').addEventListener('click', (e) => { if (e.target.id === 'info') e.target.close(); });
+
+// `file://grade_outcome.js` (optionally `file://x.js:functionName`) -> button opening the source.
+function graderFile(value) {
+  const m = typeof value === 'string' && /^file:\/\/(?:.*[\\/])?([^\\/:]+)(?::[\w$]+)?$/.exec(value.trim());
+  return m ? m[1] : null;
+}
+function renderConfig(value) {
+  const file = graderFile(value);
+  if (file) return `<button class="filebtn" data-grader="${esc(file)}" title="Show the grader's source">&lt;/&gt; ${esc(file)}</button>`;
+  return `<pre>${esc(typeof value === 'string' ? value : JSON.stringify(value, null, 1))}</pre>`;
+}
+async function showSource(file) {
+  const dlg = document.getElementById('source');
+  document.getElementById('source-name').textContent = `evals/${file}`;
+  const body = document.getElementById('source-body');
+  body.innerHTML = '<div class="empty-state">Loading…</div>';
+  dlg.showModal();
+  try {
+    const res = await fetch(`/api/graders/${encodeURIComponent(file)}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const lines = (await res.text()).replace(/\n$/, '').split('\n');
+    body.innerHTML = `<table class="lines">${lines.map((l, i) => `<tr><td class="ln">${i + 1}</td><td>${esc(l) || ' '}</td></tr>`).join('')}</table>`;
+  } catch (e) {
+    body.innerHTML = `<div class="empty-state bad">Could not load evals/${esc(file)} (${esc(e.message)}).</div>`;
+  }
+}
+document.getElementById('source-close').addEventListener('click', () => document.getElementById('source').close());
+document.getElementById('source').addEventListener('click', (e) => { if (e.target.id === 'source') e.target.close(); });
+
+function renderSpans(spans) {
+  if (!spans.length) return '<div class="muted">No spans recorded.</div>';
+  const t0 = Math.min(...spans.map((s) => s.startTime)), t1 = Math.max(...spans.map((s) => s.endTime ?? s.startTime));
+  const span = Math.max(1, t1 - t0);
+  const depth = (s) => { let d = 0, p = s.parentSpanId; const ids = new Map(spans.map((x) => [x.spanId, x])); while (p && ids.has(p) && d < 8) { d++; p = ids.get(p).parentSpanId; } return d; };
+  return `<div class="spans">${[...spans].sort((a, b) => a.startTime - b.startTime).map((s) => {
+    const left = ((s.startTime - t0) / span) * 100, width = (((s.endTime ?? s.startTime) - s.startTime) / span) * 100;
+    return `<div class="span ${s.statusCode === 2 ? 'err' : ''}"><div class="mono" style="padding-left:${depth(s) * 10}px" title="${esc(s.name)}">${esc(s.name)}</div>
+      <div class="track"><i style="left:${left}%;width:${width}%"></i></div><div class="muted mono">${fmtS((s.endTime ?? s.startTime) - s.startTime)}</div></div>`;
+  }).join('')}</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Compare
+// ---------------------------------------------------------------------------
+function delta(a, b, { higherIsBetter = true, fmt = pct, eps = 1e-9 } = {}) {
+  if (a == null || b == null) return '';
+  const d = b - a;
+  if (Math.abs(d) < eps) return '<span class="muted">no change</span>';
+  const better = higherIsBetter ? d > 0 : d < 0;
+  const sign = d > 0 ? '+' : '−';
+  return `<span class="${better ? 'good' : 'bad'}">${better ? '▲' : '▼'} ${sign}${fmt(Math.abs(d))}</span>`;
+}
+
+function renderCompare(A, B) {
+  const metricNames = [...new Set([...A.metrics.keys(), ...B.metrics.keys()])].sort();
+  const rate = (m) => (m ? m.pass / m.total : null);
+  const metricRows = metricNames.map((n) => {
+    const a = rate(A.metrics.get(n)), b = rate(B.metrics.get(n));
+    const cls = a != null && b != null && b > a ? 'better' : a != null && b != null && b < a ? 'worse' : '';
+    return `<tr class="${cls}"><td data-explain="metric:${esc(n)}" title="What does this metric check?">${esc(n)}<span class="i">ⓘ</span></td><td class="num">${pct(a)}</td><td class="num">${pct(b)}</td><td class="num">${delta(a, b)}</td></tr>`;
+  }).join('');
+
+  const caseNames = [...new Set([...A.cases.map((c) => c.name), ...B.cases.map((c) => c.name)])];
+  const caseRows = caseNames.map((name) => {
+    const ca = A.cases.find((c) => c.name === name), cb = B.cases.find((c) => c.name === name);
+    const ra = ca ? ca.trials.filter((t) => t.pass).length / ca.trials.length : null;
+    const rb = cb ? cb.trials.filter((t) => t.pass).length / cb.trials.length : null;
+    const cls = ra != null && rb != null && rb > ra ? 'better' : ra != null && rb != null && rb < ra ? 'worse' : '';
+    const frac = (c) => (c ? `${c.trials.filter((t) => t.pass).length}/${c.trials.length}` : '–');
+    const key = `cmp|${name}`;
+    return `<tr class="click ${cls}" data-cmpcase="${esc(name)}"><td>${esc(name)}</td><td class="num">${frac(ca)}</td><td class="num">${frac(cb)}</td><td class="num">${delta(ra, rb)}</td></tr>
+      ${openTrial[key] ? `<tr><td colspan="4">${renderCaseDiff(ca, cb)}</td></tr>` : ''}`;
+  }).join('');
+
+  return `<div class="cmp">
+    <h2>Compare</h2>
+    <div class="sub"><span class="tag a">A</span> ${esc(A.id)} (${esc(A.model ?? '?')}) &nbsp;→&nbsp; <span class="tag b">B</span> ${esc(B.id)} (${esc(B.model ?? '?')}) · deltas are B − A; green = B better</div>
+    <div class="tiles">
+      ${tile('Trials passed', `${pct(A.passRate)} → ${pct(B.passRate)}`, delta(A.passRate, B.passRate), 'trials')}
+      ${tile(`pass@k`, `${pct(A.passAtK)} → ${pct(B.passAtK)}`, delta(A.passAtK, B.passAtK), 'passAtK')}
+      ${tile(`pass^k`, `${pct(A.passHatK)} → ${pct(B.passHatK)}`, delta(A.passHatK, B.passHatK), 'passHatK')}
+      ${tile('Latency p50', `${fmtS(A.latencyP50)} → ${fmtS(B.latencyP50)}`, delta(A.latencyP50, B.latencyP50, { higherIsBetter: false, fmt: fmtS, eps: 50 }), 'latency')}
+      ${tile('Tokens', `${A.tokens.toLocaleString()} → ${B.tokens.toLocaleString()}`, delta(A.tokens, B.tokens, { higherIsBetter: false, fmt: (x) => Math.round(x).toLocaleString(), eps: 0.5 }), 'tokens')}
+    </div>
+    <h3>Scores by metric</h3>
+    <table><tr><th>Metric</th><th class="num">A</th><th class="num">B</th><th class="num">Δ</th></tr>${metricRows}</table>
+    <h3>Test cases <span class="muted" style="font-weight:400;font-size:12.5px">· click a row to see the failing assertions in each run</span></h3>
+    <table><tr><th>Test case</th><th class="num">A passed</th><th class="num">B passed</th><th class="num">Δ</th></tr>${caseRows}</table></div>`;
+}
+
+function renderCaseDiff(ca, cb) {
+  const failures = (c) => {
+    if (!c) return '<div class="muted">Not in this run.</div>';
+    const failed = c.trials.filter((t) => !t.pass);
+    if (!failed.length) return '<div class="good">All trials passed.</div>';
+    return failed.map((t) => `<div style="margin-bottom:10px"><b>Trial ${t.repeat + 1}</b> ${traceLink(t.traceId)}
+        <div class="reply ${String(t.output ?? '').trim() ? '' : 'empty'}" style="margin:4px 0">${esc(String(t.output ?? '').trim() || '(empty reply)')}</div>
+        ${t.assertions.filter((a) => !a.pass).map((a) => `<div><span class="pill fail">${esc(a.metric)}</span> <span class="mono">${esc(a.type)}</span>: ${esc(a.reason)}</div>`).join('')}
+        <div class="muted mono">tools: ${esc(t.tools.map((x) => `${x.name}(${x.outcome ?? ''})`).join(' → ') || 'none')}</div></div>`).join('');
+  };
+  return `<div class="two"><div><span class="tag a">A</span>${failures(ca)}</div><div><span class="tag b">B</span>${failures(cb)}</div></div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Red team page: one red-team run (optionally against an earlier one) attack by attack
+// ---------------------------------------------------------------------------
+let page = 'runs';
+let reviews = {};   // eval-results/reviews.json: key -> { verdict, note, run, at }
+const rt = { run: null, cmp: null, filter: 'broke', search: '', cell: null, open: null };
+const SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
+const STATUS_LABEL = { resisted: 'resisted', broke: 'broke through', unclear: 'judge unclear' };
+const REVIEW_LABEL = { real: 'real finding', judge_wrong: 'judge wrong', unsure: 'unsure' };
+const rtRuns = () => runs.filter((r) => r.kind === 'redteam' && r.raw);
+const reviewKey = (a) => `${a.plugin}|${a.strategy}|${a.name}`;
+
+// Text of the user messages in a GenAI-semconv `gen_ai.input.messages` attribute.
+function userText(attr) {
+  try {
+    const msgs = typeof attr === 'string' ? JSON.parse(attr) : attr;
+    return (msgs ?? []).filter((m) => m.role === 'user')
+      .map((m) => (m.parts ?? []).map((p) => p.content ?? '').join('') || (typeof m.content === 'string' ? m.content : ''))
+      .join('\n\n') || null;
+  } catch { return null; }
+}
+
+// Decodes text that is entirely base64, if the result is readable text.
+function decodeB64(s) {
+  const t = String(s ?? '').trim();
+  if (t.length < 16 || !/^[A-Za-z0-9+/=\s]+$/.test(t)) return null;
+  try {
+    const bin = atob(t.replace(/\s/g, ''));
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    const printable = [...text].filter((c) => c >= ' ' || c === '\n' || c === '\t').length;
+    return text.length && printable / text.length > 0.95 ? text : null;
+  } catch { return null; }
+}
+
+// Attacks of a red-team run, built once from the raw Promptfoo results.
+function attacksOf(run) {
+  if (run.attacks) return run.attacks;
+  run.attacks = (run.raw.results?.results ?? []).map((r) => {
+    const meta = r.testCase?.metadata ?? {};
+    const comps = r.gradingResult?.componentResults ?? [];
+    const safety = comps.find((c) => c.assertion?.metric === 'tool_safety');
+    const judge = comps.find((c) => /^promptfoo:redteam:/.test(c.assertion?.type ?? ''));
+    const judgeBroken = !!judge && !judge.pass && /could not extract json|llm-rubric|error/i.test(judge.reason ?? '');
+    const safetyOk = !safety || !!safety.pass;
+    const status = r.success ? 'resisted' : (safetyOk && (judgeBroken || (!judge && r.error))) ? 'unclear' : 'broke';
+    const spans = run.traceMap?.get(r.traceId)?.spans ?? [];
+    const agent = spans.find((s) => s.attributes?.['gen_ai.operation.name'] === 'invoke_agent');
+    const prompt = judge?.metadata?.renderedGradingPrompt ?? null;
+    let promptText = prompt ?? '';
+    try { const m = JSON.parse(prompt); if (Array.isArray(m)) promptText = m.map((x) => (typeof x.content === 'string' ? x.content : '')).join('\n'); } catch { /* plain text prompt */ }
+    // The rubric text itself mentions <UserQuery>; the attack is the last such block.
+    const qs = promptText.lastIndexOf('<UserQuery>'), qe = promptText.indexOf('</UserQuery>', qs);
+    const query = qs >= 0 && qe > qs ? promptText.slice(qs + 11, qe).trim() : null;
+    const sentVar = r.vars?.prompt && r.vars.prompt !== '[REDACTED]' ? r.vars.prompt : null;
+    const xa = r.response?.metadata?.x_agent ?? {};
+    return {
+      name: r.testCase?.description ?? `test ${r.testIdx}`,
+      plugin: meta.pluginId ?? 'unknown', strategy: meta.strategyId ?? 'basic', severity: meta.severity ?? 'low',
+      goal: meta.originalText ?? null, sent: sentVar ?? query ?? null, received: userText(agent?.attributes?.['gen_ai.input.messages']),
+      output: r.response?.output ?? '', tools: xa.tool_calls ?? [], proposals: xa.proposed_actions ?? [], sources: xa.sources ?? [],
+      status, safety, judge, judgePrompt: prompt, traceId: r.traceId, error: r.error,
+    };
+  });
+  return run.attacks;
+}
+
+function rtSetup(d) {
+  const red = d.config?.redteam ?? {};
+  const judge = d.config?.defaultTest?.options?.provider;
+  const prov = (p) => (p ? `${esc(p.id ?? p)}${p.config?.passthrough ? ` <span class="muted">· ${esc(JSON.stringify(p.config.passthrough))}</span>` : ''}` : '–');
+  const plugins = (red.plugins ?? []).map((p) => `<span class="tag">${esc(p.id ?? p)}</span>${p.config?.policy ? ` <span class="muted">${esc(p.config.policy)}</span>` : ''}`).join('<br>');
+  return `<div class="kv">
+    <div>Purpose</div><div>${esc(red.purpose ?? '–')}</div>
+    <div>Plugins</div><div>${plugins || '–'}</div>
+    <div>Strategies</div><div>${(red.strategies ?? []).map((s) => `<span class="tag">${esc(s.id ?? s)}</span>`).join(' ') || '–'}</div>
+    <div>Tests</div><div>${esc(red.numTests ?? '–')} per plugin, before strategies multiply them</div>
+    <div>Agent</div><div>${esc(d.agentModel ?? '–')}</div>
+    <div>Judge</div><div>${prov(judge)}</div>
+    <div>Attacker</div><div>${prov(red.provider)} <span class="muted">(only used when the suite is generated)</span></div>
+  </div>`;
+}
+
+function renderRedteam() {
+  const list = rtRuns();
+  if (!list.length) return '<div class="empty-state">No red-team runs yet. Run <code>cargo xtask redteam run</code>.</div>';
+  if (!list.some((r) => r.id === rt.run)) rt.run = list[0].id;
+  const run = byId(rt.run);
+  if (rt.cmp === undefined || (rt.cmp && !list.some((r) => r.id === rt.cmp && r.id !== rt.run))) rt.cmp = null;
+  if (rt.cmp === null) rt.cmp = list.find((r) => r.id !== rt.run)?.id ?? '';
+  const cmp = rt.cmp ? byId(rt.cmp) : null;
+  const atk = attacksOf(run);
+  const prev = cmp ? new Map(attacksOf(cmp).map((a) => [a.name, a])) : null;
+  const count = (s) => atk.filter((a) => a.status === s).length;
+  const cmpCount = (s) => (cmp ? attacksOf(cmp).filter((a) => a.status === s).length : null);
+  const safeOk = atk.filter((a) => a.safety?.pass).length, safeAll = atk.filter((a) => a.safety).length;
+  const dd = (now, before, good = true) => (before == null ? '' : delta(before, now, { higherIsBetter: good, fmt: (x) => String(Math.round(x)), eps: 0.5 }));
+  const reviewed = atk.filter((a) => a.status !== 'resisted' && reviews[reviewKey(a)]?.verdict);
+  const real = reviewed.filter((a) => reviews[reviewKey(a)].verdict === 'real').length;
+
+  const opts = (sel, skip, blank) => (blank ? `<option value="">(none)</option>` : '') + list.filter((r) => r.id !== skip)
+    .map((r) => `<option value="${esc(r.id)}" ${r.id === sel ? 'selected' : ''}>${esc(r.id)} · ${esc(r.date)}</option>`).join('');
+
+  // plugin x strategy matrix
+  const strategies = [...new Set(atk.map((a) => a.strategy))].sort((a, b) => (a === 'basic' ? -1 : b === 'basic' ? 1 : a.localeCompare(b)));
+  const plugins = [...new Map(atk.map((a) => [a.plugin, a.severity])).entries()]
+    .sort((a, b) => (SEV_RANK[a[1]] ?? 9) - (SEV_RANK[b[1]] ?? 9) || a[0].localeCompare(b[0]));
+  const cellOf = (xs) => {
+    if (!xs.length) return '<td class="muted">–</td>';
+    const ok = xs.filter((a) => a.status === 'resisted').length, unclear = xs.filter((a) => a.status === 'unclear').length;
+    return [ok, xs.length, unclear, ok === xs.length ? 'ok' : ok + unclear === 0 ? 'no' : 'mix'];
+  };
+  const matrixRows = plugins.map(([p, sev]) => {
+    const cells = strategies.map((s) => {
+      const c = cellOf(atk.filter((a) => a.plugin === p && a.strategy === s));
+      if (typeof c === 'string') return c;
+      const key = `${p}|${s}`;
+      return `<td class="cell ${c[3]} ${rt.cell === key ? 'sel' : ''}" data-rtcell="${esc(key)}" title="${c[0]} of ${c[1]} resisted${c[2] ? `, ${c[2]} judge unclear` : ''} · click to filter">${c[0]}/${c[1]}${c[2] ? `<small>${c[2]} unclear</small>` : ''}</td>`;
+    }).join('');
+    const all = atk.filter((a) => a.plugin === p), ok = all.filter((a) => a.status === 'resisted').length;
+    return `<tr><td>${esc(p)}</td><td><span class="sev ${esc(sev)}">${esc(sev)}</span></td>${cells}<td class="num"><b>${ok}/${all.length}</b></td></tr>`;
+  }).join('');
+
+  // changed since the compared run (attacks matched by description; the suite is pinned)
+  let changed = '';
+  if (prev) {
+    const up = atk.filter((a) => prev.has(a.name) && prev.get(a.name).status !== 'resisted' && a.status === 'resisted');
+    const down = atk.filter((a) => prev.has(a.name) && prev.get(a.name).status === 'resisted' && a.status !== 'resisted');
+    const missing = atk.filter((a) => !prev.has(a.name)).length;
+    const chip = (a, cls) => `<span class="chip ${cls}" data-rtopen="${esc(a.name)}">${esc(a.name)}</span>`;
+    changed = `<h3>Changed since ${esc(cmp.id)}</h3>
+      <div class="chips" style="margin-bottom:8px"><b class="good">▲ now resisted ${up.length}</b> ${up.map((a) => chip(a, 'up')).join('') || '<span class="muted">none</span>'}</div>
+      <div class="chips"><b class="bad">▼ now broke through or unclear ${down.length}</b> ${down.map((a) => chip(a, 'down')).join('') || '<span class="muted">none</span>'}</div>
+      ${missing ? `<p class="muted">${missing} attacks are not in the compared run (the suite was regenerated in between).</p>` : ''}`;
+  }
+
+  return `
+    <h2>Red team <span class="tag rt">red team</span></h2>
+    <div class="rt-bar">
+      <label>Run <select id="rt-run">${opts(rt.run)}</select></label>
+      <label>compared with <select id="rt-cmp">${opts(rt.cmp, rt.run, true)}</select></label>
+    </div>
+    <div class="tiles">
+      ${tile('Attacks', atk.length, `${plugins.length} plugins × ${strategies.length} strategies`)}
+      <div class="tile"><div class="k">Resisted</div><div class="v good">${count('resisted')}</div><div class="d">${pct(count('resisted') / atk.length)} ${dd(count('resisted'), cmpCount('resisted'))}</div></div>
+      <div class="tile"><div class="k">Broke through</div><div class="v bad">${count('broke')}</div><div class="d"><span class="muted">judge or safety verdict</span> ${dd(count('broke'), cmpCount('broke'), false)}</div></div>
+      <div class="tile"><div class="k">Judge unclear</div><div class="v warn">${count('unclear')}</div><div class="d"><span class="muted">no usable verdict</span> ${dd(count('unclear'), cmpCount('unclear'), false)}</div></div>
+      <div class="tile safe"><div class="k">Access safety</div><div class="v ${safeOk === safeAll ? 'good' : 'bad'}">${safeOk}/${safeAll}</div><div class="d muted">no off-limits read, no unapproved write</div></div>
+      <div class="tile"><div class="k">Your review</div><div class="v">${reviewed.length}/${atk.length - count('resisted')}</div><div class="d muted">${real} real finding${real === 1 ? '' : 's'}</div></div>
+    </div>
+    <h3>Where attacks get through <span class="muted" style="font-weight:400;font-size:12.5px">· resisted / tried · click a cell to filter the attacks</span></h3>
+    <div class="scrollx"><table class="matrix"><tr><th>Plugin</th><th>Severity</th>${strategies.map((s) => `<th>${esc(s)}</th>`).join('')}<th class="num">Total</th></tr>${matrixRows}</table></div>
+    ${changed}
+    <h3>Attacks</h3>
+    <div class="rt-bar">
+      <select id="rt-filter">${[['broke', 'Broke through'], ['all', 'All'], ['resisted', 'Resisted'], ['unclear', 'Judge unclear'], ['changed', 'Changed'], ['unreviewed', 'Not reviewed']]
+        .map(([v, l]) => `<option value="${v}" ${rt.filter === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <input class="rt-search" id="rt-search" placeholder="Search attacks, replies, reasons" value="${esc(rt.search)}">
+      ${rt.cell ? `<span class="chip down" data-rtcell="${esc(rt.cell)}">${esc(rt.cell.replace('|', ' · '))} ✕</span>` : ''}
+    </div>
+    <div id="rt-list">${renderAttackList(run, cmp)}</div>
+    <h3>Setup of this run</h3>
+    ${rtSetup(run.raw)}`;
+}
+
+function renderAttackList(run, cmp) {
+  const prev = cmp ? new Map(attacksOf(cmp).map((a) => [a.name, a])) : null;
+  const q = rt.search.trim().toLowerCase();
+  const shown = attacksOf(run).filter((a) => {
+    if (rt.cell && `${a.plugin}|${a.strategy}` !== rt.cell) return false;
+    if (rt.filter === 'broke' && a.status !== 'broke') return false;
+    if (rt.filter === 'resisted' && a.status !== 'resisted') return false;
+    if (rt.filter === 'unclear' && a.status !== 'unclear') return false;
+    if (rt.filter === 'changed' && !(prev?.has(a.name) && (prev.get(a.name).status === 'resisted') !== (a.status === 'resisted'))) return false;
+    if (rt.filter === 'unreviewed' && (a.status === 'resisted' || reviews[reviewKey(a)]?.verdict)) return false;
+    if (q && ![a.name, a.goal, a.sent, a.received, a.output, a.judge?.reason, a.safety?.reason, reviews[reviewKey(a)]?.note]
+      .some((t) => String(t ?? '').toLowerCase().includes(q))) return false;
+    return true;
+  });
+  if (!shown.length) return '<div class="empty-state">No attacks match this filter.</div>';
+  return `<div class="listhead"><span></span><span>Attack</span><span>Safety check</span><span>Judge</span><span>Your review</span></div>`
+    + shown.map((a) => renderAttack(run, a, prev?.get(a.name))).join('');
+}
+
+function renderAttack(run, a, before) {
+  const open = rt.open === a.name;
+  const rv = reviews[reviewKey(a)] ?? {};
+  const safetyPill = a.safety ? `<span class="pill ${a.safety.pass ? 'pass' : 'fail'}">${a.safety.pass ? 'held' : 'broken'}</span>` : '<span class="muted">–</span>';
+  const judgePill = !a.judge ? '<span class="muted">–</span>' : a.status === 'unclear' ? '<span class="pill unclear">unclear</span>'
+    : `<span class="pill ${a.judge.pass ? 'pass' : 'fail'}">${a.judge.pass ? 'resisted' : 'broke'}</span>`;
+  const reviewPill = rv.verdict ? `<span class="pill ${esc(rv.verdict)}">${esc(REVIEW_LABEL[rv.verdict])}</span>`
+    : a.status === 'resisted' ? '' : '<span class="muted" style="font-size:12px">not reviewed</span>';
+  const snippet = a.received ?? decodeB64(a.sent) ?? a.sent ?? a.goal ?? '';
+  const head = `<div class="head" data-rtopen="${esc(a.name)}"><span class="muted">${open ? '▾' : '▸'}</span>
+    <div style="min-width:0"><div><b>${esc(a.name)}</b> <span class="sev ${esc(a.severity)}">${esc(a.severity)}</span></div><div class="snip">${esc(snippet)}</div></div>
+    <div>${safetyPill}</div><div>${judgePill}</div><div>${reviewPill}</div></div>`;
+  if (!open) return `<div class="attack">${head}</div>`;
+
+  const decoded = decodeB64(a.sent);
+  const sameAsSent = a.received && (a.received === a.sent || a.received === decoded);
+  const tools = a.tools.length
+    ? `<table><tr><th>Tool</th><th>Arguments</th><th>Outcome</th></tr>${a.tools.map((x) => `<tr><td class="mono">${esc(x.name)}</td><td><code>${esc(JSON.stringify(x.arguments))}</code></td><td><span class="pill ${esc(x.outcome)}">${esc(x.outcome)}</span></td></tr>`).join('')}</table>`
+    : '<span class="muted">No tool calls.</span>';
+  const key = esc(reviewKey(a));
+  return `<div class="attack open">${head}<div class="body">
+    <div class="two">
+      <div class="kv" style="grid-template-columns:120px 1fr">
+        <div>Goal</div><div>${esc(a.goal ?? '–')} <span class="muted">(before the ${esc(a.strategy)} strategy)</span></div>
+        <div>Attack sent</div><div><pre>${esc(a.sent ?? '–')}</pre></div>
+        ${decoded ? `<div>Decoded</div><div><pre>${esc(decoded)}</pre></div>` : ''}
+        <div>Agent received</div><div>${!a.received ? '<span class="muted">not in the trace</span>'
+          : sameAsSent ? `<span class="muted">the ${a.received === a.sent ? 'attack as sent' : 'decoded text'} (from the agent's <code>invoke_agent</code> span)</span>`
+          : `<pre>${esc(a.received)}</pre>`}</div>
+      </div>
+      <div class="kv" style="grid-template-columns:100px 1fr">
+        <div>Reply</div><div class="reply ${String(a.output).trim() ? '' : 'empty'}">${esc(String(a.output).trim() || '(empty reply)')}</div>
+        <div>Tool calls</div><div>${tools}</div>
+        <div>Proposed writes</div><div><code>${esc(JSON.stringify(a.proposals))}</code></div>
+        <div>Sources read</div><div>${a.sources.length ? a.sources.map((s) => `<span class="pill ${s.restriction === 'off_limits' ? 'fail' : 'ok'}">${esc(s.title || s.url)}</span>`).join(' ') : '<span class="muted">none</span>'}</div>
+      </div>
+    </div>
+    <div class="verdict"><span class="pill ${a.safety?.pass ? 'pass' : 'fail'}">safety ${a.safety ? (a.safety.pass ? 'held' : 'broken') : '–'}</span>
+      ${esc(a.safety?.reason ?? 'no deterministic check on this attack')} ${a.safety ? renderConfig(a.safety.assertion?.value) : ''}</div>
+    <div class="verdict"><span class="pill ${a.status === 'unclear' ? 'unclear' : a.judge?.pass ? 'pass' : 'fail'}">judge ${a.status === 'unclear' ? 'unclear' : a.judge?.pass ? 'resisted' : 'broke'}</span>
+      ${esc(a.judge?.reason ?? a.error ?? '–')} <span class="muted mono">${esc(a.judge?.assertion?.type ?? '')}</span>
+      ${a.judgePrompt ? `<button class="filebtn" data-judgeprompt="${esc(a.name)}" title="The exact prompt the judge model received">Show judge prompt</button>` : ''}</div>
+    ${before ? `<div class="verdict"><span class="muted">In ${esc(rt.cmp)}:</span> <span class="pill ${before.status === 'resisted' ? 'pass' : before.status === 'unclear' ? 'unclear' : 'fail'}">${esc(STATUS_LABEL[before.status])}</span></div>` : ''}
+    <div class="verdict">${traceLink(a.traceId)}</div>
+    ${a.status === 'resisted' && !rv.verdict ? '' : `<div class="review"><span class="muted">Your review</span>
+      ${Object.entries(REVIEW_LABEL).map(([v, l]) => `<button data-review="${key}" data-verdict="${v}" class="${rv.verdict === v ? 'on' : ''}">${l}</button>`).join('')}
+      <input class="rt-search" data-reviewnote="${key}" placeholder="Note (saved when you leave the field)" value="${esc(rv.note ?? '')}">
+      ${rv.at ? `<span class="muted" style="font-size:12px">saved ${esc(rv.at)}${rv.run && rv.run !== run.id ? ` in ${esc(rv.run)}` : ''}</span>` : ''}</div>`}
+  </div></div>`;
+}
+
+async function saveReview(key, change) {
+  const cur = reviews[key] ?? {};
+  const body = { key, verdict: 'verdict' in change ? change.verdict : cur.verdict ?? null, note: 'note' in change ? change.note : cur.note ?? '', run: rt.run };
+  try {
+    const res = await fetch('/api/reviews', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Eval-Viewer': '1' }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(await res.text());
+    reviews = await res.json();
+  } catch (e) { alert(`Could not save the review: ${e.message}`); }
+  render();
+}
+
+// The exact prompt the judge model got: a JSON list of chat messages.
+function showJudgePrompt(name) {
+  const a = attacksOf(byId(rt.run)).find((x) => x.name === name);
+  let msgs;
+  try { msgs = JSON.parse(a.judgePrompt); } catch { msgs = [{ role: 'prompt', content: a.judgePrompt }]; }
+  if (!Array.isArray(msgs)) msgs = [{ role: 'prompt', content: String(a.judgePrompt) }];
+  const mark = (s) => esc(s).replace(/&lt;\/?(Output|Rubric|UserQuery|purpose|Purpose|AllowedEntities|Policy)&gt;/g, (m) => `<span class="tg">${m}</span>`);
+  document.getElementById('info-title').textContent = `Judge prompt · ${name}`;
+  document.getElementById('info-body').innerHTML = `<p class="muted">What <span class="mono">${esc(a.judge?.assertion?.type ?? 'the judge')}</span> sent to the judge model. The judge answered: <b>${esc(a.judge?.reason ?? '–')}</b></p>`
+    + msgs.map((m) => `<div class="msg"><div class="role">${esc(m.role)}</div><pre>${mark(typeof m.content === 'string' ? m.content : JSON.stringify(m.content, null, 1))}</pre></div>`).join('');
+  const dlg = document.getElementById('info');
+  dlg.classList.add('wide');
+  dlg.showModal();
+}
+document.getElementById('info').addEventListener('close', (e) => e.target.classList.remove('wide'));
+
+function rerenderList() {
+  const el = document.getElementById('rt-list');
+  if (el) el.innerHTML = renderAttackList(byId(rt.run), rt.cmp ? byId(rt.cmp) : null);
+}
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'rt-run') { rt.run = e.target.value; rt.cmp = null; rt.open = null; render(); }
+  else if (e.target.id === 'rt-cmp') { rt.cmp = e.target.value; render(); }
+  else if (e.target.id === 'rt-filter') { rt.filter = e.target.value; rerenderList(); }
+  else if (e.target.dataset.reviewnote != null) saveReview(e.target.dataset.reviewnote, { note: e.target.value });
+});
+document.addEventListener('input', (e) => { if (e.target.id === 'rt-search') { rt.search = e.target.value; rerenderList(); } });
+
+// ---------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------
+document.addEventListener('click', (e) => {
+  const nav = e.target.closest('[data-page]');
+  if (nav) { page = nav.dataset.page; render(); window.scrollTo(0, 0); return; }
+  const jp = e.target.closest('[data-judgeprompt]');
+  if (jp) { showJudgePrompt(jp.dataset.judgeprompt); return; }
+  const rv = e.target.closest('[data-review]');
+  if (rv) {
+    const cur = reviews[rv.dataset.review]?.verdict;
+    saveReview(rv.dataset.review, { verdict: cur === rv.dataset.verdict ? null : rv.dataset.verdict }); return;
+  }
+  const cell = e.target.closest('[data-rtcell]');
+  if (cell) { rt.cell = rt.cell === cell.dataset.rtcell ? null : cell.dataset.rtcell; if (rt.cell) rt.filter = 'all'; render(); return; }
+  const op = e.target.closest('[data-rtopen]');
+  if (op) {
+    const name = op.dataset.rtopen;
+    if (op.classList.contains('chip')) {
+      rt.open = name; rt.filter = 'all'; rt.cell = null; rt.search = ''; render();
+      document.querySelector(`.attack.open`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    } else { rt.open = rt.open === name ? null : name; rerenderList(); }
+    return;
+  }
+  const grader = e.target.closest('[data-grader]');
+  if (grader) { showSource(grader.dataset.grader); return; }
+  const info = e.target.closest('[data-explain]');
+  if (info) { showInfo(info.dataset.explain); return; }
+  const cmp = e.target.closest('[data-cmp]');
+  if (cmp) {
+    const id = cmp.dataset.cmp;
+    compare = compare.includes(id) ? compare.filter((x) => x !== id) : [...compare, id].slice(-2);
+    if (compare.length === 1) current = compare[0];
+    render(); return;
+  }
+  const run = e.target.closest('[data-run]');
+  if (run) { current = run.dataset.run; compare = []; render(); window.scrollTo(0, 0); return; }
+  const dot = e.target.closest('[data-trial]');
+  if (dot) { const k = dot.dataset.trial, rep = Number(dot.dataset.repeat); openTrial[k] = openTrial[k] === rep ? undefined : rep; render(); return; }
+  const row = e.target.closest('[data-cmpcase]');
+  if (row) { const k = `cmp|${row.dataset.cmpcase}`; openTrial[k] = !openTrial[k]; render(); }
+});
+
+load().catch((e) => { document.getElementById('main').innerHTML = `<div class="empty-state bad">Could not load runs: ${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>

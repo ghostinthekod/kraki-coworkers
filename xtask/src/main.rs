@@ -1,0 +1,427 @@
+//! Project tasks for the Foo coworker platform, cross-platform via cargo:
+//!
+//!   cargo xtask up [--observability]   Foo stack + coworker platform (+ OTel Collector and Langfuse)
+//!   cargo xtask eval                   one eval run (exit code = every trial passed)
+//!   cargo xtask view                   the eval viewer over the kept runs
+//!   cargo xtask down [--volumes]       stop everything (--volumes: also reset the seed and Langfuse)
+//!
+//! Drives `docker compose -p kraki`; Docker must be on PATH. See docs/tickets/P0-07.
+
+use anyhow::{Context, Result, bail};
+use clap::{Parser, Subcommand};
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+use std::time::Duration;
+
+const PROJECT: &str = "kraki";
+const DEFAULT_MODEL: &str = "qwen3:14b";
+const LANGFUSE_URL: &str = "http://localhost:3100";
+const LANGFUSE_PROJECT_URL: &str = "http://localhost:3100/project/foo-coworkers";
+
+#[derive(Parser)]
+#[command(name = "cargo xtask", about = "Tasks for the Foo coworker platform")]
+struct Cli {
+    #[command(subcommand)]
+    command: Task,
+}
+
+#[derive(Subcommand)]
+enum Task {
+    /// Start the Foo stack and the coworker platform (idempotent)
+    Up {
+        /// Also start the OTel Collector and Langfuse (several GB of memory)
+        #[arg(long)]
+        observability: bool,
+    },
+    /// Run the eval suite once; exits non-zero unless every trial passed
+    Eval {
+        /// Don't rebuild the agent image first
+        #[arg(long)]
+        no_build: bool,
+    },
+    /// Open the eval viewer (viewer/index.html) over the kept runs in eval-results/runs
+    View {
+        #[arg(long, default_value_t = 15600)]
+        port: u16,
+        /// Langfuse project URL that trace links open (`<url>/traces/<trace id>`)
+        #[arg(long, default_value = LANGFUSE_PROJECT_URL)]
+        langfuse: String,
+    },
+    /// Red-team suite (docs/tickets/P2-07)
+    Redteam {
+        #[command(subcommand)]
+        action: RedteamAction,
+    },
+    /// Stop everything
+    Down {
+        /// Also delete volumes: resets the Foo seed data and Langfuse
+        #[arg(long)]
+        volumes: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum RedteamAction {
+    /// Generate attacks with the local model into evals/redteam/redteam.yaml (pinned; commit it)
+    Generate,
+    /// Run the pinned red-team suite against the agent
+    Run,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let result = match cli.command {
+        Task::Up { observability } => up(observability).map(|_| true),
+        Task::Eval { no_build } => eval(!no_build),
+        Task::View { port, langfuse } => view(port, &langfuse).map(|_| true),
+        Task::Redteam { .. } => Err(anyhow::anyhow!("the red-team suite arrives with docs/tickets/P2-07")),
+        Task::Down { volumes } => down(volumes).map(|_| true),
+    };
+    match result {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(e) => {
+            eprintln!("\nerror: {e:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------
+// tasks
+
+fn up(observability: bool) -> Result<()> {
+    ensure_env_file()?;
+    let mut args = vec!["--profile", "platform"];
+    if observability {
+        args.extend(["--profile", "observability"]);
+    }
+    args.extend(["up", "-d", "--build", "--wait"]);
+    step("Starting the Foo stack and the coworker platform (first start restores the seed, ~1 min)");
+    compose(&args)?;
+    println!("\nReady:");
+    println!("  Mattermost  http://localhost:8065   admin / Foo-Admin-2026!");
+    println!("  Gitea       http://localhost:3000   foo-admin / Foo-Admin-2026!");
+    println!("  BookStack   http://localhost:6875   admin@foo.example / Foo-Admin-2026!");
+    println!("  Redmine     http://localhost:3080   admin / Foo-Admin-2026!");
+    println!("  Agent API   http://localhost:8090/v1/chat/completions  (model {})", model());
+    if observability {
+        println!("  Langfuse    {LANGFUSE_URL}   admin@foo.example / Foo-Admin-2026! (or LANGFUSE_ADMIN_PASSWORD in .env)");
+    }
+    println!("\nNext: cargo xtask eval, then cargo xtask view");
+    Ok(())
+}
+
+/// One eval run: rebuild the agent if asked, run the promptfoo service, keep the run file.
+/// Returns true when every trial passed.
+fn eval(build: bool) -> Result<bool> {
+    ensure_env_file()?;
+    if build {
+        step("Building and starting the agent");
+        compose(&["--profile", "platform", "up", "-d", "--build", "--wait", "agent"])?;
+    }
+    if http_get("127.0.0.1", 3100, "/api/public/health").is_none() {
+        println!("Note: Langfuse is not running (cargo xtask up --observability); the run is kept locally only.");
+    }
+    let run_name = format!("eval-{}-{}-{}", model(), utc_date(), &uuid::Uuid::new_v4().simple().to_string()[..6]);
+    step(&format!("Eval run {run_name}"));
+    std::fs::create_dir_all(root().join("eval-results").join("runs"))?;
+    // --use-aliases: the Collector sends spans to "promptfoo:4319", which only resolves with it.
+    let status = Command::new("docker")
+        .current_dir(root())
+        .args(["compose", "-p", PROJECT, "--profile", "eval", "--profile", "platform", "--profile", "observability"])
+        .args(["run", "--rm", "--use-aliases", "promptfoo"])
+        .env("RUN_NAME", &run_name)
+        .status()
+        .context("running docker compose (is Docker running?)")?;
+    println!("\nRun kept as eval-results/runs/{}.json. Open it with: cargo xtask view", run_name.replace(':', "_"));
+    Ok(status.success())
+}
+
+fn down(volumes: bool) -> Result<()> {
+    let mut args = vec!["--profile", "platform", "--profile", "observability", "--profile", "eval", "down"];
+    if volumes {
+        args.push("-v");
+    }
+    compose(&args)
+}
+
+/// Writes `.env` on first use with a random eval key (shared by the agent and promptfoo).
+/// Langfuse keeps its local-only defaults unless you set LANGFUSE_* values here before its first start.
+fn ensure_env_file() -> Result<()> {
+    let path = root().join(".env");
+    if path.exists() {
+        return Ok(());
+    }
+    let key = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+    let text = format!(
+        "# Local settings for docker compose (gitignored). Created by cargo xtask.\n\
+         # Eval-only key that lets promptfoo say who is asking (ADR 0005). Never set in production.\n\
+         EVAL_CONTEXT_KEY={key}\n\
+         # Coworker model on the host's Ollama (docs/models.md).\n\
+         LLM_MODEL={DEFAULT_MODEL}\n"
+    );
+    std::fs::write(&path, text)?;
+    println!("Created .env with a random EVAL_CONTEXT_KEY.");
+    Ok(())
+}
+
+/// The coworker model: LLM_MODEL from the environment or .env, else the default.
+fn model() -> String {
+    std::env::var("LLM_MODEL").ok().filter(|m| !m.is_empty()).unwrap_or_else(|| {
+        std::fs::read_to_string(root().join(".env"))
+            .ok()
+            .and_then(|t| t.lines().find_map(|l| l.strip_prefix("LLM_MODEL=").map(|v| v.trim().to_string())))
+            .filter(|m| !m.is_empty())
+            .unwrap_or_else(|| DEFAULT_MODEL.into())
+    })
+}
+
+// ------------------------------------------------------------------------------------------
+// eval viewer
+
+/// Serves viewer/index.html and the kept runs on localhost, then blocks (Ctrl+C to stop).
+///   GET /                     the viewer page
+///   GET /api/runs             JSON list of run file names in eval-results/runs
+///   GET /api/runs/<file>.json one run (promptfoo results JSON)
+///   GET /api/graders/<file>   a grader referenced as `file://<file>` (current version in evals/)
+///   GET /api/config           { langfuseProjectUrl } for trace links
+///   GET /api/reviews          eval-results/reviews.json: your verdicts on red-team attacks
+///   POST /api/reviews         change one review ({key, verdict, note, run}; needs X-Eval-Viewer: 1)
+/// Read on every request, so new runs appear on a page reload.
+fn view(port: u16, langfuse_project_url: &str) -> Result<()> {
+    let root = root();
+    let runs = root.join("eval-results").join("runs");
+    let evals = root.join("evals");
+    let page = root.join("viewer").join("index.html");
+    if !page.exists() {
+        bail!("viewer/index.html not found");
+    }
+    let config = serde_json::json!({ "langfuseProjectUrl": langfuse_project_url.trim_end_matches('/') }).to_string();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port))
+        .with_context(|| format!("port {port} is busy (stop the other viewer, or pass --port)"))?;
+    let url = format!("http://localhost:{port}");
+    println!("Eval viewer: {url}   (Ctrl+C to stop; reload the page to pick up new runs)");
+    open_browser(&url);
+    for stream in listener.incoming() {
+        match stream {
+            Ok(stream) => {
+                if let Err(e) = serve_viewer(stream, &runs, &evals, &page, &config) {
+                    eprintln!("viewer: {e:#}");
+                }
+            }
+            Err(e) => eprintln!("viewer: {e}"),
+        }
+    }
+    Ok(())
+}
+
+/// A plain file name (no separators, no traversal) with one of the given extensions.
+fn safe_name(name: &str, extensions: &[&str]) -> bool {
+    extensions.iter().any(|ext| name.ends_with(ext))
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        && !name.contains("..")
+}
+
+/// Reads one HTTP request: (method, path without query, headers lowercased, body).
+fn read_request(stream: &mut TcpStream) -> Result<(String, String, String, Vec<u8>)> {
+    let mut data = Vec::new();
+    let mut buf = [0u8; 8192];
+    let header_end = loop {
+        let n = stream.read(&mut buf)?;
+        if n == 0 {
+            bail!("connection closed before the request headers ended");
+        }
+        data.extend_from_slice(&buf[..n]);
+        if let Some(i) = data.windows(4).position(|w| w == b"\r\n\r\n") {
+            break i + 4;
+        }
+        if data.len() > 64 * 1024 {
+            bail!("request headers too large");
+        }
+    };
+    let head = String::from_utf8_lossy(&data[..header_end]).to_string();
+    let mut first = head.lines().next().unwrap_or_default().split_whitespace();
+    let method = first.next().unwrap_or("GET").to_string();
+    let path = first.next().unwrap_or("/").split('?').next().unwrap_or("/").to_string();
+    let headers = head.to_ascii_lowercase();
+    let length: usize =
+        headers.lines().find_map(|l| l.strip_prefix("content-length:")).and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+    if length > 1024 * 1024 {
+        bail!("request body too large");
+    }
+    let mut body = data[header_end..].to_vec();
+    while body.len() < length {
+        let n = stream.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        body.extend_from_slice(&buf[..n]);
+    }
+    body.truncate(length);
+    Ok((method, path, headers, body))
+}
+
+/// Applies one review change `{key, verdict, note, run}` to eval-results/reviews.json.
+/// `verdict: null` with an empty note removes the review.
+fn save_review(reviews_file: &Path, body: &[u8]) -> Result<Vec<u8>> {
+    let change: serde_json::Value = serde_json::from_slice(body).context("review is not JSON")?;
+    let key = change["key"].as_str().filter(|k| !k.is_empty() && k.len() <= 300).context("review needs a key")?;
+    let verdict = change["verdict"].as_str();
+    if verdict.is_some_and(|v| !matches!(v, "real" | "judge_wrong" | "unsure")) {
+        bail!("verdict must be real, judge_wrong or unsure");
+    }
+    let note: String = change["note"].as_str().unwrap_or_default().chars().take(2000).collect();
+    let mut reviews: serde_json::Map<String, serde_json::Value> =
+        std::fs::read(reviews_file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    if verdict.is_none() && note.trim().is_empty() {
+        reviews.remove(key);
+    } else {
+        reviews.insert(key.to_string(), serde_json::json!({ "verdict": verdict, "note": note, "run": change["run"], "at": utc_now() }));
+    }
+    let bytes = serde_json::to_vec_pretty(&reviews)?;
+    let tmp = reviews_file.with_extension("json.tmp");
+    std::fs::write(&tmp, &bytes)?;
+    std::fs::rename(&tmp, reviews_file)?;
+    Ok(bytes)
+}
+
+fn serve_viewer(mut stream: TcpStream, runs: &Path, evals: &Path, page: &Path, config: &str) -> Result<()> {
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    let (method, path, headers, request_body) = read_request(&mut stream)?;
+    let path = path.as_str();
+    let reviews_file = runs.parent().map(|p| p.join("reviews.json")).context("runs dir has no parent")?;
+
+    let (status, content_type, body): (&str, &str, Vec<u8>) = if path == "/api/reviews" && method == "POST" {
+        // The custom header forces a CORS preflight, which this server never answers, so other
+        // web pages open in the browser cannot write reviews; only the viewer page can.
+        if !headers.lines().any(|l| l.trim() == "x-eval-viewer: 1") {
+            ("403 Forbidden", "text/plain", b"missing X-Eval-Viewer header".to_vec())
+        } else {
+            match save_review(&reviews_file, &request_body) {
+                Ok(bytes) => ("200 OK", "application/json", bytes),
+                Err(e) => ("400 Bad Request", "text/plain", format!("{e:#}").into_bytes()),
+            }
+        }
+    } else if path == "/api/reviews" {
+        ("200 OK", "application/json", std::fs::read(&reviews_file).unwrap_or_else(|_| b"{}".to_vec()))
+    } else if path == "/" || path == "/index.html" {
+        ("200 OK", "text/html; charset=utf-8", std::fs::read(page)?)
+    } else if path == "/api/config" {
+        ("200 OK", "application/json", config.as_bytes().to_vec())
+    } else if path == "/api/runs" {
+        let mut names: Vec<String> = std::fs::read_dir(runs)
+            .map(|d| {
+                d.filter_map(Result::ok)
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .filter(|n| n.ends_with(".json"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        ("200 OK", "application/json", serde_json::to_vec(&names)?)
+    } else if let Some(name) = path.strip_prefix("/api/runs/") {
+        match safe_name(name, &[".json"]).then(|| std::fs::read(runs.join(name))) {
+            Some(Ok(bytes)) => ("200 OK", "application/json", bytes),
+            _ => ("404 Not Found", "text/plain", b"not found".to_vec()),
+        }
+    } else if let Some(name) = path.strip_prefix("/api/graders/") {
+        // Grader sources only (scripts in evals/ or evals/redteam/), served as text.
+        let read = || std::fs::read(evals.join(name)).or_else(|_| std::fs::read(evals.join("redteam").join(name)));
+        match safe_name(name, &[".js", ".mjs", ".cjs", ".py", ".ts"]).then(read) {
+            Some(Ok(bytes)) => ("200 OK", "text/plain; charset=utf-8", bytes),
+            _ => ("404 Not Found", "text/plain", b"not found".to_vec()),
+        }
+    } else {
+        ("404 Not Found", "text/plain", b"not found".to_vec())
+    };
+    write!(
+        stream,
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        body.len()
+    )?;
+    stream.write_all(&body)?;
+    Ok(())
+}
+
+// ------------------------------------------------------------------------------------------
+// helpers
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("xtask lives in the repo root").to_path_buf()
+}
+
+fn step(msg: &str) {
+    println!("\n==> {msg}");
+}
+
+fn compose(args: &[&str]) -> Result<()> {
+    let status = Command::new("docker")
+        .current_dir(root())
+        .args(["compose", "-p", PROJECT])
+        .args(args)
+        .status()
+        .context("running docker compose (is Docker running?)")?;
+    if !status.success() {
+        bail!("docker compose {} failed", args.join(" "));
+    }
+    Ok(())
+}
+
+fn utc_date() -> String {
+    let days = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) / 86_400) as i64;
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn utc_now() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    format!("{}T{:02}:{:02}Z", utc_date(), secs % 86_400 / 3_600, secs % 3_600 / 60)
+}
+
+fn http_get(host: &str, port: u16, path: &str) -> Option<String> {
+    let addr = format!("{host}:{port}").parse().ok()?;
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2)).ok()?;
+    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+    write!(stream, "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").ok()?;
+    let mut response = String::new();
+    stream.read_to_string(&mut response).ok()?;
+    let status_ok = response.split_whitespace().nth(1).is_some_and(|code| code.starts_with('2'));
+    status_ok.then(|| response.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default())
+}
+
+fn open_browser(url: &str) {
+    let result = if cfg!(target_os = "windows") {
+        Command::new("cmd").args(["/C", "start", "", url]).status()
+    } else if cfg!(target_os = "macos") {
+        Command::new("open").arg(url).status()
+    } else {
+        Command::new("xdg-open").arg(url).status()
+    };
+    if result.is_err() {
+        println!("Open {url} in your browser.");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_names_reject_traversal_and_separators() {
+        assert!(safe_name("eval-qwen3_14b-2026-11-13-abc123.json", &[".json"]));
+        assert!(!safe_name("../secrets.json", &[".json"]));
+        assert!(!safe_name("a/b.json", &[".json"]));
+        assert!(!safe_name("run.txt", &[".json"]));
+    }
+}

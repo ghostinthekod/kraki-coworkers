@@ -28,3 +28,37 @@ The first start restores everything from `seed/` (under a minute).
 ```sh
 docker compose -p kraki down -v
 ```
+
+# Coworker platform
+
+The design is in [docs/architecture.html](docs/architecture.html) and [docs/adr/](docs/adr/). The plan and tickets are in [docs/plan.md](docs/plan.md) and [docs/tickets/](docs/tickets/README.md).
+
+## Prerequisites
+
+- Docker with Compose v2.
+- Rust (stable), for `cargo xtask`.
+- [Ollama](https://ollama.com) on the host, with an openly licensed model pulled (see [docs/models.md](docs/models.md)):
+  ```sh
+  ollama pull qwen3:14b
+  ```
+- Memory: about 2 GB for the Foo stack, plus several GB for the optional observability profile (Langfuse and ClickHouse).
+
+## Commands
+
+```sh
+cargo xtask up --observability   # Foo stack + agent + OTel Collector + Langfuse (drop the flag to skip Langfuse)
+cargo xtask eval                 # one eval run of evals/promptfooconfig.yaml; exit code = every trial passed
+cargo xtask view                 # eval viewer on http://localhost:15600 over eval-results/runs
+cargo xtask down                 # stop everything (--volumes also resets the seed and Langfuse)
+```
+
+`cargo xtask up` creates a gitignored `.env` with a random `EVAL_CONTEXT_KEY` and `LLM_MODEL`.
+
+| Service | URL | Notes |
+|---|---|---|
+| Agent API | http://localhost:8090/v1/chat/completions | OpenAI-compatible; `model` = a coworker id (`eng-api-gateway`, `it-helpdesk`) |
+| Langfuse | http://localhost:3100 | `admin@foo.example` / `Foo-Admin-2026!`; project `foo-coworkers` |
+| Eval viewer | http://localhost:15600 | started by `cargo xtask view` |
+| OTel Collector | http://localhost:14318 | OTLP/HTTP, for running the agent outside Docker |
+
+Run the agent's unit tests with `cargo test --workspace`. They need no model; the agent has a deterministic mock.

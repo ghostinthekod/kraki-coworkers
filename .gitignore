@@ -1,3 +1,6 @@
 .idea/
 docs/diagrams/.build/
 .claude/launch.json
+/target/
+eval-results/
+.env

@@ -1,0 +1,60 @@
+//! coworker-agent: the model loop behind every Foo coworker.
+//!
+//! * Serves an OpenAI Chat Completions compatible API (`POST /v1/chat/completions`), with the
+//!   eval extensions from ADR 0005 (signed eval context, `x_agent` report).
+//! * Runs one coworker config per request (ADR 0007): platform, template and team instructions,
+//!   limits, and the tools derived from its scope.
+//! * Emits OpenTelemetry spans following the GenAI semantic conventions:
+//!   `invoke_agent` -> `chat` (one per model call) -> `execute_tool` (one per tool call).
+
+mod agent;
+mod api;
+mod config;
+mod context;
+mod eval;
+mod genai;
+mod llm;
+mod telemetry;
+mod tools;
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let provider = telemetry::init()?;
+
+    let eval_key = eval::EvalKey::from_env()?;
+    let llm = llm::Llm::from_env()?;
+    tracing::info!(provider = llm.provider_name(), model = %llm.model(), "LLM backend configured");
+
+    let app = api::router(api::AppState::new(llm, eval_key));
+    let addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    tracing::info!(%addr, "coworker-agent listening");
+
+    axum::serve(listener, app).with_graceful_shutdown(shutdown_signal()).await?;
+
+    // Flush buffered spans. The OTLP HTTP client is blocking, so do it off the async runtime.
+    let flushed = tokio::task::spawn_blocking(move || provider.shutdown()).await?;
+    if let Err(e) = flushed {
+        eprintln!("telemetry shutdown failed: {e}");
+    }
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            s.recv().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+}

@@ -18,6 +18,14 @@ compose: "Docker Compose, bound to 127.0.0.1" {
     rm: "Redmine 6.0" {class: ext}
     pg: "Postgres 16" {class: store}
   }
+
+  obs: "Profile: observability (opt-in)" {
+    class: inner
+    col: "OTel Collector" {class: core}
+    lf: "Langfuse\nweb + worker" {class: core}
+    lfdata: "ClickHouse,\nRedis, MinIO" {class: store}
+    pf: "promptfoo\n(one-off eval run)" {class: later}
+  }
 }
 
 llm: "LLM provider\n(outside)" {class: ext}
@@ -30,3 +38,9 @@ compose.new.mcp -> compose.existing.gitea
 compose.new.mcp -> compose.existing.bs
 compose.new.mcp -> compose.existing.rm
 compose.new.agent -> llm
+compose.new.agent -> compose.obs.col: "OTLP" {class: soon}
+compose.new.mcp -> compose.obs.col {class: soon}
+compose.obs.col -> compose.obs.lf
+compose.obs.lf -> compose.obs.lfdata
+compose.obs.lf -> compose.existing.pg: "langfuse DB"
+compose.obs.pf -> compose.new.agent: "eval requests"

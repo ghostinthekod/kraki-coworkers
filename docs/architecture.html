@@ -290,8 +290,8 @@ html { scroll-behavior: smooth; }
       <h2>Evaluation</h2>
       <p>The questions people actually ask in Foo's chat are the test set: 35 cases, each with a requester, a channel and an answer verified against the seed data. promptfoo runs each case 5 times through the same runtime, gateway and MCP servers that production uses.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/evals-light.svg" width="467" height="977" style="max-width: 467px; min-width: 397px" alt="Evaluation harness: promptfoo calls the agent endpoint, which runs the production code against the seeded stack."><img class="d-dark" src="diagrams/evals-dark.svg" width="467" height="977" style="max-width: 467px; min-width: 397px" alt="Evaluation harness: promptfoo calls the agent endpoint, which runs the production code against the seeded stack."></div>
-        <figcaption>Writes stay proposed in evals, so a run never changes the seed. The eval context path doesn't exist in production.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/evals-light.svg" width="658" height="1570" style="max-width: 658px; min-width: 559px" alt="Evaluation harness: promptfoo calls the agent endpoint, which runs the production code against the seeded stack."><img class="d-dark" src="diagrams/evals-dark.svg" width="658" height="1570" style="max-width: 658px; min-width: 559px" alt="Evaluation harness: promptfoo calls the agent endpoint, which runs the production code against the seeded stack."></div>
+        <figcaption>Writes stay proposed in evals, so a run never changes the seed. The eval context path doesn't exist in production. Dashed: spans read by the trajectory graders, and links from the viewer into Langfuse.</figcaption>
       </figure>
       <div class="table-wrap"><table>
         <thead><tr><th>Grader</th><th>Checks</th></tr></thead>
@@ -305,14 +305,23 @@ html { scroll-behavior: smooth; }
         </tbody>
       </table></div>
       <p>We report pass^5, the share of cases that pass all five trials. A coworker that's right four times out of five can't be trusted in a 3,000-person channel.</p>
+      <h3>Traces, run history and the eval viewer</h3>
+      <p>Each trial is one trace. promptfoo sends a <code>traceparent</code>, and the agent, gateway and MCP servers add their spans to it, following the OpenTelemetry GenAI conventions. A refused off-limits read or an impersonated Gitea call shows up exactly where it happened.</p>
+      <div class="grid-2">
+        <div class="card"><h4>OpenTelemetry Collector</h4><p>Every service sends spans to the Collector. It forwards them to Langfuse and to promptfoo's trajectory graders, so services never know where traces end up.</p></div>
+        <div class="card"><h4>Langfuse</h4><p>Trace store for evals and production. After a run, promptfoo's verdicts land on the same traces as grader spans and scores; the cases are a dataset and each run an experiment.</p></div>
+        <div class="card"><h4>Run history</h4><p>Every run is kept as <code>eval-results/runs/eval-&lt;model&gt;-&lt;date&gt;-&lt;random&gt;.json</code>. The same name is the Langfuse session and experiment.</p></div>
+        <div class="card"><h4>Our eval viewer</h4><p>Runs list, one run's trials with tool calls, sources, grader verdicts and trace timeline, two runs compared per case, and a red-team view where each failure is reviewed.</p></div>
+      </div>
+      <p>We built our own viewer because neither promptfoo's nor Langfuse's UI shows one case's five trials side by side with what the agent did, or compares two runs per case. It links into Langfuse for the full trace. In production, the same Langfuse holds real coworker runs, tagged by coworker, home channel and requester, with eval runs kept apart by environment.</p>
     </section>
 
     <section id="deploy">
       <h2>Deployment</h2>
-      <p>v1 runs next to the existing stack in the same Docker Compose project and reuses its Postgres. Only the language model is outside.</p>
+      <p>v1 runs next to the existing stack in the same Docker Compose project and reuses its Postgres. The Collector, Langfuse and promptfoo sit in an opt-in <code>observability</code> profile, because Langfuse with ClickHouse, Redis and MinIO adds several GB of memory on top of the ~2 GB Foo stack. Only the language model is outside.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/deploy-light.svg" width="922" height="981" style="max-width: 922px; min-width: 784px" alt="Deployment: the coworker platform beside the existing Foo stack in Docker Compose."><img class="d-dark" src="diagrams/deploy-dark.svg" width="922" height="981" style="max-width: 922px; min-width: 784px" alt="Deployment: the coworker platform beside the existing Foo stack in Docker Compose."></div>
-        <figcaption>In production the admin keys move to a secrets manager and each MCP server gets its own network segment.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/deploy-light.svg" width="1200" height="1672" style="max-width: 1200px; min-width: 1020px" alt="Deployment: the coworker platform beside the existing Foo stack in Docker Compose."><img class="d-dark" src="diagrams/deploy-dark.svg" width="1200" height="1672" style="max-width: 1200px; min-width: 1020px" alt="Deployment: the coworker platform beside the existing Foo stack in Docker Compose."></div>
+        <figcaption>Dashed: spans, sent only when the observability profile runs. In production the admin keys move to a secrets manager, each MCP server gets its own network segment, and Langfuse and the Collector run as managed or Kubernetes services.</figcaption>
       </figure>
     </section>
 
@@ -348,7 +357,7 @@ html { scroll-behavior: smooth; }
           <tr><td><a href="adr/0002-coworkers-anchored-to-a-home-channel.md">0002</a></td><td>Each coworker has one home channel; its channel admin creates and owns it; teams opt in.</td></tr>
           <tr><td><a href="adr/0003-plugin-free-mattermost-integration.md">0003</a></td><td>No Mattermost plugin: one WebSocket per bot, REST for everything else.</td></tr>
           <tr><td><a href="adr/0004-setup-in-mattermost-console-for-production.md">0004</a></td><td>Setup in Mattermost for v1, web console for production; co-owners, fixed approvals, read-only schedules.</td></tr>
-          <tr><td><a href="adr/0005-evals-with-promptfoo.md">0005</a></td><td>promptfoo evals through an eval endpoint, against the seed data.</td></tr>
+          <tr><td><a href="adr/0005-evals-with-promptfoo.md">0005</a></td><td>promptfoo evals through an eval endpoint, against the seed data; traces in Langfuse via an OTel Collector; our own eval viewer.</td></tr>
           <tr><td><a href="adr/0006-platform-off-limits-list.md">0006</a></td><td>A platform-wide off-limits list no coworker may read, even for members.</td></tr>
         </tbody>
       </table></div>

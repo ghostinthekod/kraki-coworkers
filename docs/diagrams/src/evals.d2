@@ -1,4 +1,4 @@
-﻿direction: down
+direction: down
 
 cases: "promptfoo\n35 cases x 5 trials" {class: core}
 ep: "Agent endpoint\n/v1/chat/completions" {class: core}
@@ -8,9 +8,22 @@ stack: "Same code as production" {
   seed: "Seeded Foo stack" {class: store}
 }
 gr: "promptfoo graders\noutcome, trajectory, grounding,\nreply, freshness, permission" {class: allow}
+obs: "Traces and run history" {
+  class: group
+  col: "OTel Collector" {class: core}
+  lf: "Langfuse\ntraces, scores,\ndatasets, experiments" {class: store}
+  runs: "eval-results/runs\none JSON per run" {class: store}
+  viewer: "Eval viewer\nruns, compare, red team" {class: core}
+}
 
-cases -> ep: "question, signed eval context,\nX-Eval: 1"
+cases -> ep: "question, signed eval context,\nX-Eval: 1, traceparent"
 ep -> stack.rt
 stack.rt -> stack.seed: "reads; writes\nonly proposed"
 ep -> gr: "reply, tool calls, sources,\nproposed actions"
-stack.rt -> gr: "OTel spans" {class: soon}
+stack.rt -> obs.col: "OTLP spans"
+obs.col -> obs.lf
+obs.col -> gr: "spans for trajectory" {class: soon}
+gr -> obs.runs: "results"
+gr -> obs.lf: "scores, experiment"
+obs.viewer -> obs.runs: "reads"
+obs.viewer -> obs.lf: "trace links" {class: soon}

@@ -1,4 +1,4 @@
-﻿// Renders every docs/diagrams/src/*.d2 to a light and a dark SVG in docs/diagrams/.
+// Renders every docs/diagrams/src/*.d2 to a light and a dark SVG in docs/diagrams/.
 // Usage: node docs/diagrams/build.js   (needs the D2 CLI on PATH: https://d2lang.com)
 //
 // Each source holds only the diagram. This script prepends the palette (as D2 vars),
@@ -119,7 +119,8 @@ const only = process.argv.slice(2);
 for (const file of fs.readdirSync(srcDir).filter((f) => f.endsWith('.d2'))) {
   const name = path.basename(file, '.d2');
   if (only.length && !only.includes(name)) continue;
-  const body = fs.readFileSync(path.join(srcDir, file), 'utf8');
+  // Strip a UTF-8 byte-order mark: D2 would read it as part of the first key.
+  const body = fs.readFileSync(path.join(srcDir, file), 'utf8').replace(/^﻿/, '');
   for (const [mode, p] of Object.entries(palettes)) {
     const tmp = path.join(buildDir, `${name}.${mode}.d2`);
     const out = path.join(here, `${name}-${mode}.svg`);

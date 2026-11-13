@@ -14,7 +14,7 @@ The use-case catalogue ([docs/use-cases.md](../use-cases.md)) is the definition 
 ## How it works
 
 - **Endpoint.** The agent service exposes an OpenAI-compatible `POST /v1/chat/completions`. promptfoo's `http` provider sends the case's question as the user message.
-- **Eval context.** The request carries `x_context: {requester, channel, coworker}`. In production, the run token service only issues tokens for a verified Mattermost post (ADR 0001). In the **eval environment only**, it also accepts an eval context signed with an eval-only key and issues the same kind of run token from it. Everything after the token (gateway, scope, impersonation, audience) runs unchanged. The eval key never exists in production, and the endpoint refuses `x_context` without it.
+- **Eval context.** The request carries the context `{coworker, requester, channel}` in an `X-Eval-Context` header (base64url JSON) with an HMAC-SHA256 signature of that header in `X-Eval-Context-Signature`. In production, the run token service only issues tokens for a verified Mattermost post (ADR 0001). In the **eval environment only**, it also accepts an eval context signed with an eval-only key and issues the same kind of run token from it. Everything after the token (gateway, scope, impersonation, audience) runs unchanged. The eval key never exists in production, and the endpoint refuses `x_context` without it.
 - **Eval extras.** With `X-Eval: 1`, the response includes `x_agent`:
   - `tool_calls`: name, arguments and outcome (Ok, Rejected or Invalid);
   - `sources`: system, URL, last-updated date and restriction level of each document or record read;

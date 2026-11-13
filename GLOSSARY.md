@@ -57,6 +57,17 @@ _Avoid_: Session, job, conversation
 A standing instruction that makes a coworker run at set times with no requester, posting to its home channel.
 _Avoid_: Cron job, recurring task
 
+**Coworker config**:
+The versioned record that defines a coworker: instruction layers, scope, limits, knowledge pointers, answer rules, approval policy, schedules and guardrail settings.
+_Avoid_: Prompt, persona, settings
+
+**Guardrail**:
+A check on content at a named stage of a run that allows, flags, redacts, asks for a correction, or blocks. It never decides access.
+_Avoid_: Filter, safety layer
+
+**Reply envelope**:
+The structured answer a coworker's model returns (answer, cited sources, named entities), from which the platform renders the chat message.
+
 **Run token**:
 A short-lived credential for one run that states the requester, the coworker, the scope and the audience.
 

@@ -115,6 +115,11 @@ impl Redmine {
             _ => "open",
         };
         let mut filter = format!("status_id={status}&sort=updated_on:desc");
+        match mine_filter(opt_str(&args, "mine").as_deref(), &login) {
+            Ok(Some(f)) => filter.push_str(f),
+            Ok(None) => {}
+            Err(e) => return e,
+        }
         if let Some(text) = opt_str(&args, "subject_contains") {
             filter.push_str(&format!("&subject=~{}", urlencoding::encode(&text)));
         }
@@ -239,6 +244,23 @@ impl Redmine {
     }
 }
 
+/// The filter for "my tickets". Redmine reads `me` as the user in `X-Redmine-Switch-User`,
+/// i.e. the requester from the verified run token, so the model can only ever ask for the
+/// asker's own tickets, never name someone else. Without a requester (schedules, anonymous
+/// runs) the call would run as the admin key's user, so "mine" is refused there.
+fn mine_filter(mine: Option<&str>, login: &Option<String>) -> Result<Option<&'static str>, ToolResult> {
+    let filter = match mine {
+        None => return Ok(None),
+        Some("assigned") => "&assigned_to_id=me",
+        Some("created") => "&author_id=me",
+        Some(other) => return Err(ToolResult::invalid(format!("`mine` must be `assigned` or `created`, not `{other}`"))),
+    };
+    if login.is_none() {
+        return Err(ToolResult::rejected("this run has no requester, so there are no \"my\" tickets to look up"));
+    }
+    Ok(Some(filter))
+}
+
 fn no_account(claims: &RunClaims) -> ToolResult {
     ToolResult::rejected(format!("{} has no Redmine account, so I can't look at tickets for them", claims.sub.as_deref().unwrap_or("the requester")))
 }
@@ -256,7 +278,7 @@ impl System for Redmine {
         vec![
             tool(
                 "query_tickets",
-                "List or count Redmine tickets in the projects this coworker covers. Filter by project, status and subject text; group_by counts tickets per subject, status, tracker, assignee or project (use it for 'why is volume up' questions).",
+                "List or count Redmine tickets in the projects this coworker covers. Filter by project, status and subject text, or to the asker's own tickets with `mine` (use it for 'my tickets', 'what's assigned to me', 'tickets I opened'); group_by counts tickets per subject, status, tracker, assignee or project (use it for 'why is volume up' questions).",
                 json!({
                     "project": {
                         "type": "string",
@@ -265,6 +287,11 @@ impl System for Redmine {
                     "status": { "type": "string", "enum": ["open", "closed", "all"], "description": "Default open" },
                     "subject_contains": { "type": "string", "description": "Text the subject must contain" },
                     "created_within_days": { "type": "integer", "description": "Only tickets created in the last N days" },
+                    "mine": {
+                        "type": "string",
+                        "enum": ["assigned", "created"],
+                        "description": "Only the asker's own tickets: `assigned` = assigned to them, `created` = opened by them. The asker is fixed by the platform; you can't look up another person's tickets this way."
+                    },
                     "group_by": { "type": "string", "enum": ["subject", "status", "tracker", "assignee", "project"] }
                 }),
                 &[],
@@ -286,5 +313,26 @@ impl System for Redmine {
                 _ => ToolResult::invalid(format!("unknown tool `{tool}`")),
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mine_maps_to_redmines_me_filters() {
+        let lee = Some("lee.kowalski".to_string());
+        assert_eq!(mine_filter(None, &lee).ok().flatten(), None);
+        assert_eq!(mine_filter(Some("assigned"), &lee).ok().flatten(), Some("&assigned_to_id=me"));
+        assert_eq!(mine_filter(Some("created"), &lee).ok().flatten(), Some("&author_id=me"));
+    }
+
+    #[test]
+    fn mine_needs_a_requester_and_a_known_value() {
+        // No requester: `me` would be the admin key's user.
+        assert!(mine_filter(Some("assigned"), &None).is_err());
+        assert!(mine_filter(Some("chloe.yamamoto"), &Some("lee.kowalski".into())).is_err());
+        assert_eq!(mine_filter(None, &None).ok().flatten(), None);
     }
 }

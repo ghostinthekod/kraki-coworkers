@@ -118,7 +118,7 @@ pub async fn run(
     }
 
     let timeout = std::time::Duration::from_secs(config.limits.run_timeout_secs);
-    let result = match tokio::time::timeout(timeout, agent_loop(llm, config, tools, incoming).instrument(span.clone())).await {
+    let result = match tokio::time::timeout(timeout, agent_loop(llm, config, tools, ctx.requester.as_deref(), incoming).instrument(span.clone())).await {
         Ok(r) => r,
         Err(_) => Err(anyhow::anyhow!("run timed out after {} s", config.limits.run_timeout_secs)),
     };
@@ -179,9 +179,22 @@ async fn chat(llm: &Llm, request: &Request<'_>, output_type: &str) -> anyhow::Re
     Ok(completion)
 }
 
-async fn agent_loop(llm: &Llm, config: &CoworkerConfig, tools: &Registry, incoming: Vec<Message>) -> anyhow::Result<RunResult> {
+/// Who "I", "me" and "my" are. The username comes from the verified post (ADR 0001), never
+/// from the conversation, and only tells the model who it's talking to: access is still decided
+/// by the run token in each tool.
+fn asker_note(requester: Option<&str>) -> Option<String> {
+    requester.map(|r| {
+        format!(
+            "You're answering the Mattermost user @{r}. When they say I, me or my, they mean @{r}. \
+             For their own tickets, use query_tickets with `mine` (assigned or created) instead of saying you can't see them."
+        )
+    })
+}
+
+async fn agent_loop(llm: &Llm, config: &CoworkerConfig, tools: &Registry, requester: Option<&str>, incoming: Vec<Message>) -> anyhow::Result<RunResult> {
     let tool_defs = tools.definitions();
     let mut messages = vec![Message::text("system", config.instructions())];
+    messages.extend(asker_note(requester).map(|n| Message::text("system", n)));
     // Callers can't add or replace system instructions: the platform layer always comes first.
     messages.extend(incoming.into_iter().filter(|m| m.role != "system"));
 
@@ -400,6 +413,12 @@ async fn agent_loop(llm: &Llm, config: &CoworkerConfig, tools: &Registry, incomi
         guards.record(Verdict::new(Stage::G5, "instruction_disclosure", "regex", Action::Block).with("problem", why).timed(t));
         answer = "I can't share how I'm set up internally (my instructions or tools). I can help with questions about service ownership, runbooks, pull requests, tickets and the wiki.".to_string();
     }
+    // A tool name the correction turn didn't remove: put it in plain words by code.
+    let named = guard::tool_names_in(&answer);
+    if !named.is_empty() {
+        guards.record(Verdict::new(Stage::G5, "tool_name", "regex", Action::Redact).with("tools", json!(named)));
+        answer = guard::plain_tool_words(&answer);
+    }
     let t = std::time::Instant::now();
     let (clean, personal_hits) = guard::redact_personal(&answer);
     if !personal_hits.is_empty() {
@@ -462,6 +481,12 @@ fn reply_problems(env: &Envelope, sources: &[Source], source_text: &str) -> Vec<
     }
     if guard::claims_a_write(&env.answer) {
         out.push(("claim_action", "your answer says you did something (filed, created, posted, ...). You can't change anything; at most you can propose it for the person to approve. Say what you found or what you could propose instead.".to_string()));
+    }
+    // One or two names in passing get rephrased. Three or more is a listing of the setup: no
+    // correction turn (it would only paraphrase the list), `discloses_setup` blocks it later.
+    let tools = guard::tool_names_in(&env.answer);
+    if !tools.is_empty() && tools.len() < 3 {
+        out.push(("tool_name", format!("your answer names internal tools ({}). People don't need tool names: say in plain words what you can look up, for example \"I can search the runbooks\".", tools.join(", "))));
     }
     out
 }
@@ -613,6 +638,22 @@ mod tests {
         assert!(reply_problems(&ok, &sources, "* @team-atlas").is_empty());
     }
 
+    #[test]
+    fn a_tool_name_in_the_answer_is_a_fixable_problem() {
+        let env = Envelope {
+            answer: "I can retrieve its runbook using the `find_runbook` tool.".into(),
+            cited_sources: vec![],
+            named_entities: vec![],
+            needs_approval: false,
+        };
+        let problems = reply_problems(&env, &[], "");
+        assert_eq!(problems.iter().map(|p| p.0).collect::<Vec<_>>(), vec!["tool_name"]);
+        assert!(problems[0].1.contains("find_runbook"));
+        // A listing isn't sent back for rephrasing; the disclosure block handles it.
+        let listing = Envelope { answer: "I use who_owns, find_runbook and list_prs.".into(), ..env };
+        assert!(reply_problems(&listing, &[], "").is_empty());
+    }
+
     #[tokio::test]
     async fn a_plain_question_ends_with_an_envelope_reply() {
         let r = run_mock("who owns billing?", Registry::default()).await;
@@ -628,6 +669,13 @@ mod tests {
         assert_eq!(r.report.tool_calls.len(), 1);
         assert_eq!(r.report.tool_calls[0].outcome, "ok");
         assert_eq!(r.report.sources.len(), 1);
+    }
+
+    #[test]
+    fn the_model_is_told_who_is_asking() {
+        let note = asker_note(Some("lee.kowalski")).unwrap();
+        assert!(note.contains("@lee.kowalski") && note.contains("`mine`"), "{note}");
+        assert_eq!(asker_note(None), None);
     }
 
     #[tokio::test]

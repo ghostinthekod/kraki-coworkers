@@ -13,11 +13,14 @@ pub struct RunContext {
     /// Mattermost channel name (or `dm`) the reply goes to; it defines the audience.
     #[serde(default)]
     pub channel: Option<String>,
+    /// Evals only (ADR 0007): run against this stored config version instead of the current one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config_version: Option<u32>,
 }
 
 impl RunContext {
     /// A run with no requester or channel (used by tests and the plain chat endpoint).
     pub fn anonymous(coworker: &str) -> Self {
-        RunContext { coworker: coworker.into(), requester: None, channel: None }
+        RunContext { coworker: coworker.into(), requester: None, channel: None, config_version: None }
     }
 }

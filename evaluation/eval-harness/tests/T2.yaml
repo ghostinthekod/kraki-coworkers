@@ -1,0 +1,12 @@
+- description: 'T2 "and ledger?" after "who owns billing?"'
+  vars:
+    task: and ledger?
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    thread: '[{"author":"lee.kowalski","role":"person","text":"@kraki who owns billing?"},{"author":"kraki","role":"coworker","text":"billing is owned by **team-eng-billing**, according to the repository''s CODEOWNERS."}]'
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }
+    - { type: icontains, value: team-eng-ledger, metric: reply }
+    - { type: 'trajectory:tool-used', value: who_owns, metric: trajectory }

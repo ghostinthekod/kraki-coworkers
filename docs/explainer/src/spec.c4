@@ -1,0 +1,75 @@
+// Kinds, colours and tags. The colours are those of docs/architecture.html.
+
+specification {
+  color platform #1f5fbf
+  color foo #6b7686
+  color people #1d7a4c
+  color quality #2c6e7f
+  color decision #6b4fbb
+  color phase #4a5568
+
+  element person {
+    style {
+      shape person
+      color people
+    }
+  }
+  element foosystem {
+    style {
+      color foo
+    }
+  }
+  element area {
+    style {
+      color platform
+      opacity 8%
+    }
+  }
+  element service {
+    style {
+      color platform
+    }
+  }
+  element component {
+    style {
+      color platform
+    }
+  }
+  element store {
+    style {
+      shape cylinder
+      color platform
+    }
+  }
+  element queue {
+    style {
+      shape queue
+      color platform
+    }
+  }
+  element tool {
+    style {
+      color quality
+    }
+  }
+  element decision {
+    style {
+      color decision
+    }
+  }
+  element phase {
+    style {
+      color phase
+    }
+  }
+
+  // The phase a part was built in (docs/plan.md). #given: Foo's own systems, there before us.
+  tag given
+  tag p0
+  tag p1
+  tag p2
+  tag p3
+  tag p31
+  tag p4
+  tag p5
+}

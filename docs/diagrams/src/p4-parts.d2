@@ -1,0 +1,25 @@
+direction: right
+
+mm: "Mattermost\nchannel admins: /kraki\nmembers: @mention" {class: ext}
+
+setup: "Setup service (new)\n/kraki, dialogs, buttons" {class: core}
+sys: "Gitea, Redmine\nwhat the editor can see" {class: ext}
+
+store: "NATS KV (new)\ncoworker-configs\nbot-tokens" {class: store}
+
+conn: "Connector\nwatches the configs" {class: core}
+worker: "Agent workers" {class: core}
+ts: "Run token service\nlogin, pause, post checks" {class: core}
+kc: "Keycloak (new)\nrealm foo" {class: ext}
+evals: "Eval agent\n(promptfoo)" {class: core}
+
+mm -> setup: "slash command,\ndialog, button"
+setup -> sys: "editor's access"
+setup -> store: "new version,\nbot token"
+store -> conn: "new, paused,\ndeleted"
+mm -> conn: "posts on the\nbots' WebSockets"
+conn -> worker: "job"
+worker -> kc: "log in as the pool"
+worker -> ts: "Keycloak token\n+ post id"
+ts -> store: "current config" {class: reply}
+evals -> store: "pinned version" {class: reply}

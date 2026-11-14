@@ -8,6 +8,8 @@ Teams need to create and configure a coworker: identity, instructions, scope, tr
 - **v1:** setup runs entirely in Mattermost (`/coworker` plus dialogs and a setup card), plus a read-only Activity page.
 - **Production:** a web console signed in through Keycloak adds full editing, versions with comparison, the audit log and a platform admin view. Mattermost stays the entry point and links into the console.
 
+> **Update (phase 4, 2026-11-14):** built as described, with the command named **`/kraki`** instead of `/coworker`. Configs are stored as in ADR 0015. Mattermost dialogs limit a textarea to 3,000 characters; longer team instructions (up to 4,000) wait for the console. See docs/tickets/P4-02.
+
 ## v1 setup flow (Mattermost)
 
 1. **`/coworker create`** in the home channel. The caller's channel-admin status is checked live (ADR 0002).
@@ -69,6 +71,8 @@ Teams need to create and configure a coworker: identity, instructions, scope, tr
 - Rejected:
   - *always fixed*: approving routine comments over and over trains people to click Approve without reading;
   - *owner decides per tool from day one*: too easy to remove the main safeguard against prompt injection.
+
+> **Note (2026-11-14):** schedules are not built yet; phase 5 builds writes with approval only. The design below stands.
 
 **Triggers in v1.**
 - **Mentions, DMs, thread replies and schedules.**

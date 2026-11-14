@@ -22,7 +22,7 @@ We decided on a small **guard module in the agent**. It runs at six named stages
 | **G3 Before a tool call** | Argument validation, off-limits and scope checks (ADR 0001, 0006), writes turned into proposals, one item per proposal | the tool returns *Rejected* to the model |
 | **G4 After a tool call** | **Injection screen** of wiki, ticket, repo and thread text: a regex pre-filter plus a classifier on 512-token chunks, cached by page revision. **Secret redaction**. **Source, date and `stale` flag** attached in code | injection: **flag, keep, warn the user**; secrets: redact |
 | **G5 Before posting** | Reply not empty; **no secrets, and no personal data of people outside the audience**; **grounding**; **freshness**; **claim matches action** (never "I filed it" for a proposal); no `@channel`/`@all` | grounding and claim–action: one correction turn, then flag. Secrets: block. Freshness: added by code |
-| **G6 Approval card** | Secret and personal-data scan of the proposed write; project in scope; one item | block |
+| **G6 Approval card** | Secret and personal-data scan of the proposed write; project in scope; one item (built in phase 5: at most 3 proposals per run, each its own card) | block |
 
 ## Decisions on the open questions
 

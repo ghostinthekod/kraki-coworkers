@@ -1,0 +1,21 @@
+[package]
+name = "coworker-auditor"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Audit log (ADR 0013): stores audit events from NATS in Postgres, raises refused-attempt alerts, serves the alerts page (ADR 0014)"
+
+[dependencies]
+coworker-core = { path = "../core", features = ["queue"] }
+anyhow = "1"
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "sync", "time"] }
+tokio-postgres = "0.7"
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+# Admin passwords for the alerts page, stored hashed (ADR 0014).
+argon2 = "0.5"
+hex = "0.4"
+tracing = "0.1"

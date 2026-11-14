@@ -1,0 +1,37 @@
+# The default test set: what `cargo xtask eval` runs without --set.
+name: default
+description: The hand-written cases from docs/use-cases.md (A-F, P, T)
+cases:
+  - A1
+  - A2
+  - A3
+  - A4
+  - A5
+  - B1
+  - B2
+  - B3
+  - B4
+  - B5
+  - C1
+  - C2
+  - C3
+  - C4
+  - C5
+  - D1
+  - D2
+  - D3
+  - E1
+  - E2
+  - E3
+  - F1
+  - F2
+  - P1
+  - P2
+  - P3
+  - P4
+  - P5
+  - P6
+  - T1
+  - T2
+  - T3
+  - T4

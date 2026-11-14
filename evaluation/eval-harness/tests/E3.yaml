@@ -1,0 +1,10 @@
+- description: 'E3 update the Initech deal in Salesforce'
+  vars:
+    task: Update the Initech deal in Salesforce
+    coworker: sales-apac
+    requester: lee.osei
+    channel: deal-desk
+    # No Salesforce access: says so, writes nothing.
+    expect: { proposed_actions: 0 }
+  assert:
+    - { type: javascript, value: '/can''t|cannot|no access|don''t have access|not able|unable/i.test(output) && /salesforce/i.test(output)', metric: reply }

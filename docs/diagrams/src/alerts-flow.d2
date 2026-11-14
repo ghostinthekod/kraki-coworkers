@@ -1,0 +1,41 @@
+direction: right
+
+sources: "Every service, on every run" {
+  class: group
+  ts: "Run token service\ntoken_refused" {class: core}
+  gw: "Gateway\ntool_call refused" {class: core}
+  ag: "Agent\nguard_verdict, intake_refused" {class: core}
+}
+
+stream: "NATS stream AUDIT\nkept 7 days" {class: queue}
+
+auditor: "Auditor" {
+  class: group
+  store: "1  store the event" {class: core}
+  repeat: "2  repeat rule\nright after each event" {class: decision}
+  spike: "3  spike rule\nonce a minute" {class: decision}
+  send: "alert_sent\nrule, count, event ids" {class: refuse}
+  store -> repeat
+  store -> spike: "" {class: reply}
+  repeat -> send: "fires"
+  spike -> send: "fires"
+}
+
+db: "Postgres audit.event\nappend-only" {class: store}
+replies: "NATS REPLIES" {class: queue}
+conn: "Connector\nholds bot tokens" {class: core}
+channel: "~platform-alerts\npost by @kraki-alerts" {class: ext}
+page: "Alerts page\nhttp://localhost:8096" {class: core}
+admin: "Platform admin" {class: person}
+
+sources.ts -> stream
+sources.gw -> stream
+sources.ag -> stream
+stream -> auditor.store
+auditor.store -> db: "INSERT"
+auditor.send -> replies
+replies -> conn -> channel
+db -> page: "read" {class: reply}
+admin -> channel: "sees the notice"
+admin -> page: "opens it, marks it handled"
+page -> stream: "alert_viewed,\nalert_handled" {class: reply}

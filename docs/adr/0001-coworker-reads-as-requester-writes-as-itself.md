@@ -7,7 +7,7 @@ status: accepted
 A coworker serves many people across Gitea, Redmine, BookStack and Mattermost, and each system has its own access rules. We decided that every tool call runs with an effective permission of **coworker scope ∩ requester's own access ∩ audience of the reply**:
 
 - **Reads** run *as the requester*, so each system enforces its own rules.
-- **Writes** run *as the coworker's own limited bot user*, only after the requester approves, and are labelled with who asked.
+- **Writes** run *as the coworker's own limited bot user*, only after the requester approves, and are labelled with who asked. (Built in phase 5 for new Redmine tickets: docs/tickets/P5-01.)
 - **Runs with no human trigger** (schedules, webhooks) use the coworker's scope alone and post only to its home channel.
 
 We don't re-implement each system's permission model. Instead we let the systems check access themselves, and we add only the two limits they can't know about: the coworker's scope and who will see the answer.

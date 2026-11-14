@@ -1,0 +1,21 @@
+shape: sequence_diagram
+
+w: "Agent worker\n(any of 1..N)" {class: core}
+kc: "Keycloak\nrealm foo" {class: ext}
+ts: "Run token\nservice" {class: core}
+c: "coworker-configs\n(NATS KV)" {class: store}
+mm: "Mattermost" {class: ext}
+
+login: "Once per worker, cached for 5 minutes" {
+  class: group
+  w -> kc: "1  client credentials: coworker-worker + its secret"
+  kc -> w: "2  access token: RS256, audience run-token-service" {class: reply}
+}
+
+w -> ts: "3  POST /tokens: Keycloak token, post id, coworker, job id"
+ts -> kc: "4  the realm's public keys (JWKS, cached)"
+ts -> ts: "5  signature, issuer, audience, expiry,\nissued to coworker-worker?  otherwise 401"
+ts -> c: "6  current config: active?\npaused or deleted: 403"
+ts -> mm: "7  the post: who wrote it, where;\ndoes it address this coworker?  otherwise 403"
+ts -> w: "8  run token (15 min) + config_version 4" {class: reply}
+w -> c: "9  load exactly version 4"

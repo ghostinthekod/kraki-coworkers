@@ -1,0 +1,355 @@
+// The parts of the system. Each part: the phase it was built in (#p0 … #p5), a short summary
+// for the box, a longer description for its details, and `// refs:` with its ADRs and tickets
+// (cargo xtask explainer turns them into links). Links to code are relative to docs/.
+
+model {
+  // ---- People ----------------------------------------------------------------------------
+  member = person 'Team member' {
+    #given
+    summary 'Asks a coworker in Mattermost'
+    description 'Anyone at Foo. Writes "@kraki who owns billing?" in a channel, or sends the coworker a direct message. Sees only what they could open themselves.'
+    // refs: 0001 0012
+  }
+  admin = person 'Channel admin' {
+    #p4
+    summary 'Sets up the team coworker with /kraki'
+    description 'The admin of a team channel. Creates the team coworker, chooses what it reads, names co-owners, pauses or deletes it.'
+    // refs: 0002
+  }
+  platformadmin = person 'Platform admin' {
+    #p31
+    summary 'Watches the guardrail alerts'
+    description 'Runs the platform. Gets alerts in a private channel when someone keeps trying off-limits things, and handles them on the alerts page.'
+  }
+
+  // ---- Foo systems (there before us) ------------------------------------------------------
+  mattermost = foosystem 'Mattermost' {
+    #given
+    summary 'Chat, where people talk to coworkers'
+    description 'Foo chat (Mattermost 11). Coworkers are bot accounts in it. No plugin: the platform uses the bots WebSockets and the REST API.'
+    // refs: 0003
+  }
+  gitea = foosystem 'Gitea' {
+    #given
+    summary 'Code, CODEOWNERS, runbooks, PRs'
+  }
+  bookstack = foosystem 'BookStack' {
+    #given
+    summary 'The wiki'
+  }
+  redmine = foosystem 'Redmine' {
+    #given
+    summary 'Tickets'
+  }
+  llm = foosystem 'Language model' {
+    #p0
+    summary 'qwen3:14b on Ollama, on this machine'
+    description 'An openly licensed model running locally. It never sees a key or a token: tools are called by the platform, as the person asking.'
+    // refs: P0-02
+  }
+  keycloak = foosystem 'Keycloak' {
+    #p4
+    summary 'Login for the agent workers'
+    description 'Realm foo. All agent workers log in as one client, coworker-worker. The run token service checks that login on every request.'
+    // refs: 0010 P4-03
+  }
+
+  // ---- The platform ------------------------------------------------------------------------
+  platform = area 'Coworker platform' {
+    #given
+    description 'AI coworkers that answer as the person asking: nobody sees more through them than they could open themselves.'
+    link ./architecture.html 'The architecture page'
+
+    agent = service 'Agent' {
+      #p0
+      summary 'Runs the model loop for one question'
+      description 'One Rust program with two ways in: the eval endpoint (promptfoo) and the workers (Mattermost). Both run the same loop, the same guardrails and the same tools.'
+      link ../crates/agent/src/agent.rs 'Code: the agent loop'
+      // refs: 0005 0007 P0-01
+
+      api = component 'Eval endpoint' {
+        #p0
+        summary 'OpenAI-style API for promptfoo'
+        description 'Takes a question plus a signed eval context that says who is asking and where. Returns the answer and an x_agent report (tool calls, sources, guardrail verdicts) for the graders.'
+        link ../crates/agent/src/api.rs 'Code'
+        // refs: 0005 P0-03
+      }
+      worker = component 'Worker' {
+        #p3
+        summary 'Takes jobs from the queue'
+        description 'Stateless; run as many as needed. Holds no keys to Foo systems: it sends the run token service only the post id.'
+        link ../crates/agent/src/worker.rs 'Code'
+        // refs: 0009 P3-02
+      }
+      loop = component 'Model loop' {
+        #p0
+        summary 'Question, tools, answer'
+        description 'Builds the instructions from the coworker config, lets the model call tools through the gateway, and writes the answer as a structured reply with cited sources.'
+        // refs: P1-09 P1-10
+      }
+      guard = component 'Guardrails G1–G5' {
+        #p2
+        summary 'Checks the content at five stages'
+        description 'G1 intake limits, G2 the question, G4 tool results, G5 the reply (secrets, personal data, made-up names, @all). G3 runs in the gateway, G6 on write proposals.'
+        link ../crates/agent/src/guard.rs 'Code'
+        // refs: 0008 P2-01 P2-03 P2-04 P2-06
+      }
+      classifier = component 'Injection classifier' {
+        #p2
+        summary 'A small model that spots injected instructions'
+        description 'protectai/deberta-v3 prompt-injection model on the CPU, per paragraph, threshold 0.995. Flags, never blocks on its own.'
+        // refs: P2-02
+      }
+      limits = component 'Rate limits' {
+        #p2
+        summary 'G1: per person, per coworker, per day'
+        // refs: P2-05
+      }
+    }
+
+    tokens = service 'Run token service' {
+      #p1
+      summary 'Signs a 15-minute run token for one question'
+      description 'Decides who is asking, from a real Mattermost post (or a signed eval context), and signs a run token: who asked, which coworker, what it may read, who will see the reply.'
+      link ../crates/gateway/src/tokens.rs 'Code'
+      // refs: 0001 0011 P1-02
+
+      login = component 'Worker login check' {
+        #p4
+        summary 'Is this one of our workers?'
+        description 'Checks the Keycloak token: signature, issuer, audience, expiry, and that it was issued to coworker-worker.'
+        link ../crates/gateway/src/worker_login.rs 'Code'
+        // refs: 0010
+      }
+      postcheck = component 'Post checks' {
+        #p3
+        summary 'Does the post address this coworker?'
+        description 'Reads the post from Mattermost: who wrote it, where, and the thread so far. It must @mention the bot (or be a DM), be at most 24 hours old, and the coworker must not be paused.'
+        // refs: 0012 P3-04
+      }
+      idmap = component 'Identity map' {
+        #p1
+        summary 'Finds the person in every system by email'
+        // refs: P1-01
+      }
+    }
+
+    gateway = service 'MCP gateway' {
+      #p1
+      summary 'The only door to the tools'
+      description 'Every tool call passes here with the run token. Refused calls never reach a Foo system.'
+      link ../crates/gateway/src/gateway.rs 'Code'
+      // refs: 0001 0006 P1-03
+
+      verify = component 'Token check' {
+        #p1
+        summary 'Signature, expiry, coworker, person'
+      }
+      scope = component 'Scope and off-limits check' {
+        #p1
+        summary 'G3: refuses what the coworker may not touch'
+        description 'Tools follow from the coworker scope. Off-limits channels, books and projects are refused for everyone, members too.'
+        // refs: 0006
+      }
+      record = component 'Audit record' {
+        #p31
+        summary 'No record, no call'
+        description 'Writes tool_call to the audit stream before the call and tool_result after it. If either cannot be stored, the call is not made.'
+        // refs: 0013
+      }
+      route = component 'Router' {
+        #p1
+        summary 'Sends the call to the right MCP server'
+      }
+      after = component 'After the call' {
+        #p1
+        summary 'Marks stale sources, applies the audience rule'
+        description 'Sources older than the coworker freshness threshold are marked stale; private content is withheld from a channel where not everyone may see it.'
+        // refs: P1-08
+      }
+      approvals = component 'Approvals' {
+        #p5
+        summary 'Write proposals and the Approve button'
+        description 'G6 checks a proposed ticket (no secrets, no personal data, at most 3 per run). Only the person who asked can approve it; then the ticket is filed as the coworker own Redmine user.'
+        link ../crates/gateway/src/approvals.rs 'Code'
+        // refs: 0001 0008 P5-01
+      }
+    }
+
+    mcp = service 'MCP servers' {
+      #p1
+      summary 'One per system, each with only its own key'
+      description 'Each server holds only its own system key and reads as the person asking.'
+      link ../crates/mcp-servers/src/main.rs 'Code'
+
+      giteamcp = component 'Gitea MCP' {
+        #p1
+        summary 'Reads as the person (Sudo)'
+        // refs: P1-04
+      }
+      redminemcp = component 'Redmine MCP' {
+        #p1
+        summary 'Reads as the person (Switch-User)'
+        // refs: P1-05
+      }
+      bookstackmcp = component 'BookStack MCP' {
+        #p1
+        summary 'Reader role; never the confidential book'
+        // refs: P1-06
+      }
+      mattermostmcp = component 'Mattermost MCP' {
+        #p1
+        summary 'Channels the person is in; posts; people'
+        // refs: P1-07
+      }
+    }
+
+    connector = service 'Connector' {
+      #p3
+      summary 'Hears posts, queues jobs, posts replies'
+      description 'One WebSocket per coworker bot. Keeps @mentions and DMs, drops the rest, queues one job per post, and posts answers in the thread. The only service with bot tokens.'
+      link ../crates/connector/src/main.rs 'Code'
+      // refs: 0003 0009 0012 P3-01 P3-03
+    }
+
+    nats = queue 'NATS JetStream' {
+      #p3
+      summary 'Job queue, configs, audit stream'
+      description 'Jobs and replies wait here through any outage; nothing is lost when a service restarts.'
+      // refs: 0009
+
+      jobs = component 'RUNS and REPLIES' {
+        #p3
+        summary 'One job per post; answers to post'
+      }
+      configs = component 'coworker-configs' {
+        #p4
+        summary 'Every version of every coworker'
+        description 'Saved only from the version the editor started from, so no change is lost. Runs record the version they used.'
+        // refs: 0007 0015 P4-01
+      }
+      auditstream = component 'AUDIT' {
+        #p31
+        summary 'Audit events, 7 days in front of Postgres'
+        // refs: 0013
+      }
+      proposals = component 'proposals' {
+        #p5
+        summary 'Drafts waiting for approval'
+      }
+    }
+
+    setup = service 'Setup (/kraki)' {
+      #p4
+      summary 'Teams create and manage their coworkers'
+      description 'Answers /kraki in Mattermost: create, edit, scope, pause, delete. Checks channel admins live; offers only what the editor can access.'
+      link ./phase-4.html 'Phase 4 page'
+      link ../crates/setup/src/commands.rs 'Code'
+      // refs: 0002 0004 P4-02
+    }
+
+    auditor = service 'Auditor' {
+      #p31
+      summary 'Stores audit events, raises alerts'
+      description 'Writes every audit event to Postgres, raises an alert when one person has 3 refused attempts in 24 hours, and serves the alerts page.'
+      link ../crates/auditor/src/main.rs 'Code'
+      // refs: 0013 0014 P3.1-01 P3.1-02
+    }
+
+    auditdb = store 'Audit log' {
+      #p31
+      summary 'Postgres, append-only, 24 months'
+      description 'One table that the auditor can only add to. Triggers refuse updates and deletes. Never holds question text or tool results.'
+      // refs: 0013
+    }
+  }
+
+  // ---- Quality tools ------------------------------------------------------------------------
+  quality = area 'Quality tools' {
+    #given
+    description 'How we know it works without a person in the loop.'
+
+    promptfoo = tool 'promptfoo' {
+      #p0
+      summary 'Runs the eval cases, grades the answers'
+      description 'Asks the coworkers the eval questions as named people (signed eval context), 5 tries each, and grades what they did, not only what they said.'
+      // refs: 0005 P0-05
+    }
+    redteam = tool 'Red team suite' {
+      #p2
+      summary '36 pinned attacks, graded by code'
+      // refs: P2-07
+    }
+    langfuse = tool 'Langfuse and OTel Collector' {
+      #p0
+      summary 'Every step of every run, as a trace'
+      // refs: P0-04
+    }
+    viewer = tool 'Eval viewer' {
+      #p0
+      summary 'One case five tries side by side'
+      // refs: P0-06
+    }
+    xtask = tool 'cargo xtask' {
+      #p0
+      summary 'up, eval, smoke, audit, explainer'
+      // refs: P0-07
+    }
+  }
+
+  // ---- How they connect ---------------------------------------------------------------------
+  member -> mattermost 'asks @kraki'
+  admin -> mattermost 'runs /kraki'
+  platformadmin -> platform.auditor 'opens the alerts page'
+  mattermost -> platform.connector 'posts, on the bots WebSockets'
+  mattermost -> platform.setup '/kraki, dialogs, buttons'
+  mattermost -> platform.gateway.approvals 'Approve / Reject'
+
+  platform.connector -> platform.nats.jobs 'one job per post'
+  platform.nats.jobs -> platform.agent.worker 'job'
+  platform.agent.worker -> keycloak 'logs in as the pool'
+  platform.agent.worker -> platform.tokens 'post id + login'
+  platform.agent.worker -> platform.agent.loop 'runs'
+  platform.agent.api -> platform.agent.loop 'runs'
+  platform.agent.api -> platform.agent.limits 'G1'
+  platform.agent.api -> platform.tokens 'signed eval context'
+  platform.agent.loop -> llm 'model calls'
+  platform.agent.loop -> platform.agent.guard 'checks'
+  platform.agent.guard -> platform.agent.classifier 'injection?'
+  platform.agent.loop -> platform.gateway.verify 'tool calls + run token'
+  platform.agent.worker -> platform.nats.jobs 'answer'
+  platform.nats.jobs -> platform.connector 'answers, cards, alerts'
+  platform.connector -> mattermost 'replies in the thread'
+
+  platform.tokens.login -> keycloak 'realm keys'
+  platform.tokens.postcheck -> platform.mcp.mattermostmcp 'the post and the thread'
+  platform.tokens.idmap -> platform.mcp.mattermostmcp 'email'
+  platform.tokens.postcheck -> platform.nats.configs 'paused?'
+
+  platform.gateway.verify -> platform.gateway.scope 'then'
+  platform.gateway.scope -> platform.gateway.record 'then'
+  platform.gateway.record -> platform.gateway.route 'then'
+  platform.gateway.route -> platform.gateway.after 'result'
+  platform.gateway.record -> platform.nats.auditstream 'tool_call, wait for ack'
+  platform.gateway.route -> platform.mcp 'same run token'
+  platform.gateway.approvals -> platform.nats.proposals 'pending drafts'
+  platform.gateway.approvals -> platform.mcp.redminemcp 'create_ticket as the coworker'
+
+  platform.mcp.giteamcp -> gitea 'as the person'
+  platform.mcp.redminemcp -> redmine 'as the person'
+  platform.mcp.bookstackmcp -> bookstack 'reader role'
+  platform.mcp.mattermostmcp -> mattermost 'membership'
+
+  platform.setup -> mattermost 'bots, setup card, notes'
+  platform.setup -> platform.nats.configs 'new versions'
+  platform.nats.configs -> platform.connector 'new, paused, deleted'
+  platform.nats.auditstream -> platform.auditor 'events'
+  platform.auditor -> platform.auditdb 'insert only'
+  platform.auditor -> platform.nats.jobs 'alerts to post'
+
+  quality.xtask -> quality.promptfoo 'runs'
+  quality.promptfoo -> platform.agent.api 'questions as named people'
+  quality.redteam -> platform.agent.api 'attacks'
+  platform.agent -> quality.langfuse 'traces'
+  quality.promptfoo -> quality.viewer 'run files'
+}

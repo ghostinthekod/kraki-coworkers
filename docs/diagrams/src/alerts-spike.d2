@@ -1,0 +1,17 @@
+direction: right
+
+tick: "Every minute" {class: core}
+count: "recent = refusals and blocks\nin the last 15 minutes\n\naverage = the last 7 days' total\n÷ 672 (the 15-minute slots in a week)" {class: core}
+min: "recent ≥ 20?" {class: decision}
+usual: "recent > 5 × average?" {class: decision}
+dedup: "a spike alert\nin the last hour?" {class: decision}
+fire: "spike alert\ncount = recent" {class: refuse}
+quiet: "nothing" {class: allow}
+
+tick -> count -> min
+min -> usual: "yes"
+min -> quiet: "no"
+usual -> dedup: "yes"
+usual -> quiet: "no"
+dedup -> fire: "no"
+dedup -> quiet: "yes"

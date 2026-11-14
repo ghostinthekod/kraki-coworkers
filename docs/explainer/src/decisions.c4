@@ -1,0 +1,15 @@
+// How decisions change or build on each other. The ADR boxes themselves are generated from
+// docs/adr/*.md (decisions.generated.c4); these arrows are read from the ADRs' update notes.
+
+model {
+  decisions.adr0010 -> decisions.adr0001 'replaces the Keycloak client per coworker'
+  decisions.adr0010 -> decisions.adr0004 'replaces its client list'
+  decisions.adr0009 -> decisions.adr0003 'connector and workers apart; NATS, not a table'
+  decisions.adr0011 -> decisions.adr0003 'the thread becomes the memory'
+  decisions.adr0012 -> decisions.adr0003 'in channels, only @mentions'
+  decisions.adr0015 -> decisions.adr0007 'where the versions are stored'
+  decisions.adr0004 -> decisions.adr0002 'the setup flow for the channel admin'
+  decisions.adr0008 -> decisions.adr0001 'checks content; access stays here'
+  decisions.adr0013 -> decisions.adr0006 'records refusals, alerts on repeats'
+  decisions.adr0014 -> decisions.adr0013 'shows its alerts'
+}

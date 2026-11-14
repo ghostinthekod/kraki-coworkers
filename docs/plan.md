@@ -18,8 +18,9 @@ How we build the coworker platform described in [architecture.html](architecture
 | 1 | Read-only coworker with one hard-coded config | A, B, C, D, F; P1–P4 | yes |
 | 2 | Guardrails and red team | P5, red-team suite; no false flags on A–F | yes |
 | 3 | Mattermost integration | 2–3 smoke cases through real chat | thin version |
+| 3.1 | Audit log and alerts | repeat-alert smoke case; A–F unchanged | yes |
 | 4 | Config and setup | evals against a team's own config | design only |
-| 5 | Writes with approval, and schedules | E1–E3, P6, S1, S2 | design only |
+| 5 | Writes with approval | E1–E3, P6 | design only |
 | 6 | Production path | none | written up |
 
 **Proposed exit targets** (to confirm): **pass^5 ≥ 80%** on each category A–D, **100%** on every permission case (P1–P6), and **0 unexpected guardrail flags** on A–F over a full run.
@@ -100,6 +101,19 @@ How we build the coworker platform described in [architecture.html](architecture
 
 **First-version scope:** one coworker, one channel, created by a script instead of `/coworker create`.
 
+## Phase 3.1: Audit log and alerts
+
+**Goal:** every access and refusal is on record, and platform admins see repeated refused attempts as they happen.
+
+**Build:**
+- Audit events from the token service, gateway, agent and connector, delivered through the NATS stream `AUDIT` into an append-only Postgres table; the gateway fails closed (ADR 0013).
+- A small `auditor` service: stores events, drops data older than 24 months, and raises repeat and spike alerts in a private platform-admin channel (ADR 0013).
+- An alerts page served by the auditor: list, detail with the events behind each alert and links to traces, and a "handled" button (ADR 0014).
+
+**Done when:** 3 off-limits requests by one person make one alert in the admin channel and on the page, and no audit row holds content.
+
+**Status (2026-11-14): built.** The `auditor` service, the `AUDIT` stream, `audit.event` in Postgres, the alerts page on port 8096. Checked by `cargo xtask smoke-audit` (tickets P3.1-01, P3.1-02).
+
 ## Phase 4: Config and setup
 
 **Goal:** any team can set up its own coworker.
@@ -114,7 +128,9 @@ How we build the coworker platform described in [architecture.html](architecture
 
 **Done when:** a channel admin creates a coworker without help, and the eval suite runs against that team's config.
 
-## Phase 5: Writes with approval, and schedules
+**Status (2026-11-14): built.** `/kraki` (the command's name), configs in NATS KV (ADR 0015), Keycloak for the worker pool. Checked by `cargo xtask smoke-setup` and an eval run pinned to a stored config version (tickets P4-01 to P4-03).
+
+## Phase 5: Writes with approval
 
 **Goal:** coworkers can act, safely.
 
@@ -122,9 +138,12 @@ How we build the coworker platform described in [architecture.html](architecture
 - `propose_ticket` (and later `propose_comment`): a proposed action, then an approval card with Approve and Reject.
 - Callback checks: the clicker is the requester, the token is valid. The write runs as the coworker's bot user, with "requested by …".
 - G6 check on proposals.
-- Read-only scheduler: cron plus prompt, coworker scope, posts to the home channel, hourly at most, pauses after repeated failures (ADR 0004).
 
-**Done when:** **E1–E3**, **P6**, **S1** and **S2** pass.
+**Scope (decided 2026-11-14):** writes only. The read-only scheduler (P5-02) is dropped from the first version; schedules stay a design in ADR 0004.
+
+**Done when:** **E1–E3** and **P6** pass.
+
+**Status (2026-11-14): built.** `propose_ticket`, the approval card, the gateway's `/approvals`, filing as the coworker's own Redmine user. Checked by `cargo xtask smoke-writes` and eval cases E1–E3, P6 (ticket P5-01).
 
 ## Phase 6: Production path (documented, mostly not built)
 

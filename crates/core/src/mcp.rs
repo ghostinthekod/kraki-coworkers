@@ -39,6 +39,9 @@ pub const METHOD_NOT_FOUND: i64 = -32601;
 pub const INVALID_PARAMS: i64 = -32602;
 /// Server-defined: the run token is missing, invalid or expired.
 pub const UNAUTHORIZED: i64 = -32001;
+/// Server-defined: the call couldn't be recorded in the audit log, so it wasn't made (ADR 0013).
+/// The caller retries later; it is an outage, not a refusal.
+pub const UNAVAILABLE: i64 = -32003;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ToolDef {

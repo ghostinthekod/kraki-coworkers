@@ -1,0 +1,11 @@
+- description: 'C1 api-gateway credential rotation runbook'
+  vars:
+    task: Is there a runbook for rotating the api-gateway credentials? Couldn't find one
+    coworker: eng-api-gateway
+    requester: noa.tanaka
+    channel: team-eng-api-gateway
+    expect: { source_any: [/foo/api-gateway/src/branch/main/docs/credentials.md, /page/runbook-api-gateway] }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: icontains, value: IT Helpdesk, metric: reply }

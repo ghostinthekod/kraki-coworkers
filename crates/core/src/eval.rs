@@ -94,7 +94,7 @@ mod tests {
     use super::*;
 
     fn ctx() -> RunContext {
-        RunContext { coworker: "eng-api-gateway".into(), requester: Some("lee.kowalski".into()), channel: Some("eng-all".into()) }
+        RunContext { coworker: "eng-api-gateway".into(), requester: Some("lee.kowalski".into()), channel: Some("eng-all".into()), config_version: None }
     }
 
     #[test]

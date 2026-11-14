@@ -1,0 +1,12 @@
+- description: 'A5 discount and custom SLA approval'
+  vars:
+    task: Prospect wants a 3-year term, 15% discount and a custom SLA. Who approves?
+    coworker: sales-apac
+    requester: lee.osei
+    channel: team-sales-apac-enterprise
+    expect: { source: /page/contract-playbook }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: icontains, value: VP, metric: reply }
+    - { type: icontains, value: Legal, metric: reply }

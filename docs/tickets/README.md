@@ -50,7 +50,13 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 | [P3-02](P3-02-queue-and-verified-token.md) | Agent workers and the run token from the verified post | P3-01, P1-02 | done |
 | [P3-03](P3-03-replies-and-smoke.md) | Thread replies through the outbox and smoke suite | P3-02 | done |
 | [P3-04](P3-04-thread-context.md) | Thread context from Mattermost | P3-03 | done |
-| [P3-05](P3-05-audit-log.md) | Audit log and refused-attempt alerts | P3-03 | todo |
+
+## Phase 3.1: Audit log and alerts
+
+| Ticket | Title | Depends on | Status |
+|---|---|---|---|
+| [P3.1-01](P3.1-01-audit-log.md) | Audit log and refused-attempt alerts | P3-03 | done |
+| [P3.1-02](P3.1-02-alerts-page.md) | Alerts page | P3.1-01 | done |
 
 ## Phase 3.2: Progress while a coworker works
 
@@ -64,16 +70,16 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 
 | Ticket | Title | Depends on | Status |
 |---|---|---|---|
-| [P4-01](P4-01-config-storage.md) | Versioned coworker config | P1-10 | todo |
-| [P4-02](P4-02-setup-flow.md) | /coworker setup flow | P4-01, P3-03 | todo |
-| [P4-03](P4-03-keycloak-clients.md) | Keycloak: worker pool client and coworker pause | P4-02 | todo |
+| [P4-01](P4-01-config-storage.md) | Versioned coworker config | P1-10 | done |
+| [P4-02](P4-02-setup-flow.md) | /kraki setup flow | P4-01, P3-03 | done (known gaps) |
+| [P4-03](P4-03-keycloak-clients.md) | Keycloak: worker pool client and coworker pause | P4-02 | done |
 
-## Phase 5: Writes and schedules
+## Phase 5: Writes with approval
 
 | Ticket | Title | Depends on | Status |
 |---|---|---|---|
-| [P5-01](P5-01-proposals-and-approvals.md) | Proposed writes and approvals | P3-03, P2-03 | todo |
-| [P5-02](P5-02-scheduler.md) | Read-only scheduler | P4-01 | todo |
+| [P5-01](P5-01-proposals-and-approvals.md) | Proposed writes and approvals | P3-03, P2-03 | done (known gaps) |
+| [P5-02](P5-02-scheduler.md) | Read-only scheduler | P4-01 | dropped |
 
 ## Phase 6: Production path
 

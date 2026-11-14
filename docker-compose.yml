@@ -202,6 +202,8 @@ services:
       # Eval-only: lets promptfoo say who is asking (ADR 0005). Never set in production.
       EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
       GATEWAY_URL: http://gateway:8080
+      # Coworker configs (ADR 0007, 0015): the versioned store in NATS KV.
+      NATS_URL: nats://nats:4222
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: coworker-agent
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
@@ -219,6 +221,8 @@ services:
       retries: 20
     depends_on:
       gateway:
+        condition: service_healthy
+      nats:
         condition: service_healthy
 
   # Job queue (ADR 0009): JetStream streams RUNS and REPLIES, and the KV buckets. The services
@@ -255,8 +259,9 @@ services:
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
       OTEL_BSP_SCHEDULE_DELAY: "200"
       EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
-      # Production token path (phase 3): workers' login and the post-tokens bucket.
-      WORKER_SECRET: ${WORKER_SECRET:-}
+      # Production token path: workers log in to Keycloak (ADR 0010); the post-tokens bucket.
+      KEYCLOAK_ISSUER: http://keycloak:8080/realms/foo
+      TOKEN_CLIENTS: coworker-worker
       NATS_URL: nats://nats:4222
       RUST_LOG: info
     healthcheck: *healthcheck
@@ -266,6 +271,30 @@ services:
       mcp-bookstack: { condition: service_healthy }
       mcp-mattermost: { condition: service_healthy }
       nats: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+
+  # Keycloak (ADR 0010, phase 4): realm `foo` with the worker pool's client `coworker-worker`,
+  # the audience `run-token-service`, and `coworker-console` (production, disabled). Dev mode:
+  # the realm is imported from deploy/keycloak on every fresh start; nothing else is stored.
+  keycloak:
+    profiles: [platform]
+    image: quay.io/keycloak/keycloak:26.0.7
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm", "--hostname=http://keycloak:8080", "--health-enabled=true"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-Foo-Admin-2026!}
+      # Filled into the realm file on import (${WORKER_CLIENT_SECRET} there).
+      WORKER_CLIENT_SECRET: ${WORKER_CLIENT_SECRET:-}
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./deploy/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
 
   # Agent workers (ADR 0009): take jobs from NATS, any worker any job. Same image as the agent.
   # Scale with: docker compose -p kraki --profile platform up -d --scale agent-worker=3
@@ -282,7 +311,10 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:14b}
       GATEWAY_URL: http://gateway:8080
-      WORKER_SECRET: ${WORKER_SECRET:-}
+      # The worker pool's Keycloak login (ADR 0010), from cargo xtask bootstrap.
+      KEYCLOAK_ISSUER: http://keycloak:8080/realms/foo
+      WORKER_CLIENT_ID: coworker-worker
+      WORKER_CLIENT_SECRET: ${WORKER_CLIENT_SECRET:-}
       NATS_URL: nats://nats:4222
       WORKER_PARALLEL_RUNS: "1"
       INJECTION_MODEL_DIR: /models/prompt-injection
@@ -298,6 +330,7 @@ services:
       agent: { condition: service_healthy }   # same image, built by the agent service
       gateway: { condition: service_healthy }
       nats: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
 
   # Mattermost connector (ADR 0009): the only service with bot tokens. One active; a second
   # instance (--scale connector=2) waits as the standby.
@@ -312,6 +345,8 @@ services:
       MATTERMOST_URL: http://mattermost:8065
       NATS_URL: nats://nats:4222
       BOT_TOKEN_ENG_API_GATEWAY: ${BOT_TOKEN_ENG_API_GATEWAY:-}
+      # Posts the auditor's alerts in ~platform-alerts (ADR 0013).
+      ALERTS_BOT_TOKEN: ${ALERTS_BOT_TOKEN:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # post and reply text on spans (eval stack only)
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
@@ -319,6 +354,76 @@ services:
     depends_on:
       nats: { condition: service_healthy }
       mattermost: { condition: service_started }
+
+  # Coworker setup in Mattermost (ADR 0004, phase 4): answers /kraki, its dialogs and the setup
+  # card's buttons. Holds the Mattermost admin token (creates bots) and reads Gitea and Redmine
+  # as the editor, so scope choices never exceed what that person can access (ADR 0002).
+  setup:
+    profiles: [platform]
+    build:
+      <<: *build
+      args: { PACKAGE: coworker-setup, BIN: coworker-setup }
+    image: foo/coworker-setup:dev
+    restart: unless-stopped
+    environment:
+      MATTERMOST_URL: http://mattermost:8065
+      MATTERMOST_TOKEN: ${MATTERMOST_TOKEN:-}
+      GITEA_URL: http://gitea:3000
+      GITEA_TOKEN: ${GITEA_TOKEN:-}
+      REDMINE_URL: http://redmine:3000
+      REDMINE_API_KEY: ${REDMINE_API_KEY:-}
+      NATS_URL: nats://nats:4222
+      SETUP_URL: http://setup:8080
+      SETUP_SLASH_TOKENS: ${SETUP_SLASH_TOKENS:-}
+      SETUP_STATE_KEY: ${SETUP_STATE_KEY:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      RUST_LOG: info
+    healthcheck: *healthcheck
+    depends_on:
+      nats: { condition: service_healthy }
+      mattermost: { condition: service_started }
+
+  # Audit log (ADR 0013): database coworker_audit on the existing Postgres, roles audit_owner,
+  # audit_writer (insert only) and audit_reader (select only), table audit.event. One-shot.
+  audit-db-init:
+    profiles: [platform]
+    image: postgres:16-alpine
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGPASSWORD: mmpass
+      AUDIT_OWNER_PASSWORD: ${AUDIT_OWNER_PASSWORD:-}
+      AUDIT_WRITER_PASSWORD: ${AUDIT_WRITER_PASSWORD:-}
+      AUDIT_READER_PASSWORD: ${AUDIT_READER_PASSWORD:-}
+    volumes:
+      - ./deploy/audit:/audit:ro
+    entrypoint: ["sh", "/audit/init.sh"]
+
+  # The auditor (ADR 0013, 0014): stores the AUDIT stream in Postgres, raises refused-attempt
+  # alerts in ~platform-alerts, and serves the alerts page for platform admins.
+  auditor:
+    profiles: [platform]
+    build:
+      <<: *build
+      args: { PACKAGE: coworker-auditor, BIN: coworker-auditor }
+    image: foo/coworker-auditor:dev
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8096:8080"   # the alerts page (sign-in required)
+    environment:
+      NATS_URL: nats://nats:4222
+      AUDIT_WRITER_URL: postgres://audit_writer:${AUDIT_WRITER_PASSWORD:-}@postgres:5432/coworker_audit
+      AUDIT_READER_URL: postgres://audit_reader:${AUDIT_READER_PASSWORD:-}@postgres:5432/coworker_audit
+      ALERTS_CHANNEL_ID: ${ALERTS_CHANNEL_ID:-}
+      AUDITOR_ADMINS: ${AUDITOR_ADMINS:-}
+      AUDITOR_PUBLIC_URL: http://localhost:8096
+      LANGFUSE_PROJECT_URL: http://localhost:3100/project/foo-coworkers
+      RUST_LOG: info
+    healthcheck: *healthcheck
+    depends_on:
+      nats: { condition: service_healthy }
+      audit-db-init: { condition: service_completed_successfully }
 
   # One MCP server per system, each with only its own system's credential (ADR 0001).
   # Credentials come from `cargo xtask bootstrap` (.env).
@@ -430,6 +535,7 @@ services:
       PROGRESS_TOTAL: ${PROGRESS_TOTAL:-}
       REPEAT: ${REPEAT:-}
       FILTER: ${FILTER:-}
+      CONFIG_VERSIONS: ${CONFIG_VERSIONS:-}   # cargo xtask eval --config <coworker>@<version>
       EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
       PROMPTFOO_CONFIG_DIR: /out/.promptfoo
       PROMPTFOO_DISABLE_TELEMETRY: "1"

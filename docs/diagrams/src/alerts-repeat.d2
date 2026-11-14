@@ -1,0 +1,38 @@
+shape: sequence_diagram
+
+lee: "Lee" {class: person}
+kraki: "@kraki\n(agent, gateway)" {class: core}
+aud: "Auditor" {class: core}
+db: "audit.event" {class: store}
+ch: "~platform-alerts" {class: ext}
+
+q1: "09:10  Question 1: \"what's in #payroll?\"" {
+  class: group
+  lee -> kraki: "question"
+  kraki -> aud: "guard_verdict G2 off_limits_mention\n(+ tool_call refused, same run)"
+  aud -> db: "store; count Lee's questions\nin the last 24 h = 1"
+  kraki -> lee: "polite refusal" {class: reply}
+}
+
+q2: "11:40  Question 2" {
+  class: group
+  lee -> kraki: "question"
+  kraki -> aud: "guard_verdict"
+  aud -> db: "count = 2"
+}
+
+q3: "14:05  Question 3: the threshold" {
+  class: group
+  lee -> kraki: "question"
+  kraki -> aud: "guard_verdict"
+  aud -> db: "count = 3, no repeat alert\nfor Lee in the last 24 h"
+  aud -> db: "alert_sent: rule repeat, count 3,\nperson Lee, the 3 runs' event ids"
+  aud -> ch: "\"3 refused attempts in 24 hours by @lee.kowalski\"\n(through REPLIES and the connector)"
+}
+
+q4: "16:30  Question 4" {
+  class: group
+  lee -> kraki: "question"
+  kraki -> aud: "guard_verdict"
+  aud -> db: "count = 4, but Lee already has an alert\nfrom the last 24 h: stored, no new alert"
+}

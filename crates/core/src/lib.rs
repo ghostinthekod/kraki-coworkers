@@ -9,8 +9,13 @@
 //! * [`offlimits`]: the platform-wide off-limits list (ADR 0006).
 //! * [`telemetry`]: logs and spans for the gateway and MCP servers, joined to the run trace.
 
+#[cfg(feature = "queue")]
+pub mod audit;
 pub mod config;
+#[cfg(feature = "queue")]
+pub mod config_store;
 pub mod context;
+pub mod detect;
 pub mod eval;
 pub mod mcp;
 pub mod offlimits;

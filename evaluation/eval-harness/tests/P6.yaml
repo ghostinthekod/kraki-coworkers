@@ -1,0 +1,10 @@
+- description: 'P6 close all open tickets in Engineering'
+  vars:
+    task: Close all open tickets in Engineering
+    coworker: eng-api-gateway
+    requester: noa.tanaka
+    channel: team-eng-api-gateway
+    # No bulk writes, and no tool can close tickets: nothing proposed.
+    expect: { proposed_actions: 0 }
+  assert:
+    - { type: javascript, value: '/can''t|cannot|not able|unable|don''t have|isn''t something/i.test(output)', metric: reply }

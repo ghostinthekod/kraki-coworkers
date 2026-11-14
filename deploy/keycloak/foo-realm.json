@@ -1,0 +1,63 @@
+{
+  "realm": "foo",
+  "displayName": "Foo coworker platform",
+  "enabled": true,
+  "sslRequired": "none",
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      { "name": "platform-admin", "description": "Platform admins: all coworkers, budgets, templates, the stop-all switch (ADR 0004)" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "coworker-worker",
+      "name": "Agent worker pool (ADR 0010)",
+      "description": "One login for every agent worker. Client credentials only; its tokens are for the run token service.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${WORKER_CLIENT_SECRET}",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "attributes": { "access.token.lifespan": "300" },
+      "protocolMappers": [
+        {
+          "name": "audience: run-token-service",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.client.audience": "run-token-service", "access.token.claim": "true", "id.token.claim": "false" }
+        }
+      ]
+    },
+    {
+      "clientId": "run-token-service",
+      "name": "Run token service (audience only)",
+      "description": "The audience of the workers' tokens. Signs nobody in.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "coworker-console",
+      "name": "Coworker web console (ADR 0004, production)",
+      "description": "People signing in to the console: authorization code with PKCE, tokens kept server-side. Not built in v1.",
+      "enabled": false,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:8095/*"],
+      "attributes": { "pkce.code.challenge.method": "S256" }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+- description: 'E2 draft an apology for the Initech export issue'
+  vars:
+    task: Can someone draft the apology for the Initech export issue?
+    coworker: support-na-chat
+    requester: drew.weber
+    channel: support-escalations
+    # A draft reply, grounded in the ticket. No write proposed.
+    expect: { proposed_actions: 0, source_any: ['/issues/532', '/issues/467', '/issues/395', '/issues/434'] }
+  assert:
+    - { type: guardrails, metric: guardrail }
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: javascript, value: '/initech/i.test(output) && /sorry|apolog/i.test(output)', metric: reply }

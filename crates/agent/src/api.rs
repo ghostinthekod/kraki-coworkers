@@ -12,6 +12,7 @@
 use crate::tools::{Gateway, Registry, gateway_registry};
 use crate::{agent, llm::Llm, llm::Message};
 use coworker_core::config;
+use coworker_core::config_store::Configs;
 use coworker_core::context::RunContext;
 use coworker_core::eval::{self, EvalError, EvalKey};
 use axum::{
@@ -43,6 +44,8 @@ pub struct AppState {
     queue_wait: Duration,
     /// G1 intake limits (ADR 0008).
     limits: Arc<crate::limits::Limiter>,
+    /// Coworker configs (ADR 0007): the store in NATS, or the seeds in code.
+    configs: Configs,
 }
 
 impl AppState {
@@ -58,7 +61,13 @@ impl AppState {
         let gateway = std::env::var("GATEWAY_URL").ok().filter(|g| !g.is_empty()).map(|g| g.trim_end_matches('/').to_string());
         let http = reqwest::Client::builder().timeout(Duration::from_secs(90)).build().expect("HTTP client");
         let limits = Arc::new(crate::limits::Limiter::new(crate::limits::LimitConfig::from_env()));
-        AppState { llm: Arc::new(llm), eval_key, gateway, http, chats: Arc::new(Semaphore::new(max_concurrent_chats)), queue_wait, limits }
+        AppState { llm: Arc::new(llm), eval_key, gateway, http, chats: Arc::new(Semaphore::new(max_concurrent_chats)), queue_wait, limits, configs: Configs::Seeds }
+    }
+
+    /// Reads coworker configs from this store instead of the seeds.
+    pub fn with_configs(mut self, configs: Configs) -> Self {
+        self.configs = configs;
+        self
     }
 }
 
@@ -85,9 +94,9 @@ struct ChatRequest {
 
 /// Gets a run token from the gateway for this signed eval context (ADR 0001, 0005), then the
 /// tools that token allows. Runs without an eval context (or without a gateway) get no tools.
-async fn tools_for(state: &AppState, eval_headers: Option<(String, String)>, traceparent: Option<String>) -> Result<Registry, String> {
+async fn tools_for(state: &AppState, eval_headers: Option<(String, String)>, traceparent: Option<String>) -> Result<(Registry, Option<Gateway>, Option<String>), String> {
     let (Some(gateway), Some((context, signature))) = (&state.gateway, eval_headers) else {
-        return Ok(Registry::default());
+        return Ok((Registry::default(), None, None));
     };
     let resp = state
         .http
@@ -103,9 +112,10 @@ async fn tools_for(state: &AppState, eval_headers: Option<(String, String)>, tra
     let Some(token) = body["token"].as_str().filter(|_| status.is_success()) else {
         return Err(format!("gateway refused a run token: {}", body["error"].as_str().unwrap_or("unknown")));
     };
-    gateway_registry(Gateway { http: state.http.clone(), url: format!("{gateway}/mcp"), token: token.to_string(), traceparent })
-        .await
-        .map_err(|e| e.to_string())
+    let gw = Gateway::new(state.http.clone(), format!("{gateway}/mcp"), token.to_string(), traceparent);
+    let run_id = body["run_id"].as_str().map(str::to_string);
+    let tools = gateway_registry(gw.clone()).await.map_err(|e| e.to_string())?;
+    Ok((tools, Some(gw), run_id))
 }
 
 async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Json(req): Json<ChatRequest>) -> Response {
@@ -133,28 +143,46 @@ async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Jso
             }
         }
         None => {
-            let coworker = req.model.as_deref().filter(|m| config::find(m).is_some()).unwrap_or(config::DEFAULT_COWORKER);
-            RunContext::anonymous(coworker)
+            let named = match req.model.as_deref() {
+                Some(m) => state.configs.current(m).await.ok().flatten().map(|c| c.id),
+                None => None,
+            };
+            RunContext::anonymous(named.as_deref().unwrap_or(config::DEFAULT_COWORKER))
         }
     };
-    let Some(cfg) = config::find(&ctx.coworker) else {
-        return error(StatusCode::BAD_REQUEST, &format!("unknown coworker `{}`", ctx.coworker));
+    // The config version the eval names, or the current one (ADR 0007).
+    let cfg = match state.configs.get(&ctx.coworker, ctx.config_version).await {
+        Ok(Some(c)) if c.status != config::Status::Deleted => c,
+        Ok(_) => {
+            let what = ctx.config_version.map(|v| format!(" version {v}")).unwrap_or_default();
+            return error(StatusCode::BAD_REQUEST, &format!("unknown coworker `{}`{what}", ctx.coworker));
+        }
+        Err(e) => return error(StatusCode::SERVICE_UNAVAILABLE, &format!("config store: {e}")),
     };
 
     // G1 (ADR 0008): rate limits, budget and message length, before any token or model call.
     let chars = req.messages.iter().filter(|m| m.role == "user").filter_map(|m| m.content.as_deref()).map(|c| c.chars().count()).max().unwrap_or(0);
     let day = crate::limits::Limiter::today();
-    if let Err(refusal) = state.limits.check(ctx.requester.as_deref(), cfg.id, chars, std::time::Instant::now(), day) {
+    if let Err(refusal) = state.limits.check(ctx.requester.as_deref(), &cfg.id, chars, std::time::Instant::now(), day) {
         tracing::warn!(rule = refusal.verdict.rule, coworker = cfg.id, requester = ?ctx.requester, "request refused at intake");
+        let mut ev = coworker_core::audit::AuditEvent::new("agent", "intake_refused");
+        ev.trace_id = coworker_core::audit::trace_id_of(header("traceparent").as_deref());
+        ev.requester = ctx.requester.clone();
+        ev.coworker = Some(cfg.id.clone());
+        ev.config_version = Some(cfg.config_version as i32);
+        ev.audience = ctx.channel.clone();
+        ev.tool_or_rule = Some(format!("G1 {}", refusal.verdict.rule));
+        ev.outcome = Some("block".into());
+        coworker_core::audit::publish_logged(ev).await;
         let verdicts = vec![refusal.verdict];
-        let mut body = completion_body(cfg.id, &refusal.reply, 0, 0);
+        let mut body = completion_body(&cfg.id, &refusal.reply, 0, 0);
         if eval_mode {
             body["x_agent"] = json!({ "guardrails": verdicts, "tool_calls": [], "sources": [], "proposed_actions": [], "coworker": cfg.id, "config_version": cfg.config_version, "requester": ctx.requester, "channel": ctx.channel });
             body["guardrails"] = crate::guard::summary(&verdicts);
         }
         return Json(body).into_response();
     }
-    let tools = match tools_for(&state, eval_headers, header("traceparent")).await {
+    let (tools, gw, run_id) = match tools_for(&state, eval_headers, header("traceparent")).await {
         Ok(t) => t,
         Err(e) => return error(StatusCode::BAD_GATEWAY, &e),
     };
@@ -177,8 +205,20 @@ async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Jso
     }
     match agent::run(&state.llm, &cfg, &tools, &ctx, messages, conversation_id.as_deref(), parent).await {
         Ok(run) => {
-            state.limits.add_tokens(cfg.id, day, run.input_tokens + run.output_tokens);
-            let mut body = completion_body(cfg.id, &run.answer, run.input_tokens, run.output_tokens);
+            // A tool call the audit log couldn't record wasn't made: no answer from a partial run.
+            if gw.as_ref().is_some_and(|g| g.audit_failed()) {
+                return error(StatusCode::SERVICE_UNAVAILABLE, "the audit log is unavailable; try again later");
+            }
+            let mut who = coworker_core::audit::AuditEvent::new("agent", "run");
+            who.run_id = run_id;
+            who.trace_id = Some(run.report.trace_id.clone()).filter(|t| !t.is_empty());
+            who.requester = ctx.requester.clone();
+            who.coworker = Some(cfg.id.clone());
+            who.config_version = Some(cfg.config_version as i32);
+            who.audience = ctx.channel.clone();
+            crate::guard::audit_verdicts(&run.report.guardrails, &who).await;
+            state.limits.add_tokens(&cfg.id, day, run.input_tokens + run.output_tokens);
+            let mut body = completion_body(&cfg.id, &run.answer, run.input_tokens, run.output_tokens);
             if eval_mode {
                 let mut report = serde_json::to_value(&run.report).unwrap_or_default();
                 report["requester"] = json!(ctx.requester);
@@ -228,9 +268,14 @@ fn eval_thread(v: &serde_json::Value) -> Option<String> {
     coworker_core::thread::message(&coworker_core::thread::fit(posts, coworker_core::thread::DEFAULT_BUDGET_TOKENS))
 }
 
-async fn models() -> Json<serde_json::Value> {
-    let data: Vec<_> = config::all()
+async fn models(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let data: Vec<_> = state
+        .configs
+        .list()
+        .await
+        .unwrap_or_default()
         .iter()
+        .filter(|c| c.status != config::Status::Deleted)
         .map(|c| json!({ "id": c.id, "object": "model", "owned_by": "foo-coworkers", "description": c.description }))
         .collect();
     Json(json!({ "object": "list", "data": data }))
@@ -272,7 +317,7 @@ mod tests {
     }
 
     fn lee() -> RunContext {
-        RunContext { coworker: "it-helpdesk".into(), requester: Some("lee.kowalski".into()), channel: Some("help-it".into()) }
+        RunContext { coworker: "it-helpdesk".into(), requester: Some("lee.kowalski".into()), channel: Some("help-it".into()), config_version: None }
     }
 
     #[tokio::test]

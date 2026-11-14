@@ -113,7 +113,10 @@ function promptfooSpans(r) {
       Object.assign(extra, {
         'langfuse.trace.name': r.testCase?.description ?? `test ${r.testIdx}`,
         'langfuse.session.id': evalId,
-        'langfuse.trace.tags': ['promptfoo', runKind, r.success ? 'pass' : 'fail', ...(model ? [model] : [])],
+        'langfuse.trace.tags': [
+          'promptfoo', runKind, r.success ? 'pass' : 'fail', ...(model ? [model] : []),
+          ...(data.runMeta ? [`scope:${data.runMeta.scope}`, `x${data.runMeta.trials}`, ...(data.runMeta.git?.dirty ? ['dirty'] : [])] : []),
+        ],
         'langfuse.trace.metadata.eval_id': evalId,
         'langfuse.trace.metadata.promptfoo_eval_id': promptfooEvalId,
         'langfuse.trace.metadata.run_kind': runKind,
@@ -121,6 +124,12 @@ function promptfooSpans(r) {
         'langfuse.trace.metadata.test_index': r.testIdx,
         'langfuse.trace.metadata.repeat_index': r.repeatIndex ?? 0,
         'langfuse.trace.metadata.agent_model': model,
+        // Run metadata from cargo xtask (scope, trials, commit): filterable in Langfuse.
+        'langfuse.trace.metadata.scope': data.runMeta?.scope ?? null,
+        'langfuse.trace.metadata.trials': data.runMeta?.trials ?? null,
+        'langfuse.trace.metadata.git_commit': data.runMeta?.git?.commit ?? null,
+        'langfuse.trace.metadata.git_dirty': data.runMeta?.git?.dirty ?? null,
+        'langfuse.trace.metadata.label': data.runMeta?.label ?? null,
         'langfuse.trace.metadata.passed': r.success,
         'langfuse.observation.type': 'chain',
         'input.value': str({ task, vars: r.vars }),
@@ -147,7 +156,7 @@ function promptfooSpans(r) {
         'langfuse.experiment.dataset.id': experiment.datasetId,
         'langfuse.experiment.item.id': itemIdFor(r.testCase.description),
         'langfuse.experiment.item.root_observation_id': rootId,
-        'langfuse.experiment.metadata': str({ evalId, agentModel: model, source: 'promptfoo' }),
+        'langfuse.experiment.metadata': str({ evalId, agentModel: model, source: 'promptfoo', ...(data.runMeta ?? {}) }),
         'langfuse.experiment.item.metadata': str({ test: r.testCase.description, repeatIndex: r.repeatIndex ?? 0, passed: r.success }),
         ...(role === 'test_case' && {
           'langfuse.experiment.description': experiment.description,

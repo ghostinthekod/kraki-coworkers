@@ -20,6 +20,8 @@ node -e '
   const f = "/out/results.json";
   const d = JSON.parse(fs.readFileSync(f, "utf8"));
   d.runName = process.env.RUN_NAME; d.runKind = process.env.RUN_KIND || "eval";
+  // Scope, trials, commit, versions, model digest... from cargo xtask (what the name leaves out).
+  try { d.runMeta = JSON.parse(process.env.RUN_META || "null"); } catch { d.runMeta = null; }
   fs.writeFileSync(f, JSON.stringify(d));
 '
 cp /out/results.json "/out/runs/$SAFE_NAME.json"

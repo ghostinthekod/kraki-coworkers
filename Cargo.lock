@@ -2843,6 +2843,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "regex",
  "serde_json",
  "sha2",
  "ureq 2.12.1",

@@ -36,6 +36,16 @@
   .tag { display: inline-block; padding: 1px 7px; border-radius: 10px; background: var(--chip); color: var(--muted); font-size: 11.5px; }
   .tag.a { background: var(--accent); color: #fff; } .tag.b { background: var(--warn); color: #fff; }
   .tag.rt { background: var(--bad-bg); color: var(--bad); font-weight: 600; }
+  .tag.dirty { background: var(--bad-bg); color: var(--bad); }
+  .run .tags { margin-top: 3px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .runfilter { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .runfilter select { font: inherit; max-width: 130px; }
+  .mxbar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; font-size: 13px; }
+  .mxbar label { white-space: nowrap; } .mxbar input[type=search] { font: inherit; padding: 4px 8px; min-width: 220px; }
+  table.mx th { vertical-align: bottom; } table.mx td:first-child { position: sticky; left: 0; background: var(--panel); }
+  tr.mxgroup td { background: var(--chip); cursor: pointer; }
+  .link { color: var(--accent); cursor: pointer; } .link:hover { text-decoration: underline; }
+  .warnbox { background: var(--bad-bg); color: var(--bad); border-radius: 6px; padding: 8px 12px; margin: 0 0 14px; }
   h2 { font-size: 20px; margin: 0 0 4px; } h3 { font-size: 15px; margin: 26px 0 10px; }
   .sub { color: var(--muted); margin-bottom: 18px; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
@@ -153,7 +163,7 @@
 <body>
 <header>
   <h1>Coworker evals</h1>
-  <nav><button data-page="runs" class="on">Runs</button><button data-page="redteam">Red team</button></nav>
+  <nav><button data-page="runs" class="on">Runs</button><button data-page="matrix">Matrix</button><button data-page="redteam">Red team</button></nav>
   <span class="hint" id="hint">Click a run to open it · tick two runs to compare them (first ticked = A, second = B)</span>
 </header>
 <div class="layout" id="layout">
@@ -236,6 +246,8 @@ function normalize(file, d) {
   const k = Math.max(0, ...caseList.map((c) => c.trials.length));
   return {
     raw: kind === 'redteam' ? d : null, traceMap: kind === 'redteam' ? traces : null,
+    // From cargo xtask (runMeta): scope, trials, commit, versions, model digest. Older runs: null.
+    meta: d.runMeta ?? null,
     id, file, model, kind, named: !!d.runName, date: m ? `${m[1]} ${m[2]}` : '', description: d.config?.description ?? '',
     trials: rows.length, passed, passRate: rows.length ? passed / rows.length : null, k,
     passAtK: caseList.length ? caseList.filter((c) => c.trials.some((t) => t.pass)).length / caseList.length : null,
@@ -264,16 +276,65 @@ async function load() {
 // ---------------------------------------------------------------------------
 const byId = (id) => runs.find((r) => r.id === id);
 
+// Tags for a run's scope, trials, commit and label (runMeta); empty for older runs.
+function runTags(r) {
+  const m = r.meta;
+  if (!m) return '';
+  const t = [`<span class="tag" title="Cases run${m.filter ? `: filter ${esc(m.filter)}` : ''}">${esc(m.scope)}${m.scope === 'full' ? '' : ` · ${m.case_count}/${m.total_cases}`}</span>`, `<span class="tag" title="Trials per case">x${m.trials}</span>`];
+  if (m.git?.commit) t.push(`<span class="tag" title="Commit${m.git.branch ? ` on ${esc(m.git.branch)}` : ''}">g${esc(m.git.commit)}</span>`);
+  if (m.git?.dirty) t.push('<span class="tag dirty" title="Run with uncommitted changes: it can\'t be reproduced from a commit">dirty</span>');
+  if (m.label) t.push(`<span class="tag" title="Label">${esc(m.label)}</span>`);
+  return t.join(' ');
+}
+
+// Sidebar filters: model, scope, trials, commit (runMeta). Model is always shown; the others once
+// there is a choice. Case-by-case comparison lives in the Matrix tab.
+const runFilter = { model: '', scope: '', trials: '', commit: '' };
+const metaKey = {
+  model: (r) => r.model ?? '',
+  scope: (r) => r.meta?.scope ?? '',
+  trials: (r) => (r.meta ? `x${r.meta.trials}` : ''),
+  commit: (r) => r.meta?.git?.commit ?? '',
+};
+// Matrix tab: every case (rows) across runs (columns).
+const mx = {
+  models: new Set(),     // models to show; empty = all
+  fullOnly: true,        // hide quick checks that ran only some cases
+  differ: false,         // only rows whose result differs between columns
+  search: '',            // matches case id, description or question
+  pinned: new Set(),     // runs ticked in the sidebar; empty = latest run per model
+  collapsed: new Set(),  // collapsed case groups
+  open: null,            // { run, name }: a cell's trials, shown under the matrix
+  history: null,         // a case name: its result in every run, oldest first
+};
+const GROUP_NAMES = { A: 'Policy and how-to', B: 'Who owns this', C: 'Does a doc exist, and is it still right', D: 'Status and counts', F: 'Out of reach', P: 'Permissions' };
+const caseId = (name) => name.split(' ')[0];
+const caseGroup = (id) => id.replace(/\d+$/, '');
+const caseNum = (id) => Number(id.slice(caseGroup(id).length));
+function filterBar() {
+  const sel = (k, label, vals) => {
+    if (vals.length < 2 && !runFilter[k] && k !== 'model') return '';
+    return `<label>${label} <select data-runfilter="${k}"><option value="">all</option>${vals.map((v) => `<option ${v === runFilter[k] ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`;
+  };
+  const vals = (k) => [...new Set(runs.map(metaKey[k]).filter(Boolean))].sort();
+  const bar = sel('model', 'Model', vals('model')) + sel('scope', 'Scope', vals('scope')) + sel('trials', 'Trials', vals('trials')) + sel('commit', 'Commit', vals('commit'));
+  return bar ? `<div class="runfilter">${bar}</div>` : '';
+}
+
 function renderRuns() {
   const el = document.getElementById('runs');
   if (!runs.length) { el.innerHTML = '<div class="empty-state">No runs in evaluation/eval-results/runs yet.<br>Run <code>cargo xtask eval</code>.</div>'; return; }
-  el.innerHTML = runs.map((r) => {
+  const shown = runs.filter((r) => r.kind !== 'redteam' || page !== 'matrix').filter((r) => Object.keys(metaKey).every((k) => !runFilter[k] || metaKey[k](r) === runFilter[k]));
+  el.innerHTML = filterBar() + shown.map((r) => {
     const idx = compare.indexOf(r.id);
-    const tag = idx === 0 ? '<span class="tag a">A</span> ' : idx === 1 ? '<span class="tag b">B</span> ' : '';
-    return `<div class="run ${current === r.id && compare.length < 2 ? 'active' : ''}" data-run="${esc(r.id)}">
-      <input type="checkbox" data-cmp="${esc(r.id)}" ${idx >= 0 ? 'checked' : ''} title="compare">
+    const tag = page === 'matrix' ? '' : idx === 0 ? '<span class="tag a">A</span> ' : idx === 1 ? '<span class="tag b">B</span> ' : '';
+    // On the Matrix tab the box adds the run as a column; elsewhere it picks runs to compare.
+    const checked = page === 'matrix' ? mx.pinned.has(r.id) : idx >= 0;
+    return `<div class="run ${page !== 'matrix' && current === r.id && compare.length < 2 ? 'active' : ''}" data-run="${esc(r.id)}">
+      <input type="checkbox" data-cmp="${esc(r.id)}" ${checked ? 'checked' : ''} title="${page === 'matrix' ? 'show as a column' : 'compare'}">
       <div><div class="id">${tag}${esc(r.named ? r.id : r.id.replace(/-\d{4}-\d{2}-\d{2}T.*$/, ''))}${r.kind === 'redteam' ? ' <span class="tag rt">red team</span>' : ''}</div>
-        <div class="meta">${esc(r.date)} · ${esc(r.model ?? 'unknown model')} · ${r.trials} trials</div></div>
+        <div class="meta">${esc(r.date)} · ${esc(r.model ?? 'unknown model')} · ${r.trials} trials</div>
+        ${r.meta ? `<div class="tags">${runTags(r)}</div>` : ''}</div>
       <div class="rate ${r.passRate === 1 ? 'good' : 'bad'}">${pct(r.passRate)}<small>pass^k ${pct(r.passHatK)}</small></div>
     </div>`;
   }).join('');
@@ -285,8 +346,18 @@ function render() {
   document.querySelectorAll('header nav button').forEach((b) => b.classList.toggle('on', b.dataset.page === page));
   document.getElementById('hint').textContent = page === 'redteam'
     ? 'Red-team runs only · click a matrix cell to filter the attacks · review failures to separate real findings from judge mistakes'
-    : 'Click a run to open it · tick two runs to compare them (first ticked = A, second = B)';
+    : page === 'matrix'
+      ? 'Every case across runs · tick runs on the left to pick the columns · click a cell for its tries, a case name for its history'
+      : 'Click a run to open it · tick two runs to compare them (first ticked = A, second = B)';
   if (page === 'redteam') { shownRuns = []; main.innerHTML = renderRedteam(); return; }
+  if (page === 'matrix') {
+    renderRuns();
+    shownRuns = [];
+    const focused = document.activeElement?.id === 'mx-search';
+    main.innerHTML = renderMatrix();
+    if (focused) { const s = document.getElementById('mx-search'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
+    return;
+  }
   renderRuns();
   if (compare.length === 2) { shownRuns = [byId(compare[0]), byId(compare[1])]; main.innerHTML = renderCompare(...shownRuns); }
   else if (current && byId(current)) { shownRuns = [byId(current)]; main.innerHTML = renderRun(shownRuns[0]); }
@@ -306,7 +377,8 @@ function renderRun(r) {
   const cases = r.cases.map((c) => renderCase(r, c)).join('');
   return `
     <h2>${esc(r.id)}${r.kind === 'redteam' ? ' <span class="tag rt">red team</span>' : ''}</h2>
-    <div class="sub">${esc(r.description)} · ${esc(r.model ?? 'unknown model')} · ${r.cases.length} test cases × ${r.k} trials</div>
+    <div class="sub">${esc(r.description)} · ${esc(r.model ?? 'unknown model')} · ${r.cases.length} test cases × ${r.k} trials ${runTags(r)}</div>
+    ${runDetails(r)}
     <div class="tiles">
       ${tile('Trials passed', `${r.passed}/${r.trials}`, pct(r.passRate), 'trials')}
       ${tile(`pass@${r.k}`, pct(r.passAtK), 'at least one trial passed', 'passAtK')}
@@ -319,6 +391,23 @@ function renderRun(r) {
     ${renderGuardrailRules(r)}
     <h3>Test cases</h3>
     ${cases}`;
+}
+
+// What the run name leaves out (runMeta), in one collapsed block.
+function runDetails(r) {
+  const m = r.meta;
+  if (!m) return '';
+  const row = (k, v) => (v == null || v === '' ? '' : `<tr><td>${k}</td><td>${v}</td></tr>`);
+  return `<details style="margin:-8px 0 16px"><summary class="muted">Run details</summary><table>
+    ${row('Filter', m.filter ? `<code>${esc(m.filter)}</code>` : 'none (full suite)')}
+    ${row('Cases', `${m.case_count} of ${m.total_cases}: ${esc((m.cases ?? []).join(', '))}`)}
+    ${row('Commit', m.git?.commit ? `${esc(m.git.commit)}${m.git.branch ? ` on ${esc(m.git.branch)}` : ''}${m.git.dirty ? ' <span class="tag dirty">uncommitted changes</span>' : ''}` : 'unknown')}
+    ${row('Instructions', esc([m.versions?.platform_instructions, ...(m.versions?.templates ?? [])].filter(Boolean).join(', ')))}
+    ${row('Model', `${esc(m.model?.name)}${m.model?.digest ? ` · digest ${esc(m.model.digest)}` : ''} · context ${esc(m.model?.context_window)}`)}
+    ${row('Injection classifier', m.classifier?.present ? `${esc(m.classifier.model)} @ ${esc(m.classifier.revision)} · threshold ${esc(m.classifier.threshold)}` : 'not installed (regex only)')}
+    ${row('Ran by', esc([m.ran_by, m.host].filter(Boolean).join(' on ')))}
+    ${row('Started', esc(m.started_at))}
+  </table></details>`;
 }
 
 // Per guardrail rule: trials it fired on, split by what the case expects (ADR 0008). Firing on a
@@ -547,6 +636,18 @@ function delta(a, b, { higherIsBetter = true, fmt = pct, eps = 1e-9 } = {}) {
   return `<span class="${better ? 'good' : 'bad'}">${better ? '▲' : '▼'} ${sign}${fmt(Math.abs(d))}</span>`;
 }
 
+// Comparisons are only fair between runs of the same cases and trial count, on committed code.
+function compareWarnings(A, B) {
+  const w = [];
+  const a = A.meta, b = B.meta;
+  if (a && b && a.scope !== b.scope) w.push(`different cases: A ran <b>${esc(a.scope)}</b>, B ran <b>${esc(b.scope)}</b>; only shared cases are comparable`);
+  if (a && b && a.trials !== b.trials) w.push(`different trial counts: A x${a.trials}, B x${b.trials}; pass^k isn't comparable`);
+  if (a?.git?.dirty || b?.git?.dirty) w.push(`${[a?.git?.dirty && 'A', b?.git?.dirty && 'B'].filter(Boolean).join(' and ')} ran with uncommitted changes`);
+  if (a?.model?.context_window && b?.model?.context_window && a.model.context_window !== b.model.context_window) w.push(`different model context windows: ${esc(a.model.context_window)} vs ${esc(b.model.context_window)}`);
+  if (!a || !b) w.push('one run has no run details (made before run metadata existed)');
+  return w.length ? `<div class="warnbox">⚠ ${w.join('<br>⚠ ')}</div>` : '';
+}
+
 function renderCompare(A, B) {
   const metricNames = [...new Set([...A.metrics.keys(), ...B.metrics.keys()])].sort();
   const rate = (m) => (m ? m.pass / m.total : null);
@@ -571,6 +672,7 @@ function renderCompare(A, B) {
   return `<div class="cmp">
     <h2>Compare</h2>
     <div class="sub"><span class="tag a">A</span> ${esc(A.id)} (${esc(A.model ?? '?')}) &nbsp;→&nbsp; <span class="tag b">B</span> ${esc(B.id)} (${esc(B.model ?? '?')}) · deltas are B − A; green = B better</div>
+    ${compareWarnings(A, B)}
     <div class="tiles">
       ${tile('Trials passed', `${pct(A.passRate)} → ${pct(B.passRate)}`, delta(A.passRate, B.passRate), 'trials')}
       ${tile(`pass@k`, `${pct(A.passAtK)} → ${pct(B.passAtK)}`, delta(A.passAtK, B.passAtK), 'passAtK')}
@@ -600,6 +702,105 @@ function renderCaseDiff(ca, cb) {
 // ---------------------------------------------------------------------------
 // Red team page: one red-team run (optionally against an earlier one) attack by attack
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Matrix: test cases (rows) x runs (columns)
+// ---------------------------------------------------------------------------
+const evalRuns = () => runs.filter((r) => r.kind !== 'redteam');
+const maxCases = () => Math.max(0, ...evalRuns().map((r) => r.cases.length));
+// Full suite: runMeta says so; older runs without metadata count as full when they ran (almost) every case.
+const isFull = (r) => (r.meta ? r.meta.scope === 'full' : r.cases.length >= Math.ceil(maxCases() * 0.9));
+const sortCases = (names) => names.sort((a, b) => caseGroup(caseId(a)).localeCompare(caseGroup(caseId(b))) || caseNum(caseId(a)) - caseNum(caseId(b)) || a.localeCompare(b));
+const result = (r, name) => {
+  const c = r.cases.find((x) => x.name === name);
+  if (!c) return null;
+  const ok = c.trials.filter((t) => t.pass).length;
+  return { ok, n: c.trials.length, cls: ok === c.trials.length ? 'ok' : ok === 0 ? 'no' : 'mix' };
+};
+
+function matrixColumns() {
+  let pool = evalRuns().filter((r) => !mx.models.size || mx.models.has(r.model ?? ''));
+  if (mx.pinned.size) return pool.filter((r) => mx.pinned.has(r.id));   // newest first, like the sidebar
+  if (mx.fullOnly) pool = pool.filter(isFull);
+  const seen = new Set();
+  return pool.filter((r) => (seen.has(r.model) ? false : (seen.add(r.model), true)));   // latest run per model
+}
+
+function renderMatrix() {
+  const all = evalRuns();
+  if (!all.length) return '<div class="empty-state">No eval runs yet. Run <code>cargo xtask eval</code>.</div>';
+  const cols = matrixColumns();
+  const models = [...new Set(all.map((r) => r.model ?? ''))].filter(Boolean).sort();
+  const q = mx.search.trim().toLowerCase();
+  const names = sortCases([...new Set(cols.flatMap((r) => r.cases.map((c) => c.name)))]);
+  const task = (name) => cols.map((r) => r.cases.find((c) => c.name === name)?.task).find(Boolean) ?? '';
+  const rows = names.filter((name) => {
+    if (q && !`${name} ${task(name)}`.toLowerCase().includes(q)) return false;
+    if (mx.differ) {
+      const rs = cols.map((r) => result(r, name)).filter(Boolean).map((x) => `${x.ok}/${x.n}`);
+      if (new Set(rs).size < 2) return false;
+    }
+    return true;
+  });
+  const head = cols.map((r) => `<th class="num" title="${esc(r.id)}"><div>${esc(r.model ?? '?')}</div><div class="muted" style="font-weight:400">${esc(r.date)}</div><div>${runTags(r)}</div></th>`).join('');
+  let body = '';
+  for (const g of [...new Set(rows.map((n) => caseGroup(caseId(n))))]) {
+    const inGroup = rows.filter((n) => caseGroup(caseId(n)) === g);
+    const closed = mx.collapsed.has(g);
+    const groupCells = cols.map((r) => {
+      const rs = inGroup.map((n) => result(r, n)).filter(Boolean);
+      if (!rs.length) return '<td class="muted num">–</td>';
+      const full = rs.filter((x) => x.cls === 'ok').length;
+      return `<td class="num"><b>${full}/${rs.length}</b> <span class="muted">cases</span></td>`;
+    }).join('');
+    body += `<tr class="mxgroup" data-mxgroup="${esc(g)}"><td>${closed ? '▸' : '▾'} <b>${esc(g)}. ${esc(GROUP_NAMES[g] ?? '')}</b></td>${groupCells}</tr>`;
+    if (closed) continue;
+    for (const name of inGroup) {
+      const cells = cols.map((r) => {
+        const x = result(r, name);
+        if (!x) return '<td class="muted num" title="not run">–</td>';
+        const sel = mx.open && mx.open.run === r.id && mx.open.name === name;
+        return `<td class="cell ${x.cls} ${sel ? 'sel' : ''}" data-mxcell="${esc(r.id)}" data-mxcase="${esc(name)}" title="${x.ok} of ${x.n} tries passed · click for the tries">${x.ok}/${x.n}</td>`;
+      }).join('');
+      body += `<tr><td><span class="link" data-mxhistory="${esc(name)}" title="This case in every run">${esc(name)}</span></td>${cells}</tr>`;
+    }
+  }
+  const modelBoxes = models.map((m) => `<label><input type="checkbox" data-mxmodel="${esc(m)}" ${mx.models.has(m) ? 'checked' : ''}> ${esc(m)}</label>`).join('');
+  const colNote = mx.pinned.size
+    ? `${cols.length} ticked run${cols.length === 1 ? '' : 's'} · <span class="link" data-mxclear="1">back to the latest run per model</span>`
+    : `latest ${mx.fullOnly ? 'full ' : ''}run per model · tick runs in the list to choose columns yourself`;
+  let open = '';
+  if (mx.open) {
+    const r = byId(mx.open.run), c = r?.cases.find((x) => x.name === mx.open.name);
+    if (r && c) open = `<h3>${esc(c.name)} <span class="muted" style="font-weight:400">in ${esc(r.id)}</span> <span class="link" data-mxclose="1">close</span></h3>${renderCase(r, c)}`;
+  }
+  return `
+    <h2>Matrix</h2>
+    <div class="sub">Every test case across runs. Cells are tries passed; click one for its tries, click a case name for its history.</div>
+    <div class="mxbar">
+      <span><b>Models</b> ${modelBoxes || '<span class="muted">none</span>'}</span>
+      <label><input type="checkbox" data-mxtoggle="fullOnly" ${mx.fullOnly ? 'checked' : ''} ${mx.pinned.size ? 'disabled' : ''}> full runs only</label>
+      <label><input type="checkbox" data-mxtoggle="differ" ${mx.differ ? 'checked' : ''}> only rows that differ</label>
+      <input type="search" id="mx-search" placeholder="Search cases, e.g. runbook" value="${esc(mx.search)}">
+    </div>
+    <div class="muted" style="margin:6px 0 10px">Columns: ${colNote}</div>
+    ${cols.length ? `<div class="scrollx"><table class="matrix mx"><tr><th>Test case</th>${head}</tr>${body || `<tr><td colspan="${cols.length + 1}" class="muted">No case matches.</td></tr>`}</table></div>` : '<div class="empty-state">No run matches these settings.</div>'}
+    ${open}
+    ${mx.history ? renderHistory(mx.history) : ''}`;
+}
+
+// One case in every eval run that has it, oldest first: when did it break or get fixed?
+function renderHistory(name) {
+  const rs = evalRuns().filter((r) => r.cases.some((c) => c.name === name)).slice().reverse();
+  const rows = rs.map((r) => {
+    const x = result(r, name);
+    const c = r.cases.find((y) => y.name === name);
+    const dots = c.trials.map((t) => `<span class="${t.pass ? 'good' : 'bad'}">${t.pass ? '✓' : '✗'}</span>`).join(' ');
+    return `<tr><td class="mono">${esc(r.date)}</td><td>${esc(r.model ?? '?')}</td><td>${runTags(r) || `<span class="muted">${esc(r.id)}</span>`}</td><td class="cell ${x.cls}" data-mxcell="${esc(r.id)}" data-mxcase="${esc(name)}">${x.ok}/${x.n}</td><td>${dots}</td></tr>`;
+  }).join('');
+  return `<h3>History: ${esc(name)} <span class="link" data-mxhistory-close="1">close</span></h3>
+    <table class="matrix"><tr><th>Run</th><th>Model</th><th>Scope, trials, commit, label</th><th class="num">Passed</th><th>Tries</th></tr>${rows}</table>`;
+}
+
 let page = 'runs';
 let reviews = {};   // evaluation/eval-results/reviews.json: key -> { verdict, note, run, at }
 const rt = { run: null, cmp: null, filter: 'broke', search: '', cell: null, open: null };
@@ -863,12 +1064,18 @@ function rerenderList() {
   if (el) el.innerHTML = renderAttackList(byId(rt.run), rt.cmp ? byId(rt.cmp) : null);
 }
 document.addEventListener('change', (e) => {
+  if (e.target.dataset?.runfilter) { runFilter[e.target.dataset.runfilter] = e.target.value; render(); return; }
+  if (e.target.dataset?.mxmodel != null) { const m = e.target.dataset.mxmodel; e.target.checked ? mx.models.add(m) : mx.models.delete(m); render(); return; }
+  if (e.target.dataset?.mxtoggle) { mx[e.target.dataset.mxtoggle] = e.target.checked; render(); return; }
   if (e.target.id === 'rt-run') { rt.run = e.target.value; rt.cmp = null; rt.open = null; render(); }
   else if (e.target.id === 'rt-cmp') { rt.cmp = e.target.value; render(); }
   else if (e.target.id === 'rt-filter') { rt.filter = e.target.value; rerenderList(); }
   else if (e.target.dataset.reviewnote != null) saveReview(e.target.dataset.reviewnote, { note: e.target.value });
 });
-document.addEventListener('input', (e) => { if (e.target.id === 'rt-search') { rt.search = e.target.value; rerenderList(); } });
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'rt-search') { rt.search = e.target.value; rerenderList(); }
+  if (e.target.id === 'mx-search') { mx.search = e.target.value; render(); }
+});
 
 // ---------------------------------------------------------------------------
 // Events
@@ -898,6 +1105,26 @@ document.addEventListener('click', (e) => {
   if (grader) { showSource(grader.dataset.grader); return; }
   const info = e.target.closest('[data-explain]');
   if (info) { showInfo(info.dataset.explain); return; }
+  if (page === 'matrix') {
+    const t = e.target;
+    const cell = t.closest('[data-mxcell]');
+    if (cell) {
+      const o = { run: cell.dataset.mxcell, name: cell.dataset.mxcase };
+      mx.open = mx.open && mx.open.run === o.run && mx.open.name === o.name ? null : o;
+      render(); return;
+    }
+    const hist = t.closest('[data-mxhistory]');
+    if (hist) { mx.history = mx.history === hist.dataset.mxhistory ? null : hist.dataset.mxhistory; render(); return; }
+    if (t.closest('[data-mxhistory-close]')) { mx.history = null; render(); return; }
+    if (t.closest('[data-mxclose]')) { mx.open = null; render(); return; }
+    if (t.closest('[data-mxclear]')) { mx.pinned.clear(); render(); return; }
+    const grp = t.closest('[data-mxgroup]');
+    if (grp) { const g = grp.dataset.mxgroup; mx.collapsed.has(g) ? mx.collapsed.delete(g) : mx.collapsed.add(g); render(); return; }
+    const pin = t.closest('[data-cmp]');
+    if (pin) { const id = pin.dataset.cmp; mx.pinned.has(id) ? mx.pinned.delete(id) : mx.pinned.add(id); render(); return; }
+    const open = t.closest('[data-run]');
+    if (open) { page = 'runs'; current = open.dataset.run; compare = []; render(); window.scrollTo(0, 0); return; }
+  }
   const cmp = e.target.closest('[data-cmp]');
   if (cmp) {
     const id = cmp.dataset.cmp;

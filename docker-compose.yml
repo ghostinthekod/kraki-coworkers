@@ -345,6 +345,7 @@ services:
     environment:
       RUN_NAME: ${RUN_NAME:-}
       RUN_KIND: ${RUN_KIND:-eval}
+      RUN_META: ${RUN_META:-}
       REPEAT: ${REPEAT:-}
       FILTER: ${FILTER:-}
       EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}

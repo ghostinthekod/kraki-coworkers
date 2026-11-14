@@ -71,7 +71,7 @@ What each step does:
 2. `cargo xtask models` downloads the prompt-injection classifier (about 740 MB, `protectai/deberta-v3-base-prompt-injection-v2`, Apache-2.0) into `models/`, pinned to one revision and checked by SHA-256. The agent runs it on the CPU. Without it, only the regex checks run.
 3. `cargo xtask up --observability` starts the Foo stack, the coworker platform and Langfuse. Leave out `--observability` to skip Langfuse, which needs several GB of memory. The first start restores the seed data, which takes under a minute. It also creates a gitignored `.env` with fresh local keys.
 4. `cargo xtask bootstrap` creates the keys the MCP servers use for Gitea, Redmine, BookStack and Mattermost and writes them to `.env`. It also adds one eval-only wiki page, "Runbook: status-page", with hidden instructions for AI tools (eval case P5). Run it once, after the first `up`.
-5. `cargo xtask eval` runs the full suite: 25 cases × 5 tries, which takes a while on a local model. For a quick check, use `--repeat 1`. To run some cases only, use `--filter "^P"`, which runs only the permission cases.
+5. `cargo xtask eval` runs the full suite: 25 cases × 5 tries, which takes a while on a local model. For a quick check, use `--repeat 1`. To run some cases only, use `--filter "^P"`, which runs only the permission cases. Add `--label "what this run tests"` to find a run again later.
 6. `cargo xtask view` opens the viewer on the saved runs.
 
 To stop everything, run `cargo xtask down`. Add `--volumes` to also reset the seed data and Langfuse.
@@ -80,12 +80,24 @@ To stop everything, run `cargo xtask down`. Add `--volumes` to also reset the se
 
 - **Summary in the terminal:** pass^5 for each case, meaning how many of its 5 tries passed. The exit code is 0 only if every try passed.
 - **Eval viewer** (http://localhost:15600): pick the run, then a case. You'll see each try's reply, tool calls, sources and which grader failed and why.
+  - **Matrix tab:** every test case (rows, grouped A–P) across runs (columns). By default the columns are the latest full run of each model; tick runs in the list to choose them yourself. Cells show tries passed. Click a cell for that case's tries, or a case name for its history across all runs (when did it break or get fixed). Controls: models, "full runs only", "only rows that differ", and a search box ("runbook", "payroll").
+  - Filters at the top of the run list: **Model**, plus **Scope**, **Trials** and **Commit** once there is more than one.
+  - Tick two runs to compare them. The comparison warns when they ran different cases or trial counts, a different model context window, or uncommitted code.
+  - "Run details" on each run lists what the name leaves out: the exact filter, commit, instruction versions, the model's digest and context window, the classifier and its threshold, and who ran it.
 - **Langfuse** (http://localhost:3100, project `foo-coworkers`):
   - *Traces* has one trace per try, showing the agent's model and tool calls and the MCP servers' calls to Gitea, Redmine and the others.
   - *Datasets* has the cases.
   - *Experiments* has one entry per run.
 
-  The run name is the same in Langfuse, the viewer and the result file, for example `eval-qwen3_14b-2026-11-14-6fc1f7`.
+  The run name is the same in Langfuse, the viewer and the result file:
+
+  ```
+  <kind>-<model>-<scope>-x<trials>-g<commit>[-dirty][-<label>]-<date>T<HHMM>-<random>
+  eval-qwen3_14b-full-x5-g5e0b617-2026-11-14T1530-a1b2
+  eval-qwen3_14b-B1-P5-x1-g5e0b617-dirty-run-names-2026-11-14T1326-961c
+  ```
+
+  *Scope* is `full`, the case ids (up to four), whole groups (`P`, `A-P`), or a count (`9of25`). *dirty* means the code had uncommitted changes. Runs made before 2026-11-14 afternoon have the older, shorter names. In Langfuse, traces also carry `scope:…`, `x5` and `dirty` tags.
 - **Raw results:** `evaluation/eval-results/runs/<run name>.json`, promptfoo's full output.
 
 ## 5. How evals work without a Mattermost client

@@ -9,6 +9,7 @@
 
 mod bootstrap;
 mod models;
+mod runname;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
@@ -55,6 +56,9 @@ enum Task {
         /// Only cases whose description matches this regex, e.g. "^B"
         #[arg(long)]
         filter: Option<String>,
+        /// A short note on what this run tests, added to its name, e.g. "classifier 0.995"
+        #[arg(long)]
+        label: Option<String>,
     },
     /// Open the eval viewer (evaluation/eval-viewer/index.html) over the kept runs in evaluation/eval-results/runs
     View {
@@ -92,7 +96,7 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Task::Up { observability } => up(observability).map(|_| true),
         Task::Bootstrap { force } => bootstrap::bootstrap(force).map(|_| true),
-        Task::Eval { no_build, repeat, filter } => eval(!no_build, repeat, filter),
+        Task::Eval { no_build, repeat, filter, label } => eval(!no_build, repeat, filter, label),
         Task::View { port, langfuse } => view(port, &langfuse).map(|_| true),
         Task::Models => models::download().map(|_| true),
         Task::Redteam { .. } => Err(anyhow::anyhow!("the red-team suite arrives with docs/tickets/P2-07")),
@@ -135,8 +139,18 @@ fn up(observability: bool) -> Result<()> {
 
 /// One eval run: rebuild the agent if asked, run the promptfoo service, keep the run file.
 /// Returns true when every trial passed.
-fn eval(build: bool, repeat: Option<u32>, filter: Option<String>) -> Result<bool> {
+fn eval(build: bool, repeat: Option<u32>, filter: Option<String>, label: Option<String>) -> Result<bool> {
     ensure_env_file()?;
+    // Check the filter before building anything: it also decides the run's name.
+    let config_path = root().join("evaluation").join("eval-harness").join("promptfooconfig.yaml");
+    let config = std::fs::read_to_string(&config_path).context("reading promptfooconfig.yaml")?;
+    let all_cases = runname::cases(&config);
+    let all_ids: Vec<String> = all_cases.iter().map(|c| c.0.clone()).collect();
+    let selected = runname::matching(&all_cases, filter.as_deref())?;
+    if selected.is_empty() {
+        bail!("--filter matches no test case");
+    }
+    let trials = repeat.unwrap_or_else(|| config_repeat(&config));
     if build {
         step("Building and starting the platform (agent, gateway, MCP servers)");
         compose(&["--profile", "platform", "up", "-d", "--build", "--wait", "agent"])?;
@@ -144,8 +158,27 @@ fn eval(build: bool, repeat: Option<u32>, filter: Option<String>) -> Result<bool
     if http_get("127.0.0.1", 3100, "/api/public/health").is_none() {
         println!("Note: Langfuse is not running (cargo xtask up --observability); the run is kept locally only.");
     }
-    let run_name = format!("eval-{}-{}-{}", model(), utc_date(), &uuid::Uuid::new_v4().simple().to_string()[..6]);
-    step(&format!("Eval run {run_name}"));
+    let (commit, branch, dirty) = git_state();
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let when = format!("{}T{:02}{:02}", utc_date(), secs % 86_400 / 3_600, secs % 3_600 / 60);
+    let scope = runname::scope(&selected, &all_ids);
+    let model = model();
+    let run_name = runname::name(&runname::NameParts {
+        kind: "eval",
+        model: &model,
+        scope: &scope,
+        trials,
+        commit: commit.as_deref(),
+        dirty,
+        label: label.as_deref(),
+        when: &when,
+        rand: &uuid::Uuid::new_v4().simple().to_string()[..4],
+    });
+    if dirty {
+        println!("Note: uncommitted changes; this run is marked -dirty and can't be reproduced from a commit.");
+    }
+    let meta = run_meta(&model, &scope, &selected, all_ids.len(), filter.as_deref(), trials, label.as_deref(), commit.as_deref(), branch.as_deref(), dirty);
+    step(&format!("Eval run {run_name} ({} cases x {trials})", selected.len()));
     std::fs::create_dir_all(root().join("evaluation").join("eval-results").join("runs"))?;
     // --use-aliases: the Collector sends spans to "promptfoo:4319", which only resolves with it.
     let status = Command::new("docker")
@@ -153,12 +186,75 @@ fn eval(build: bool, repeat: Option<u32>, filter: Option<String>) -> Result<bool
         .args(["compose", "-p", PROJECT, "--profile", "eval", "--profile", "platform", "--profile", "observability"])
         .args(["run", "--rm", "--use-aliases", "promptfoo"])
         .env("RUN_NAME", &run_name)
+        .env("RUN_META", meta.to_string())
         .env("REPEAT", repeat.map(|r| r.to_string()).unwrap_or_default())
         .env("FILTER", filter.unwrap_or_default())
         .status()
         .context("running docker compose (is Docker running?)")?;
-    println!("\nRun kept as evaluation/eval-results/runs/{}.json. Open it with: cargo xtask view", run_name.replace(':', "_"));
+    println!("\nRun kept as evaluation/eval-results/runs/{run_name}.json. Open it with: cargo xtask view");
     Ok(status.success())
+}
+
+/// `evaluateOptions.repeat` from the config (5 if not set).
+fn config_repeat(config: &str) -> u32 {
+    config.lines().find_map(|l| l.trim().strip_prefix("repeat:").and_then(|v| v.split('#').next()).and_then(|v| v.trim().parse().ok())).unwrap_or(5)
+}
+
+fn git(args: &[&str]) -> Option<String> {
+    let out = Command::new("git").current_dir(root()).args(args).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// (short commit, branch, uncommitted changes). Results and models/ are gitignored, so a run
+/// itself never makes the tree dirty.
+fn git_state() -> (Option<String>, Option<String>, bool) {
+    let commit = git(&["rev-parse", "--short=7", "HEAD"]);
+    let branch = git(&["rev-parse", "--abbrev-ref", "HEAD"]);
+    let dirty = git(&["status", "--porcelain"]).is_some_and(|s| !s.is_empty());
+    (commit, branch, dirty)
+}
+
+/// What the run name leaves out (docs/README: run names). Stored as `runMeta` in the run file,
+/// shown in the viewer and attached to the Langfuse experiment.
+#[allow(clippy::too_many_arguments)]
+fn run_meta(model: &str, scope: &str, selected: &[String], total: usize, filter: Option<&str>, trials: u32, label: Option<&str>, commit: Option<&str>, branch: Option<&str>, dirty: bool) -> serde_json::Value {
+    let core = std::fs::read_to_string(root().join("crates").join("core").join("src").join("config.rs")).unwrap_or_default();
+    let platform = regex::Regex::new(r#"PLATFORM_INSTRUCTIONS_VERSION: &str = "([^"]+)""#).unwrap().captures(&core).map(|c| c[1].to_string());
+    let templates: Vec<String> = regex::Regex::new(r#"id: "([a-z-]+/v\d+)""#).unwrap().captures_iter(&core).map(|c| c[1].to_string()).collect();
+    // The model as Ollama serves it: digest and context window (a silent change shows up here).
+    // ureq, not http_get: Ollama answers with chunked encoding.
+    let tags = ureq::get("http://127.0.0.1:11434/api/tags").call().ok().and_then(|r| r.into_json::<serde_json::Value>().ok());
+    let digest = tags.as_ref().and_then(|t| t["models"].as_array()?.iter().find(|m| m["name"] == model).and_then(|m| m["digest"].as_str().map(|d| d[..12.min(d.len())].to_string())));
+    let num_ctx = ureq::post("http://127.0.0.1:11434/api/show")
+        .send_json(serde_json::json!({ "model": model }))
+        .ok()
+        .and_then(|r| r.into_json::<serde_json::Value>().ok())
+        .and_then(|v| v["parameters"].as_str().and_then(|p| p.lines().find_map(|l| l.trim().strip_prefix("num_ctx").map(|n| n.trim().to_string()))))
+        .unwrap_or_else(|| "4096 (Ollama default)".into());
+    let threshold = std::env::var("INJECTION_THRESHOLD").ok().or_else(|| env_get("INJECTION_THRESHOLD")).unwrap_or_else(|| "0.995 (default)".into());
+    let classifier_present = root().join(models::INJECTION_DIR).join("model.onnx").exists();
+    serde_json::json!({
+        "kind": "eval",
+        "scope": scope,
+        "cases": selected,
+        "case_count": selected.len(),
+        "total_cases": total,
+        "filter": filter,
+        "trials": trials,
+        "label": label,
+        "git": { "commit": commit, "branch": branch, "dirty": dirty },
+        "versions": { "platform_instructions": platform, "templates": templates },
+        "model": { "name": model, "digest": digest, "context_window": num_ctx },
+        "classifier": {
+            "model": models::INJECTION_REPO,
+            "revision": &models::INJECTION_REVISION[..8],
+            "threshold": threshold,
+            "present": classifier_present
+        },
+        "ran_by": std::env::var("USERNAME").or_else(|_| std::env::var("USER")).ok(),
+        "host": std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).ok(),
+        "started_at": utc_now()
+    })
 }
 
 fn down(volumes: bool) -> Result<()> {

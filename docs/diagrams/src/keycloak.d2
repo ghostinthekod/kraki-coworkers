@@ -2,8 +2,7 @@ direction: right
 
 dir: "Company directory\n(LDAP / corporate IdP)" {class: later}
 console: "Web console\n(production, ADR 0004)" {class: later}
-setup: "Setup flow\n/coworker create" {class: core}
-runtime: "Agent runtime" {class: core}
+runtime: "Agent workers 1..N" {class: core}
 ts: "Run token service" {class: core}
 
 realm: "Keycloak realm foo" {
@@ -16,8 +15,7 @@ realm: "Keycloak realm foo" {
   clients: "Clients" {
     class: inner
     cc: "coworker-console\nconfidential, auth code + PKCE" {class: ext}
-    cw: "coworker-<id>\none per coworker\nclient credentials" {class: ext}
-    cp: "coworker-platform\nservice account:\nmanage coworker clients" {class: ext}
+    cw: "coworker-worker\none client for all workers\nclient credentials" {class: ext}
     aud: "run-token-service\naudience only" {class: ext}
   }
   keys: "Realm keys\nRS256, rotated; JWKS" {class: store}
@@ -25,6 +23,5 @@ realm: "Keycloak realm foo" {
 
 dir -> realm.people.users: "federation (production)" {class: soon}
 console -> realm.clients.cc: "people sign in" {class: soon}
-setup -> realm.clients.cp: "create / disable\ncoworker clients"
 runtime -> realm.clients.cw: "client_credentials"
 ts -> realm.keys: "verify tokens (JWKS)"

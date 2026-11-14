@@ -3,9 +3,8 @@ shape: sequence_diagram
 lead: "Channel admin" {class: person}
 mm: "Mattermost" {class: ext}
 s: "Setup" {class: core}
-kc: "Keycloak" {class: ext}
 c: "Coworker config" {class: core}
-in: "Event intake" {class: core}
+in: "Mattermost\nconnector" {class: core}
 
 lead -> mm: "1  /coworker create"
 mm -> s: "2  slash command"
@@ -17,9 +16,8 @@ mm -> s: "6  dialog submitted" {class: reply}
 create: "Platform creates the coworker" {
   class: group
   s -> mm: "7  create bot account,\nadd to home channel"
-  s -> kc: "8  create coworker client"
-  s -> c: "9  save version 1"
-  s -> in: "10  open the bot's WebSocket"
+  s -> c: "8  save version 1"
+  s -> in: "9  coworker added: open\nthe bot's WebSocket"
 }
 
-s -> mm: "11  post setup card:\nEdit scope, Add schedule, Test it, Pause"
+s -> mm: "10  post setup card:\nEdit scope, Add schedule, Test it, Pause"

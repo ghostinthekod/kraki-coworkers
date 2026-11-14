@@ -2,7 +2,8 @@ shape: sequence_diagram
 
 lee: "Lee\n(requester)" {class: person}
 mm: "Mattermost" {class: ext}
-rt: "Agent runtime" {class: core}
+conn: "Mattermost\nconnector" {class: core}
+rt: "Agent worker\n(any of 1..N)" {class: core}
 kc: "Keycloak\nrealm foo" {class: ext}
 ts: "Run token\nservice" {class: core}
 gw: "MCP gateway" {class: core}
@@ -10,20 +11,21 @@ mcp: "Gitea MCP\nserver" {class: core}
 gitea: "Gitea" {class: ext}
 
 lee -> mm: "1  @eng-bot who owns api-gateway?\n(Lee's own Mattermost session)"
-mm -> rt: "2  posted event on the bot's WebSocket\n(bot access token)" {class: reply}
+mm -> conn: "2  posted event on the bot's WebSocket\n(bot access token, held only by the connector)" {class: reply}
+conn -> rt: "2b  job via NATS: post p123, coworker eng-api-gateway"
 
-login: "Coworker logs in (cached until expiry)" {
+login: "Worker logs in (cached until expiry)" {
   class: group
-  rt -> kc: "3  client_credentials grant:\nclient_id coworker-eng-api-gateway + client secret"
+  rt -> kc: "3  client_credentials grant:\nclient_id coworker-worker + client secret (one for all workers)"
   kc -> rt: "4  access token: JWT, RS256, aud run-token-service, 5 min" {class: reply}
 }
 
 token: "Run token for this one post" {
   class: group
-  rt -> ts: "5  POST /tokens\nBearer Keycloak token + post id"
+  rt -> ts: "5  POST /tokens\nBearer Keycloak token + post id + coworker id + job id"
   ts -> ts: "6  verify the Keycloak JWT against\nthe realm's JWKS: issuer, audience, client"
-  ts -> mm: "7  fetch the post: author, channel\n(platform's Mattermost token)"
-  ts -> ts: "8  identity map: Lee's email\nscope: coworker config v2\naudience: #eng-all members"
+  ts -> mm: "7  fetch the post: author, channel\n(token service's own Mattermost token)"
+  ts -> ts: "8  post addresses eng-api-gateway? coworker not paused?\nidentity map: Lee's email; scope: config v3;\naudience: #eng-all members"
   ts -> rt: "9  run token: JWT, 15 min\nsub lee.kowalski, email, act coworker,\nscope, audience, run_id" {class: reply}
 }
 
@@ -39,4 +41,5 @@ call: "Every tool call" {
   gw -> rt: "17  result, audited" {class: reply}
 }
 
-rt -> mm: "18  reply in the thread (bot access token)"
+rt -> conn: "18  reply via NATS"
+conn -> mm: "19  reply in the thread (bot access token)"

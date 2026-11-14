@@ -15,17 +15,17 @@ db -> rt: "3b  any free worker takes the job" {class: reply}
 
 ask: "The agent asks for a token, but names no person" {
   class: group
-  rt -> kc: "4  client_credentials (coworker-eng-api-gateway)"
+  rt -> kc: "4  client_credentials (coworker-worker, shared by all workers)"
   kc -> rt: "5  Keycloak access token" {class: reply}
-  rt -> ts: "6  POST /tokens: Bearer Keycloak token + post id p123 only"
+  rt -> ts: "6  POST /tokens: Bearer Keycloak token\n+ post p123 + coworker eng-api-gateway + job id; no person"
 }
 
 check: "The token service finds out who asked, from Mattermost" {
   class: group
-  ts -> ts: "7  verify the Keycloak token:\nwhich coworker is asking"
+  ts -> ts: "7  verify the Keycloak token:\none of our workers?"
   ts -> mm: "8  GET /api/v4/posts/p123\n(token service's own Mattermost credential)"
   mm -> ts: "9  author = Lee's user id, channel = #eng-all,\nmessage, created_at" {class: reply}
-  ts -> ts: "10  checks: coworker addressed, channel allowed,\npost at most 24 h old, its job not finished"
+  ts -> ts: "10  checks: post addresses eng-api-gateway, coworker not paused,\nchannel allowed,\npost at most 24 h old, its job not finished"
   ts -> db: "11  record in KV post-tokens:\np123 used by eng-api-gateway, this job"
 }
 

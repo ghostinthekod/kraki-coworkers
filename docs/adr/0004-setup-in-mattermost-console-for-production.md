@@ -12,13 +12,14 @@ Teams need to create and configure a coworker: identity, instructions, scope, tr
 
 1. **`/coworker create`** in the home channel. The caller's channel-admin status is checked live (ADR 0002).
 2. **Dialog:** a template (Engineering team, Support triage, Sales deal desk, Generic), then name, description and instructions, pre-filled from the template.
-3. **The platform creates:** the bot account, a Keycloak client, configuration version 1, and the bot's WebSocket connection.
+3. **The platform creates:** the bot account, configuration version 1, and the bot's WebSocket connection. (No Keycloak client: workers share one, ADR 0010.)
 4. **A setup card** is posted in the home channel with buttons for Edit scope, Add schedule, Test it and Pause.
 5. **Edit scope:** the dropdowns list only resources the owner can access, looked up as the owner. Setup can never grant more than the owner has.
 6. **Afterwards:**
    - `/coworker edit | pause | transfer | delete`;
    - every change is a new version and posts a one-line note in the home channel;
-   - delete deactivates the bot, revokes its tokens and disables its Keycloak client.
+   - pause sets `paused` in a new config version, so the run token service refuses it (ADR 0010);
+   - delete deactivates the bot, revokes its tokens and marks the config deleted.
 
 **Fixed by the platform:**
 - The platform's own instructions come before team instructions, and teams can't remove them.
@@ -38,8 +39,7 @@ Teams need to create and configure a coworker: identity, instructions, scope, tr
   - the person who signed in is mapped to their Mattermost user through the identity map (ADR 0001).
 - **Keycloak clients:**
   - `coworker-console` for people;
-  - one client per coworker for the agent runtime;
-  - `coworker-platform`, which may only create and disable coworker clients.
+  - `coworker-worker`, the login all agent workers share (ADR 0010; this replaces one client per coworker and the `coworker-platform` client that managed them).
 - **Pages:**
   - your coworkers and the channels you admin;
   - for each coworker: Overview, Instructions (with a test chat panel), Scope, Triggers, Activity, Versions (comparison and rollback);

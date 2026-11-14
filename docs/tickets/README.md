@@ -55,7 +55,7 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 |---|---|---|---|
 | [P4-01](P4-01-config-storage.md) | Versioned coworker config | P1-10 | todo |
 | [P4-02](P4-02-setup-flow.md) | /coworker setup flow | P4-01, P3-03 | todo |
-| [P4-03](P4-03-keycloak-clients.md) | Keycloak coworker clients | P4-02 | todo |
+| [P4-03](P4-03-keycloak-clients.md) | Keycloak: worker pool client and coworker pause | P4-02 | todo |
 
 ## Phase 5: Writes and schedules
 

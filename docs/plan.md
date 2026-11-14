@@ -1,6 +1,6 @@
 # Implementation plan
 
-How we build the coworker platform described in [architecture.html](architecture.html) and ADRs 0001–0009, in phases. Each phase ends with something we can run and measure, mostly with the eval suite from [use-cases.md](use-cases.md).
+How we build the coworker platform described in [architecture.html](architecture.html) and ADRs 0001–0010, in phases. Each phase ends with something we can run and measure, mostly with the eval suite from [use-cases.md](use-cases.md).
 
 ## Principles
 
@@ -109,7 +109,7 @@ How we build the coworker platform described in [architecture.html](architecture
 - Templates and the platform instruction layer kept as code.
 - `/coworker create` with a live channel-admin check, setup dialog, setup card, and scope dropdowns limited to the owner's access (ADR 0002, 0004).
 - Co-owners; `edit`, `pause`, `transfer`, `delete`; a change note in the home channel.
-- Keycloak: one client per coworker for the agent runtime (ADR 0001).
+- Keycloak: one client, `coworker-worker`, shared by all agent workers; pausing a coworker is a config setting the run token service checks (ADR 0010).
 - Team instructions checked when saved.
 
 **Done when:** a channel admin creates a coworker without help, and the eval suite runs against that team's config.

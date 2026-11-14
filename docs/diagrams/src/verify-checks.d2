@@ -1,16 +1,18 @@
 direction: down
 
-req: "POST /tokens\nKeycloak token + post id" {class: core}
-kc: "Keycloak token valid?\nsignature, issuer, audience,\nclient enabled" {class: decision}
+req: "POST /tokens\nKeycloak token + post id\n+ coworker id + job id" {class: core}
+kc: "Keycloak token valid?\nsignature, issuer, audience,\nclient coworker-worker" {class: decision}
 post: "Post exists in\nMattermost?" {class: decision}
 who: "Take author and channel\nfrom Mattermost's record" {class: core}
 addr: "Post addresses this coworker?\n@mention, DM to its bot,\nor its thread" {class: decision}
+live: "Coworker exists and\nnot paused or deleted?" {class: decision}
 chan: "Channel allowed?\nin its channels,\nnot off limits" {class: decision}
 fresh: "At most 24 h old,\nand its job not finished?" {class: decision}
 user: "Author is a person\nwith an email?" {class: decision}
 ok: "Issue the run token\nsub = the post's author" {class: allow}
 
-no1: "401: not a known coworker" {class: refuse}
+no1: "401: not one of our workers" {class: refuse}
+no7: "403: coworker paused\nor deleted" {class: refuse}
 no2: "404: no such post" {class: refuse}
 no3: "403: not addressed to\nthis coworker" {class: refuse}
 no4: "403: channel not allowed" {class: refuse}
@@ -21,7 +23,9 @@ req -> kc
 kc -> post: "yes"
 post -> who: "yes"
 who -> addr
-addr -> chan: "yes"
+addr -> live: "yes"
+live -> chan: "yes"
+live -> no7: "no"
 chan -> fresh: "yes"
 fresh -> user: "yes"
 user -> ok: "yes"

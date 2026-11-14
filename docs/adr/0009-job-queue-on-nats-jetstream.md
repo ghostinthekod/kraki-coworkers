@@ -10,7 +10,7 @@ We decided on three things:
 
 1. **The queue is NATS JetStream**, not a Postgres table and not Kafka.
 2. **The Mattermost connector is its own service.** It listens to Mattermost, adds jobs and posts replies. It is the only service that holds bot tokens.
-3. **Agent workers are stateless and interchangeable.** Run as many as needed. They hold no keys at all.
+3. **Agent workers are stateless and interchangeable.** Run as many as needed. They hold no keys to Foo's systems; their only secret is the worker pool's shared Keycloak login (ADR 0010).
 
 This replaces the "Postgres table" queue in ADR 0003. ADR 0003's decision (no plugin, one WebSocket per bot) stays.
 
@@ -72,7 +72,7 @@ ADR 0001's token checks assumed a run starts within minutes of the post. With ou
 | Service | Instances | Holds |
 |---|---|---|
 | Mattermost connector | 1 active, 1 standby (lease in KV) | Bot tokens |
-| Agent workers | Any number | Nothing. Gets a run token per job. |
+| Agent workers | Any number | Only the shared Keycloak login of the worker pool (ADR 0010). Gets a run token per job. |
 | Scheduler | 1 active (lease in KV); publishes `runs.<coworker>.schedule` | Nothing |
 | Run token service and gateway | Any number | Run token key |
 | NATS | 1 in Compose, 3 in production | Jobs, replies, KV |

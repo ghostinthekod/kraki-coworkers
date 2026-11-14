@@ -151,7 +151,7 @@ html { scroll-behavior: smooth; }
         <div class="stat"><b>3,021</b><span>people, all on Mattermost</span></div>
         <div class="stat"><b>~300</b><span>team channels, one admin each</span></div>
         <div class="stat"><b>4</b><span>systems: chat, code, wiki, tickets</span></div>
-        <div class="stat"><b>9</b><span>architecture decisions</span></div>
+        <div class="stat"><b>10</b><span>architecture decisions</span></div>
       </div>
     </header>
 
@@ -192,7 +192,7 @@ html { scroll-behavior: smooth; }
           <tr><td>Run token service</td><td>Finds out who asked and where, then issues a <strong>run token</strong>: a signed pass, valid for 15 minutes, that says who asked, which coworker is answering and what it may touch.</td><td>ADR 0001</td></tr>
           <tr><td>Gateway</td><td>Sits between the agent and the tools. Checks every tool call against the run token and the off-limits list, writes the audit log, and shows each coworker only its own tools.</td><td>ADR 0001, 0006</td></tr>
           <tr><td>MCP servers</td><td>One small service per system (Gitea, Redmine, BookStack, Mattermost). Each holds the only key for its system and uses it only to act as the person who asked. MCP is the standard protocol agents use to call tools.</td><td>ADR 0001</td></tr>
-          <tr><td>Setup</td><td>The <code>/coworker</code> command, its dialogs and the setup card. Creates the bot, the Keycloak login and each new config version.</td><td>ADR 0002, 0004, 0007</td></tr>
+          <tr><td>Setup</td><td>The <code>/coworker</code> command, its dialogs and the setup card. Creates the bot and each new config version; pausing a coworker is a config setting.</td><td>ADR 0002, 0004, 0007, 0010</td></tr>
         </tbody>
       </table></div>
     </section>
@@ -273,7 +273,7 @@ html { scroll-behavior: smooth; }
       <h2>Setting up a coworker</h2>
       <p>The admin of the home channel sets the coworker up without leaving Mattermost. The setup only offers what that admin can access, so nobody can give a coworker more than they have themselves.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/seq-setup-light.svg" width="1215" height="1210" style="max-width: 1215px; min-width: 1033px" alt="Sequence: a channel admin sets up a coworker with /coworker create."><img class="d-dark" src="diagrams/seq-setup-dark.svg" width="1215" height="1210" style="max-width: 1215px; min-width: 1033px" alt="Sequence: a channel admin sets up a coworker with /coworker create."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/seq-setup-light.svg" width="1011" height="1136" style="max-width: 1011px; min-width: 859px" alt="Sequence: a channel admin sets up a coworker with /coworker create."><img class="d-dark" src="diagrams/seq-setup-dark.svg" width="1011" height="1136" style="max-width: 1011px; min-width: 859px" alt="Sequence: a channel admin sets up a coworker with /coworker create."></div>
         <figcaption>An off-limits channel can't be a home channel. Every later change makes a new version and posts a note in the home channel.</figcaption>
       </figure>
       <div class="grid-2">
@@ -308,7 +308,7 @@ html { scroll-behavior: smooth; }
       <h2>Authentication and tokens</h2>
       <p>Three separate questions, each answered by one part of the system:</p>
       <ul>
-        <li><strong>Which coworker is calling?</strong> Keycloak, the company login server.</li>
+        <li><strong>Is this one of our agent workers?</strong> Keycloak, the company login server. All workers share one login (ADR 0010).</li>
         <li><strong>Who asked, where, and what may the coworker touch?</strong> The run token service.</li>
         <li><strong>How do we reach a system as that person?</strong> That system's MCP server, which holds the only key for it.</li>
       </ul>
@@ -317,19 +317,19 @@ html { scroll-behavior: smooth; }
 
       <h3>Production: every token on its way</h3>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/auth-flow-light.svg" width="1980" height="2172" style="max-width: 1980px; min-width: 1683px" alt="Sequence: Lee's post reaches the agent; the agent logs in to Keycloak, swaps that token plus the post id for a 15-minute run token, and every tool call carries the run token through the gateway to the Gitea MCP server, which calls Gitea as Lee."><img class="d-dark" src="diagrams/auth-flow-dark.svg" width="1980" height="2172" style="max-width: 1980px; min-width: 1683px" alt="Sequence: Lee's post reaches the agent; the agent logs in to Keycloak, swaps that token plus the post id for a 15-minute run token, and every tool call carries the run token through the gateway to the Gitea MCP server, which calls Gitea as Lee."></div>
-        <figcaption>Steps 3–4 happen once per coworker, until the Keycloak token runs out. Steps 5–9 happen once per post. Who asked comes from the post the token service fetched itself (step 7), never from the agent.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/auth-flow-light.svg" width="2550" height="2348" style="max-width: 2550px; min-width: 2168px" alt="Sequence: Lee's post reaches the agent; the agent logs in to Keycloak, swaps that token plus the post id for a 15-minute run token, and every tool call carries the run token through the gateway to the Gitea MCP server, which calls Gitea as Lee."><img class="d-dark" src="diagrams/auth-flow-dark.svg" width="2550" height="2348" style="max-width: 2550px; min-width: 2168px" alt="Sequence: Lee's post reaches the agent; the agent logs in to Keycloak, swaps that token plus the post id for a 15-minute run token, and every tool call carries the run token through the gateway to the Gitea MCP server, which calls Gitea as Lee."></div>
+        <figcaption>Steps 3–4 happen once per worker, until the Keycloak token runs out. The worker's login says only "I am one of the platform's workers"; which coworker is answering comes from the job and is checked against the post (step 8). Steps 5–9 happen once per post. Who asked comes from the post the token service fetched itself (step 7), never from the agent.</figcaption>
       </figure>
 
       <h3>How we know who really asked</h3>
       <p><strong>The agent never says who asked. The run token service finds out from Mattermost itself.</strong></p>
       <p>Mattermost already checked Lee's login when the message was posted. The agent only passes on the post's id. The token service fetches that post with its own Mattermost key and reads the author and channel from Mattermost's record. Anything the agent might claim about a person is simply never read. So a broken or hacked agent can't get a token for someone else.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/verify-post-light.svg" width="1796" height="1610" style="max-width: 1796px; min-width: 1527px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."><img class="d-dark" src="diagrams/verify-post-dark.svg" width="1796" height="1610" style="max-width: 1796px; min-width: 1527px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/verify-post-light.svg" width="1966" height="1645" style="max-width: 1966px; min-width: 1671px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."><img class="d-dark" src="diagrams/verify-post-dark.svg" width="1966" height="1645" style="max-width: 1966px; min-width: 1671px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."></div>
         <figcaption>Step 6 names no person at all. The person in the run token (step 12) comes from step 9: Mattermost's own record of the post.</figcaption>
       </figure>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/verify-checks-light.svg" width="1067" height="1819" style="max-width: 1067px; min-width: 907px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."><img class="d-dark" src="diagrams/verify-checks-dark.svg" width="1067" height="1819" style="max-width: 1067px; min-width: 907px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/verify-checks-light.svg" width="1205" height="2062" style="max-width: 1205px; min-width: 1024px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."><img class="d-dark" src="diagrams/verify-checks-dark.svg" width="1205" height="2062" style="max-width: 1205px; min-width: 1024px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."></div>
         <figcaption>All checks happen before any tool call is possible. Every refusal goes into the audit log with the coworker and the post id.</figcaption>
       </figure>
       <div class="table-wrap"><table>
@@ -338,7 +338,9 @@ html { scroll-behavior: smooth; }
           <tr><td>A broken or hacked agent asks for a token "for chloe.yamamoto"</td><td>The request has no field for a person. The author always comes from Mattermost.</td></tr>
           <tr><td>The agent sends someone else's post id to borrow their access</td><td>The post must be addressed to <em>this</em> coworker (a mention, a direct message to its bot, or a reply in its thread). Someone's unrelated post is refused.</td></tr>
           <tr><td>The same post is sent again for a second run</td><td>Each post is recorded when its first token is issued. More tokens are only possible while that job is still running; once it is done, the request is refused (409). Posts older than 24 hours are refused too.</td></tr>
-          <tr><td>Something outside the platform calls the token service</td><td>Without a valid Keycloak token for a coworker, it is refused (401). In production, mutual TLS also limits who can connect at all.</td></tr>
+          <tr><td>Something outside the platform calls the token service</td><td>Without a valid Keycloak token for the worker pool, it is refused (401). In production, mutual TLS also limits who can connect at all.</td></tr>
+          <tr><td>A worker asks for a token for a coworker the post isn't for</td><td>The post must address that coworker, so it is refused (403). A worker can't borrow another coworker's scope.</td></tr>
+          <tr><td>The coworker is paused or deleted</td><td>The token service reads the coworker's config on every request and refuses (403). Jobs already running end when their 15-minute token does.</td></tr>
           <tr><td>A post in an off-limits channel, or a channel the coworker doesn't serve</td><td>Refused (403) before any token exists. The gateway applies the same rule to every tool call (ADR 0006).</td></tr>
           <tr><td>A bot or system message tries to start a run</td><td>Bots and system messages never get a token, so coworkers can't trigger each other.</td></tr>
         </tbody>
@@ -351,8 +353,8 @@ html { scroll-behavior: smooth; }
         <tbody>
           <tr><td>Lee's Mattermost session</td><td>Mattermost</td><td>Lee's app</td><td>Mattermost only</td><td>the session</td><td>who Lee is</td><td><span class="pill v1">built</span> (seed)</td></tr>
           <tr><td>Bot token</td><td>Mattermost, during setup</td><td>Mattermost connector only</td><td>Mattermost: listening and replying</td><td>until revoked</td><td>the coworker's bot account</td><td><span class="pill later">P3-01</span></td></tr>
-          <tr><td>Coworker's Keycloak secret</td><td>Keycloak, during setup</td><td>Agent (secrets store)</td><td>Keycloak</td><td>rotated</td><td>the login <code>coworker-&lt;id&gt;</code></td><td><span class="pill later">P4-03</span></td></tr>
-          <tr><td>Keycloak token</td><td>Keycloak</td><td>Agent</td><td>Run token service</td><td>5 min</td><td>which coworker is calling, and that it is meant for the run token service</td><td><span class="pill later">P4-03</span></td></tr>
+          <tr><td>Worker pool's Keycloak secret</td><td>Keycloak, once</td><td>Agent workers (secrets store)</td><td>Keycloak</td><td>rotated</td><td>the login <code>coworker-worker</code>, the same for all workers</td><td><span class="pill later">P4-03</span></td></tr>
+          <tr><td>Keycloak token</td><td>Keycloak</td><td>Agent worker</td><td>Run token service</td><td>5 min</td><td>"one of the platform's workers", and that it is meant for the run token service</td><td><span class="pill later">P4-03</span></td></tr>
           <tr><td>Signed eval context</td><td>promptfoo, with <code>EVAL_CONTEXT_KEY</code></td><td>eval setup only</td><td>Agent, then gateway</td><td>one request</td><td>coworker, asker, channel, plus a signature over them</td><td><span class="pill v1">built</span></td></tr>
           <tr><td><strong>Run token</strong></td><td>Run token service (inside the gateway today)</td><td>Agent, for one run</td><td>Gateway and MCP servers</td><td>15 min</td><td>who asked and their email, which coworker, what it may touch, who will see the reply, config version, run id</td><td><span class="pill v1">built</span></td></tr>
           <tr><td>Internal gateway token</td><td>Gateway</td><td>Gateway</td><td>Mattermost MCP server</td><td>60 s</td><td>"I am the gateway": allows only the <code>whois</code> and <code>channel_info</code> lookups</td><td><span class="pill v1">built</span></td></tr>
@@ -363,15 +365,14 @@ html { scroll-behavior: smooth; }
 
       <h3>Keycloak setup</h3>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/keycloak-light.svg" width="816" height="993" style="max-width: 816px; min-width: 694px" alt="Keycloak realm foo: users and the platform-admin role, four clients (coworker-console, one client per coworker, coworker-platform, run-token-service) and the signing keys, with the parts of the platform that use them."><img class="d-dark" src="diagrams/keycloak-dark.svg" width="816" height="993" style="max-width: 816px; min-width: 694px" alt="Keycloak realm foo: users and the platform-admin role, four clients (coworker-console, one client per coworker, coworker-platform, run-token-service) and the signing keys, with the parts of the platform that use them."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/keycloak-light.svg" width="816" height="879" style="max-width: 816px; min-width: 694px" alt="Keycloak realm foo: users and the platform-admin role, three clients (coworker-console, coworker-worker shared by all agent workers, run-token-service) and the signing keys, with the parts of the platform that use them."><img class="d-dark" src="diagrams/keycloak-dark.svg" width="816" height="879" style="max-width: 816px; min-width: 694px" alt="Keycloak realm foo: users and the platform-admin role, three clients (coworker-console, coworker-worker shared by all agent workers, run-token-service) and the signing keys, with the parts of the platform that use them."></div>
         <figcaption>Dashed: production only. Keycloak never sees posts, channels or what a coworker may touch. Those stay with the run token service.</figcaption>
       </figure>
       <div class="table-wrap"><table>
         <thead><tr><th>In realm <code>foo</code></th><th>Setting</th><th>Why</th></tr></thead>
         <tbody>
-          <tr><td><code>coworker-&lt;id&gt;</code> (one per coworker)</td><td>A machine login: it signs in with its own secret only, never as a person. Its tokens are marked for <code>run-token-service</code> and last 5 minutes.</td><td>Each coworker has its own login that can be switched off. Switching it off (owner left, coworker paused) stops new run tokens at once.</td></tr>
+          <tr><td><code>coworker-worker</code> (one for all workers)</td><td>A machine login: it signs in with its own secret only, never as a person. Its tokens are marked for <code>run-token-service</code> and last 5 minutes.</td><td>Proves a request comes from one of our workers. Which coworker is answering comes from the job and the post, and pausing a coworker is a config setting, so ~300 coworkers need no ~300 secrets (ADR 0010).</td></tr>
           <tr><td><code>run-token-service</code></td><td>Exists only as a name that tokens are addressed to. No secret, no login.</td><td>The token service accepts only tokens made for it.</td></tr>
-          <tr><td><code>coworker-platform</code></td><td>A machine login that may only create and view other logins.</td><td>Setup creates and switches off coworker logins, and nothing else.</td></tr>
           <tr><td><code>coworker-console</code></td><td>Normal browser sign-in (authorization code with PKCE), redirecting only to the console.</td><td>People sign in to the web console (ADR 0004).</td></tr>
           <tr><td>Users</td><td>Production: synced from the company directory. This build: imported from Mattermost (username and email, no passwords).</td><td>Email links accounts across systems (ADR 0001). People who leave are switched off in one place.</td></tr>
           <tr><td>Roles</td><td>One role: <code>platform-admin</code>.</td><td>Whether someone is a channel admin is checked live in Mattermost, never copied here (ADR 0002, 0004).</td></tr>
@@ -384,7 +385,7 @@ html { scroll-behavior: smooth; }
       <div class="table-wrap"><table>
         <thead><tr><th>Part</th><th>Checks on every request</th></tr></thead>
         <tbody>
-          <tr><td>Run token service</td><td>The Keycloak token (production) or the eval signature (evals). The post really exists, and who wrote it where. The asker has a Mattermost account. The coworker's config exists.</td></tr>
+          <tr><td>Run token service</td><td>The Keycloak token of the worker pool (production) or the eval signature (evals). The post really exists, and who wrote it where. The post addresses this coworker. The coworker exists and isn't paused. The asker has a Mattermost account.</td></tr>
           <tr><td>Gateway</td><td>The run token is genuine and not expired. The tool is allowed for this coworker. The arguments are not off limits and stay inside the coworker's setup. The result is fit for everyone who will see the reply. One audit line per call.</td></tr>
           <tr><td>Each MCP server</td><td>The run token again (it doesn't blindly trust the gateway). Internal lookups only for the gateway. Off-limits items removed from results. The asker has an account in this system (no account, no access).</td></tr>
           <tr><td>Foo's systems</td><td>Their own permissions, applied to the asker (Gitea, Redmine) or to the team's reader account (BookStack).</td></tr>
@@ -522,6 +523,7 @@ html { scroll-behavior: smooth; }
           <tr><td><a href="adr/0007-versioned-coworker-config.md">0007</a></td><td>Each coworker is a versioned config (template, scope, instructions), not a free-form system prompt. Every change is a new version.</td></tr>
           <tr><td><a href="adr/0008-guardrails.md">0008</a></td><td>Guardrails check content at six points, using small open classifiers. Access control stays in the architecture, not in the guardrails.</td></tr>
           <tr><td><a href="adr/0009-job-queue-on-nats-jetstream.md">0009</a></td><td>Jobs go through NATS JetStream. The Mattermost connector and the agent workers are separate services; workers are stateless, so any worker can take any job, and outages delay answers without losing them.</td></tr>
+          <tr><td><a href="adr/0010-one-keycloak-client-for-the-worker-pool.md">0010</a></td><td>All agent workers log in to Keycloak as one client. The coworker comes from the job and is checked against the post; pausing a coworker is a config setting.</td></tr>
         </tbody>
       </table></div>
       <p>Supporting documents: <a href="chat-findings.md">chat-findings.md</a> (what people ask and what coworkers should answer first), <a href="use-cases.md">use-cases.md</a> (the use cases behind the eval cases), <a href="../GLOSSARY.md">GLOSSARY.md</a> (terms).</p>

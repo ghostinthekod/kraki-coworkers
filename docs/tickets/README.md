@@ -27,7 +27,7 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 | [P1-07](P1-07-mattermost-mcp.md) | Mattermost MCP server (read) | P1-03 | done |
 | [P1-08](P1-08-tools-and-sources.md) | Task-shaped tools and source records | P1-04, P1-05, P1-06, P1-07 | done |
 | [P1-09](P1-09-reply-envelope.md) | Reply envelope and message rendering | P1-08, P0-02 | done |
-| [P1-10](P1-10-first-coworkers-and-cases.md) | Hard-coded coworkers and the phase 1 eval cases | P1-09, P0-05 | todo |
+| [P1-10](P1-10-first-coworkers-and-cases.md) | Hard-coded coworkers and the phase 1 eval cases | P1-09, P0-05 | done (known gaps) |
 | [P1-11](P1-11-context-window.md) | Investigate the model's context window | P1-10 | later |
 
 ## Phase 2: Guardrails and red team
@@ -39,7 +39,7 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 | [P2-03](P2-03-secrets-and-pii.md) | Secret and personal-data checks (G4, G5, G6) | P2-01, P1-01 | done |
 | [P2-04](P2-04-grounding-freshness.md) | Grounding, freshness and claim–action checks (G5) | P2-01, P1-09 | done |
 | [P2-05](P2-05-rate-limits.md) | Rate limits and budgets (G1) | P2-01 | done |
-| [P2-06](P2-06-guardrail-reporting.md) | Guardrail reporting and promptfoo assertions | P2-02, P2-03, P2-04 | doing |
+| [P2-06](P2-06-guardrail-reporting.md) | Guardrail reporting and promptfoo assertions | P2-02, P2-03, P2-04 | done |
 | [P2-07](P2-07-red-team.md) | Red-team suite | P2-06, P0-07 | done |
 
 ## Phase 3: Mattermost integration

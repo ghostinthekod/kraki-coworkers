@@ -1,0 +1,32 @@
+shape: sequence_diagram
+
+agent: "Agent\n(holds no keys)" {class: core}
+gw: "Gateway" {class: core}
+mcp: "mcp-gitea\n(Gitea key only)" {class: core}
+gitea: "Gitea" {class: ext}
+
+agent -> gw: "1  tools/call find_runbook {service: api-gateway}\n   + run token (Noa, eng-api-gateway, scope, audience)"
+
+before: "Before the call" {
+  class: group
+  gw -> gw: "2  token genuine and not expired?\n   find_runbook allowed for this coworker?\n   channel or project named: off limits? in scope?"
+}
+
+gw -> mcp: "3  the same call and run token"
+
+server: "In the MCP server" {
+  class: group
+  mcp -> mcp: "4  check the token again (never trust the gateway blindly);\n   Noa's email -> Gitea login noa.tanaka (no account: refused)"
+  mcp -> gitea: "5  read docs/ files with the admin token\n   + Sudo: noa.tanaka (Gitea applies Noa's own permissions)"
+  gitea -> mcp: "6  docs/runbook.md? docs/credentials.md" {class: reply}
+  mcp -> mcp: "7  drop anything off limits;\n   attach sources (id, link, last changed)"
+}
+
+mcp -> gw: "8  result + sources" {class: reply}
+
+after: "After the call" {
+  class: group
+  gw -> gw: "9  mark sources older than the coworker's limit as stale;\n   off-limits source in the result: withhold all of it;\n   private content but the reply goes to a channel outside\n   the coworker's own: withhold (audience rule);\n   write one audit line"
+}
+
+gw -> agent: "10  result + sources, or a refusal the model can explain" {class: reply}

@@ -1,0 +1,22 @@
+direction: right
+
+q: "Question\n(post or eval)" {class: person}
+g1: "G1 Intake\nrate limits, budget,\nmessage length" {class: allow}
+g2: "G2 Before the model\noff-limits channel named;\ninjection in the question" {class: allow}
+model: "Model\nchooses tools,\nwrites the reply" {class: core}
+g3: "G3 Before a tool call\n(gateway) scope,\noff-limits names" {class: allow}
+tool: "MCP server\nand Foo system" {class: ext}
+g4: "G4 After a tool call\ninjection: flag, keep, warn;\nsecrets: redact" {class: allow}
+g5: "G5 Before posting\ngrounding, claims, secrets,\npersonal data, @channel,\nsetup disclosure" {class: allow}
+r: "Reply" {class: core}
+g6: "G6 Approval card\n(with writes, phase 5)" {class: later}
+
+q -> g1 -> g2 -> model
+model -> g3: "tool call"
+g3 -> tool
+tool -> g4
+g4 -> model: "screened result" {class: reply}
+model -> g5: "reply envelope"
+g5 -> model: "one correction turn" {class: reply}
+g5 -> r
+r -> g6 {class: soon}

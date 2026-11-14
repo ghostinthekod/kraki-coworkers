@@ -62,7 +62,7 @@ impl Scope {
             t.extend(["search_docs", "read_doc"]);
         }
         if self.gitea {
-            t.extend(["who_owns", "find_runbook", "list_repo_files", "read_repo_file", "list_prs"]);
+            t.extend(["who_owns", "find_runbook", "list_repo_files", "read_repo_file", "list_prs", "my_recent_work"]);
         }
         if !self.redmine_projects.is_empty() {
             t.extend(["query_tickets", "read_ticket"]);

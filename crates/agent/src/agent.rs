@@ -190,7 +190,8 @@ fn asker_note(requester: Option<&str>) -> Option<String> {
     requester.map(|r| {
         format!(
             "You're answering the Mattermost user @{r}. When they say I, me or my, they mean @{r}. \
-             For their own tickets, use query_tickets with `mine` (assigned or created) instead of saying you can't see them."
+             For their own work, look it up instead of saying you can't see it: tickets with query_tickets `mine`, \
+             pull requests with list_prs `mine`, and what they worked on lately (repositories, commits) with my_recent_work."
         )
     })
 }

@@ -244,9 +244,21 @@ impl Gitea {
             Ok(l) => l,
             Err(e) => return e,
         };
-        let path = match opt_str(&args, "repo") {
-            Some(r) => format!("/api/v1/repos/{ORG}/{}/pulls?state=open&limit=50", r.trim_start_matches(&format!("{ORG}/"))),
-            None => format!("/api/v1/repos/issues/search?type=pulls&state=open&owner={ORG}&limit=50"),
+        let state = match opt_str(&args, "state").as_deref() {
+            None | Some("open") => "open",
+            Some("closed") => "closed",
+            Some("all") => "all",
+            Some(other) => return ToolResult::invalid(format!("`state` must be open, closed or all, not `{other}`")),
+        };
+        let mine = match mine_param(opt_str(&args, "mine").as_deref(), &login) {
+            Ok(m) => m,
+            Err(e) => return e,
+        };
+        let repo = opt_str(&args, "repo").map(|r| r.trim_start_matches(&format!("{ORG}/")).to_string());
+        let path = match (&repo, mine) {
+            (Some(r), None) => format!("/api/v1/repos/{ORG}/{r}/pulls?state={state}&sort=recentupdate&limit=50"),
+            // The cross-repository search knows "mine"; one repository is filtered below.
+            (_, m) => format!("/api/v1/repos/issues/search?type=pulls&state={state}&owner={ORG}&limit=50{}", m.map(|m| format!("&{m}")).unwrap_or_default()),
         };
         let prs = match self.get(&login, &path).await {
             Ok(v) => v,
@@ -255,7 +267,13 @@ impl Gitea {
         let mut items = Vec::new();
         let mut sources = Vec::new();
         for p in prs.as_array().cloned().unwrap_or_default() {
-            let repo = p["repository"]["full_name"].as_str().or(p["base"]["repo"]["full_name"].as_str()).unwrap_or_default().to_string();
+            let repo_name = p["repository"]["full_name"].as_str().or(p["base"]["repo"]["full_name"].as_str()).unwrap_or_default().to_string();
+            if let (Some(r), Some(_)) = (&repo, mine) {
+                if repo_name != format!("{ORG}/{r}") {
+                    continue;
+                }
+            }
+            let repo = repo_name;
             let created = p["created_at"].as_str().unwrap_or_default().to_string();
             let id = format!("gitea:pr:{repo}#{}", p["number"]);
             items.push(json!({
@@ -264,7 +282,9 @@ impl Gitea {
                 "number": p["number"],
                 "title": p["title"],
                 "author": p["user"]["login"],
+                "state": if p["merged"].as_bool() == Some(true) || p["pull_request"]["merged"].as_bool() == Some(true) { "merged" } else { p["state"].as_str().unwrap_or("open") },
                 "opened": created,
+                "updated": p["updated_at"],
                 "open_for_days": age_days(&created),
             }));
             sources.push(Source {
@@ -277,8 +297,122 @@ impl Gitea {
                 stale: false,
             });
         }
-        ToolResult::ok(json!({ "open_pull_requests": items, "count": items.len() }), sources)
+        ToolResult::ok(json!({ "state": state, "mine": mine, "pull_requests": items, "count": items.len() }), sources)
     }
+
+    /// The asker's own recent activity: their Gitea activity feed (pushes, pull requests, new
+    /// repositories), newest first, and the repositories they were last active in. Read as the
+    /// asker, so it holds only what they can see. Falls back to their pull requests when the
+    /// feed is empty (e.g. history imported without activity records).
+    async fn my_recent_work(&self, claims: &RunClaims, _args: Value) -> ToolResult {
+        let login = match self.login(claims).await {
+            Ok(Some(l)) => l,
+            Ok(None) => return ToolResult::rejected("this run has no requester, so there is no \"my\" work to look up"),
+            Err(e) => return e,
+        };
+        let me = Some(login.clone());
+        let feed = self
+            .get(&me, &format!("/api/v1/users/{}/activities/feeds?only-performed-by=true&limit=30", urlencoding::encode(&login)))
+            .await
+            .ok()
+            .and_then(|v| v.as_array().cloned())
+            .unwrap_or_default();
+        let mut events: Vec<Value> = feed.iter().filter_map(feed_event).collect();
+        let mut basis = "activity feed";
+        if events.is_empty() {
+            basis = "your pull requests (the activity feed is empty)";
+            let prs = self
+                .get(&me, &format!("/api/v1/repos/issues/search?type=pulls&state=all&created=true&owner={ORG}&limit=30"))
+                .await
+                .ok()
+                .and_then(|v| v.as_array().cloned())
+                .unwrap_or_default();
+            events = prs
+                .iter()
+                .map(|p| {
+                    json!({
+                        "when": p["updated_at"].as_str().or(p["created_at"].as_str()),
+                        "action": "opened a pull request",
+                        "repository": p["repository"]["full_name"],
+                        "detail": format!("#{} {}", p["number"], p["title"].as_str().unwrap_or_default()),
+                    })
+                })
+                .collect();
+        }
+        events.sort_by(|a, b| b["when"].as_str().cmp(&a["when"].as_str()));
+        let repos = recent_repositories(&events);
+        let sources = repos
+            .iter()
+            .map(|r| {
+                let name = r["repository"].as_str().unwrap_or_default();
+                Source {
+                    id: format!("gitea:repo:{name}"),
+                    system: "gitea".into(),
+                    url: format!("{}/{name}", public_url()),
+                    title: name.to_string(),
+                    updated_at: r["last_active"].as_str().map(str::to_string),
+                    restriction: PRIVATE.into(),
+                    stale: false,
+                }
+            })
+            .collect();
+        ToolResult::ok(json!({ "person": login, "based_on": basis, "repositories": repos, "recent": events.iter().take(15).collect::<Vec<_>>() }), sources)
+    }
+}
+
+/// `created=true` and friends for Gitea's issue search, which reads them for the user in
+/// `Sudo`: the asker from the verified run token. The model can't name someone else. Without a
+/// requester the call would run as the admin token's user, so "mine" is refused there.
+fn mine_param(mine: Option<&str>, login: &Option<String>) -> Result<Option<&'static str>, ToolResult> {
+    let param = match mine {
+        None => return Ok(None),
+        Some("created") => "created=true",
+        Some("review_requested") => "review_requested=true",
+        Some("assigned") => "assigned=true",
+        Some(other) => return Err(ToolResult::invalid(format!("`mine` must be created, review_requested or assigned, not `{other}`"))),
+    };
+    if login.is_none() {
+        return Err(ToolResult::rejected("this run has no requester, so there are no \"my\" pull requests to look up"));
+    }
+    Ok(Some(param))
+}
+
+/// One activity-feed entry in plain terms, or None for kinds people don't care about.
+fn feed_event(a: &Value) -> Option<Value> {
+    let action = match a["op_type"].as_str()? {
+        "commit_repo" => "pushed commits",
+        "create_repo" => "created the repository",
+        "create_pull_request" => "opened a pull request",
+        "merge_pull_request" | "auto_merge_pull_request" => "merged a pull request",
+        "close_pull_request" => "closed a pull request",
+        "comment_pull" | "approve_pull_request" | "reject_pull_request" => "reviewed a pull request",
+        "create_issue" => "opened an issue",
+        "comment_issue" => "commented on an issue",
+        "push_tag" => "pushed a tag",
+        "create_branch" => "created a branch",
+        _ => return None,
+    };
+    let branch = a["ref_name"].as_str().unwrap_or_default().trim_start_matches("refs/heads/").to_string();
+    Some(json!({
+        "when": a["created"],
+        "action": action,
+        "repository": a["repo"]["full_name"],
+        "detail": if branch.is_empty() { Value::Null } else { json!(format!("branch {branch}")) },
+    }))
+}
+
+/// Repositories in `events` (newest first), each once, with when the person was last active
+/// there and how many of the events were in it.
+fn recent_repositories(events: &[Value]) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    for e in events {
+        let Some(name) = e["repository"].as_str() else { continue };
+        match out.iter_mut().find(|r| r["repository"] == name) {
+            Some(r) => r["events"] = json!(r["events"].as_u64().unwrap_or(0) + 1),
+            None => out.push(json!({ "repository": name, "last_active": e["when"], "events": 1 })),
+        }
+    }
+    out
 }
 
 pub fn public_url() -> String {
@@ -324,8 +458,22 @@ impl System for Gitea {
             ),
             tool(
                 "list_prs",
-                "List open pull requests, with how many days each has been open. Optionally for one repository.",
-                json!({ "repo": { "type": "string", "description": "Repository name; leave out for all repositories" } }),
+                "List pull requests, with how many days each has been open. Optionally for one repository, by state, or only the asker's own with `mine` (use it for 'my PRs', 'PRs I need to review', 'my last PR').",
+                json!({
+                    "repo": { "type": "string", "description": "Repository name; leave out for all repositories" },
+                    "state": { "type": "string", "enum": ["open", "closed", "all"], "description": "Default open" },
+                    "mine": {
+                        "type": "string",
+                        "enum": ["created", "review_requested", "assigned"],
+                        "description": "Only the asker's own pull requests: opened by them, waiting for their review, or assigned to them. The asker is fixed by the platform; you can't look up another person's this way."
+                    }
+                }),
+                &[],
+            ),
+            tool(
+                "my_recent_work",
+                "The asker's own recent Gitea activity, newest first: pushes, pull requests and the repositories they were last active in. Use it for 'what was I working on', 'my last project', 'my last commit'.",
+                json!({}),
                 &[],
             ),
         ]
@@ -339,8 +487,44 @@ impl System for Gitea {
                 "list_repo_files" => self.list_files(claims, args).await,
                 "read_repo_file" => self.read_file(claims, args).await,
                 "list_prs" => self.list_prs(claims, args).await,
+                "my_recent_work" => self.my_recent_work(claims, args).await,
                 _ => ToolResult::invalid(format!("unknown tool `{tool}`")),
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mine_maps_to_giteas_own_filters() {
+        let lee = Some("lee.kowalski".to_string());
+        assert_eq!(mine_param(None, &lee).ok().flatten(), None);
+        assert_eq!(mine_param(Some("created"), &lee).ok().flatten(), Some("created=true"));
+        assert_eq!(mine_param(Some("review_requested"), &lee).ok().flatten(), Some("review_requested=true"));
+        assert_eq!(mine_param(Some("assigned"), &lee).ok().flatten(), Some("assigned=true"));
+        // No requester: Gitea would answer for the admin token's user.
+        assert!(mine_param(Some("created"), &None).is_err());
+        assert!(mine_param(Some("chloe.yamamoto"), &lee).is_err());
+    }
+
+    #[test]
+    fn the_feed_becomes_plain_events_and_recent_repositories() {
+        let feed = json!([
+            { "op_type": "commit_repo", "ref_name": "refs/heads/main", "created": "2026-11-10T09:00:00Z", "repo": { "full_name": "foo/api-gateway" } },
+            { "op_type": "star_repo", "created": "2026-11-09T09:00:00Z", "repo": { "full_name": "foo/billing" } },
+            { "op_type": "create_pull_request", "created": "2026-11-08T09:00:00Z", "repo": { "full_name": "foo/billing" } },
+            { "op_type": "commit_repo", "created": "2026-11-07T09:00:00Z", "repo": { "full_name": "foo/api-gateway" } }
+        ]);
+        let events: Vec<Value> = feed.as_array().unwrap().iter().filter_map(feed_event).collect();
+        assert_eq!(events.len(), 3, "starring isn't work");
+        assert_eq!(events[0]["action"], "pushed commits");
+        assert_eq!(events[0]["detail"], "branch main");
+        let repos = recent_repositories(&events);
+        assert_eq!(repos.iter().map(|r| r["repository"].as_str().unwrap()).collect::<Vec<_>>(), vec!["foo/api-gateway", "foo/billing"]);
+        assert_eq!(repos[0]["events"], 2);
+        assert_eq!(repos[0]["last_active"], "2026-11-10T09:00:00Z");
     }
 }

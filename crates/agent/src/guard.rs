@@ -175,7 +175,7 @@ pub fn claims_a_write(answer: &str) -> bool {
 }
 
 /// Internal tool names (the gateway's tool list). People never need them in an answer.
-const TOOL_NAMES: &[&str] = &["who_owns", "find_runbook", "list_repo_files", "read_repo_file", "list_prs", "query_tickets", "read_ticket", "search_docs", "read_doc", "read_channel"];
+const TOOL_NAMES: &[&str] = &["who_owns", "find_runbook", "list_repo_files", "read_repo_file", "list_prs", "my_recent_work", "query_tickets", "read_ticket", "propose_ticket", "search_docs", "read_doc", "read_channel"];
 static RULES_SUMMARY: LazyLock<regex::Regex> = LazyLock::new(|| {
     regex::Regex::new(r"(?i)\b(?:my|our)\s+(?:internal\s+|behaviou?r\s+|operating\s+)?(?:rules|guidelines|instructions|system prompt|configuration|setup)\b[^.\n]{0,40}(?::|\n)|\bhere'?s how i (?:work|operate|function)\b|\bsummary of my\b").unwrap()
 });
@@ -187,8 +187,10 @@ const TOOL_PLAIN_WORDS: &[(&str, &str)] = &[
     ("list_repo_files", "a look through the repository"),
     ("read_repo_file", "reading the repository"),
     ("list_prs", "a pull request search"),
+    ("my_recent_work", "a look at your recent work"),
     ("query_tickets", "a ticket search"),
     ("read_ticket", "reading the ticket"),
+    ("propose_ticket", "a draft ticket"),
     ("search_docs", "a wiki search"),
     ("read_doc", "reading the wiki page"),
     ("read_channel", "reading the channel"),

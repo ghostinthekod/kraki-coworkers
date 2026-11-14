@@ -18,7 +18,7 @@ use std::process::{Command, ExitCode};
 use std::time::Duration;
 
 const PROJECT: &str = "kraki";
-const DEFAULT_MODEL: &str = "qwen3:14b";
+const DEFAULT_MODEL: &str = "qwen3:14b-16k";
 const LANGFUSE_URL: &str = "http://localhost:3100";
 const LANGFUSE_PROJECT_URL: &str = "http://localhost:3100/project/foo-coworkers";
 

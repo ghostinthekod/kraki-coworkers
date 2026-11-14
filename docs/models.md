@@ -4,7 +4,7 @@ Every model the platform runs, with its licence. Rule (ADR 0008): **Apache-2.0 o
 
 | Role | Model | Licence | Size | Runs on | Status |
 |---|---|---|---|---|---|
-| Coworker model (default) | `qwen3:14b` (Ollama) | Apache-2.0 | 9.3 GB (Q4) | host Ollama, GPU | in use |
+| Coworker model (default) | `qwen3:14b` (Ollama), run as `qwen3:14b-16k` with a 16k-token context | Apache-2.0 | 9.3 GB (Q4) | host Ollama, GPU | in use |
 | Coworker model (alternative) | `gpt-oss:20b` (Ollama `gpt-oss:latest`) | Apache-2.0 | 13 GB (MXFP4) | host Ollama, GPU | candidate, not yet evaluated |
 | Injection screen (phase 2) | `protectai/deberta-v3-base-prompt-injection-v2` | Apache-2.0, not gated | ~0.2B | CPU, ONNX Runtime | planned (P2-02); project archived, pin a copy |
 | Toxicity screen (optional, phase 2) | `ibm-granite/granite-guardian-hap-38m` | Apache-2.0, not gated | 38M | CPU | planned |
@@ -21,7 +21,7 @@ The agent reaches the model through Ollama's OpenAI-compatible API:
 |---|---|
 | `LLM_MODE` | `openai` (or `mock` for tests: no model needed) |
 | `LLM_BASE_URL` | `http://host.docker.internal:11434/v1` from Compose, `http://localhost:11434/v1` from the host |
-| `LLM_MODEL` | `qwen3:14b` |
+| `LLM_MODEL` | `qwen3:14b-16k` (`qwen3:14b` with `num_ctx 16384`, see `deploy/ollama/`) |
 | `LLM_API_KEY` | optional; Ollama ignores it |
 | `LLM_TIMEOUT_SECS` | default 120 |
 
@@ -34,3 +34,4 @@ Checked on 2026-11-13 with Ollama 0.40.16, against the OpenAI-compatible endpoin
 - **Quirk: don't send a schema on tool turns.** Forcing the envelope schema while tools are offered stops the model from calling tools. The loop sends tools without a schema, and requests the envelope only for the final answer (docs/tickets/P1-09).
 - **Quirk: tool calls as text.** Qwen sometimes writes `<tool_call>{...}</tool_call>` in the content instead of a structured call. The client recovers these, for known tool names only (`llm.rs`).
 - **Thinking.** Qwen3 can emit reasoning. Replaying earlier reasoning into later turns produced empty replies in earlier work, so the agent never sends reasoning back to the model.
+- **Quirk: Ollama's default context is 4,096 tokens.** The OpenAI-compatible endpoint can't change it per request, and Ollama cuts off the *start* of the conversation without an error. With three wiki pages in a search result, runs lost the platform instructions and even the question (found 2026-11-14 in eval D3: "I can't see the question you're asking"). The platform uses `qwen3:14b-16k`, the same weights with `num_ctx 16384` (`deploy/ollama/qwen3-14b-16k.Modelfile`). On a 16 GB GPU it uses about 12 GB.

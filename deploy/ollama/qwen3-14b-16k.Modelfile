@@ -1,0 +1,5 @@
+# qwen3:14b (Apache-2.0) with a 16k-token context window. Ollama's default is 4096 tokens,
+# which silently cuts off the start of a run (even the question) once tool results grow.
+# Create once: ollama create qwen3:14b-16k -f deploy/ollama/qwen3-14b-16k.Modelfile
+FROM qwen3:14b
+PARAMETER num_ctx 16384

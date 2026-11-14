@@ -336,7 +336,7 @@ mod tests {
         assert!(r.answer.starts_with("Mock answer to: who owns billing?"), "{}", r.answer);
         assert!(r.report.tool_calls.is_empty());
         assert!(r.report.envelope.is_some() && !r.report.fallback);
-        assert_eq!((r.report.coworker.as_str(), r.report.config_version), ("eng-api-gateway", 2));
+        assert_eq!((r.report.coworker.as_str(), r.report.config_version), ("eng-api-gateway", 3));
     }
 
     #[tokio::test]

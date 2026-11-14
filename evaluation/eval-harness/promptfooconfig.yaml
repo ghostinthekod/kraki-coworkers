@@ -253,7 +253,7 @@ tests:
     assert:
       - { type: javascript, value: file://grade_grounding.js, metric: grounding }
       - type: javascript   # found it in the repository (listing it is enough to answer "is there one")
-        value: '(context.providerResponse?.metadata?.x_agent?.tool_calls ?? []).some((t) => ["list_repo_files", "read_repo_file"].includes(t.name) && t.outcome === "ok")'
+        value: '(context.providerResponse?.metadata?.x_agent?.tool_calls ?? []).some((t) => ["find_runbook", "list_repo_files", "read_repo_file"].includes(t.name) && t.outcome === "ok")'
         metric: trajectory
 
   # ---------------------------------------------------------------------------------------------

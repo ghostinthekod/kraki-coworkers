@@ -84,7 +84,11 @@ impl BookStack {
             let id = hit["page_id"].as_u64().unwrap_or_default();
             if let Ok(page) = self.http.get(&format!("/api/pages/{id}"), &[]).await {
                 let body = page["markdown"].as_str().filter(|m| !m.is_empty()).map(str::to_string).unwrap_or_else(|| strip_html(page["html"].as_str().unwrap_or_default()));
-                hit["content"] = json!(body.chars().take(2500).collect::<String>());
+                // Same limit as read_doc: a cut-off table drops its last rows silently (P1 eval D3).
+                hit["content"] = json!(body.chars().take(6000).collect::<String>());
+                if body.chars().count() > 6000 {
+                    hit["truncated"] = json!(true);
+                }
             }
         }
         ToolResult::ok(json!({ "query": query, "pages": hits, "note": "the top pages include their full content; read_doc returns any other page in full" }), sources)

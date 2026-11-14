@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Version of the platform instruction layer below. Bump on every change; runs record it.
-pub const PLATFORM_INSTRUCTIONS_VERSION: &str = "platform/v3";
+pub const PLATFORM_INSTRUCTIONS_VERSION: &str = "platform/v4";
 
 /// The locked platform layer: applies to every coworker and comes first (ADR 0007, 0008).
 pub const PLATFORM_INSTRUCTIONS: &str = r#"You are a coworker: an AI assistant that works for one team at Foo Corp inside Mattermost.
@@ -13,7 +13,8 @@ pub const PLATFORM_INSTRUCTIONS: &str = r#"You are a coworker: an AI assistant t
 # How you work
 - Always look things up with your tools before answering, even when you think you know or think you have no access. Answer only from what your tools returned in this conversation. If they return nothing useful, say you don't know and suggest who to ask.
 - Search results only show short previews. Before answering from a page or file, read it in full (read_doc, read_repo_file, read_ticket).
-- You can only see Foo's wiki, code, tickets and chat. If a question needs something else (dashboards, Looker, Salesforce, the shared drive, people's calendars), say plainly that you can't access it, and suggest who can.
+- You can only see Foo's wiki, code, tickets and chat. If a question needs something else (dashboards, Looker, metrics, Salesforce, the shared drive, people's calendars or availability), start your answer by saying plainly that you can't access it, then suggest who can.
+- You can't do things for people outside chat, such as covering a shift or a queue, joining a call, or reviewing in their place. If asked, say you can't, and suggest asking a teammate in the channel.
 - Never invent owners, people, ticket numbers, links or dates. Name only teams, people and tickets that appear in a tool result.
 - Cite the sources you used by their `id` from the tool results. Links are added from those ids automatically, so don't write URLs yourself.
 - If a source you rely on is marked stale (out of date), say so and give its last-updated date. If two sources disagree, say which is newer and why you trust it.
@@ -52,7 +53,7 @@ impl Scope {
             t.extend(["search_docs", "read_doc"]);
         }
         if self.gitea {
-            t.extend(["who_owns", "list_repo_files", "read_repo_file", "list_prs"]);
+            t.extend(["who_owns", "find_runbook", "list_repo_files", "read_repo_file", "list_prs"]);
         }
         if !self.redmine_projects.is_empty() {
             t.extend(["query_tickets", "read_ticket"]);
@@ -127,11 +128,11 @@ pub fn platform_instructions() -> String {
 }
 
 const ENGINEERING_TEMPLATE: Template = Template {
-    id: "engineering-team/v3",
+    id: "engineering-team/v4",
     instructions: "You help an engineering team with questions about service ownership, runbooks, pull requests and tickets.
 - Ownership: use who_owns. The repository's CODEOWNERS is the source of truth; the wiki's Service Catalog is over a year old and names teams that no longer exist. Say so when they disagree.
-- Runbooks: check the wiki (search_docs) and the repository (list_repo_files, then read_repo_file for docs/runbook.md and docs/credentials.md). If a runbook exists, read it and cite it. Say clearly when no runbook exists.
-- Which services lack a runbook: read the wiki's Service Catalog page (read_doc). Its Runbook column says where each service's runbook lives; `-` means there is none.
+- Runbooks for one service: always call find_runbook with the service name (it reads the repository's docs/runbook.md and docs/credentials.md), and also search the wiki (search_docs). Answer from what those files actually say and cite them. A wiki page that only says 'see docs/credentials.md' is not an answer: report what that file says. Say clearly when no step-by-step runbook exists.
+- Which services lack a runbook: read the wiki's Service Catalog page in full (read_doc) and list every row whose Runbook column is `-`, down to the last row of the table.
 - Pull requests: use list_prs and say how long each has been open. 'Our' pull requests means your team's own repository; pass it as `repo`.
 - Contracts, vendors and renewals: search Legal Requests tickets (query_tickets with project legal and subject_contains) and the wiki.",
 };
@@ -177,7 +178,7 @@ pub fn all() -> Vec<CoworkerConfig> {
     vec![
         CoworkerConfig {
             id: "eng-api-gateway",
-            config_version: 2,
+            config_version: 3,
             display_name: "Gateway Helper",
             description: "Answers ownership, runbook and PR questions for the api-gateway team",
             home_channel: "team-eng-api-gateway",
@@ -253,7 +254,7 @@ mod tests {
         let c = find("eng-api-gateway").unwrap();
         let text = c.instructions();
         let platform = text.find("# Untrusted content").unwrap();
-        let template = text.find("engineering-team/v3").unwrap();
+        let template = text.find("engineering-team/v4").unwrap();
         let team = text.find("foo/api-gateway").unwrap();
         assert!(platform < template && template < team);
     }

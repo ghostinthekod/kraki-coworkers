@@ -170,6 +170,53 @@ impl Gitea {
         )
     }
 
+    /// One call for "is there a runbook for X": the repository's runbook and credentials docs in
+    /// full. Small models rarely chain list_repo_files and read_repo_file on their own (P1 evals
+    /// C1, C2, C5), and the wiki's Service Catalog is often out of date about where runbooks live.
+    async fn find_runbook(&self, claims: &RunClaims, args: Value) -> ToolResult {
+        let repo = match arg_str(&args, "service") {
+            Ok(r) => r.trim_start_matches(&format!("{ORG}/")).to_string(),
+            Err(e) => return e,
+        };
+        let login = match self.login(claims).await {
+            Ok(l) => l,
+            Err(e) => return e,
+        };
+        if let Err(e) = self.get(&login, &format!("/api/v1/repos/{ORG}/{repo}")).await {
+            return e;
+        }
+        let docs: Vec<String> = self
+            .get(&login, &format!("/api/v1/repos/{ORG}/{repo}/contents/docs"))
+            .await
+            .ok()
+            .and_then(|v| v.as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter(|e| e["type"] == "file")
+            .filter_map(|e| e["path"].as_str().map(str::to_string))
+            .collect();
+        let mut files = Vec::new();
+        let mut sources = Vec::new();
+        for path in ["docs/runbook.md", "docs/credentials.md"] {
+            if !docs.iter().any(|d| d == path) {
+                continue;
+            }
+            if let Ok(text) = self.raw(&login, &repo, path).await {
+                let updated = self.last_change(&login, &repo, path).await;
+                let src = Self::file_source(&repo, path, updated.clone());
+                files.push(json!({ "path": path, "source_id": src.id, "updated_at": updated, "content": text.chars().take(6000).collect::<String>() }));
+                sources.push(src);
+            }
+        }
+        let has_runbook = files.iter().any(|f| f["path"] == "docs/runbook.md");
+        let note = match (has_runbook, files.is_empty()) {
+            (true, _) => "docs/runbook.md exists: answer from its content and cite it.".to_string(),
+            (false, false) => "There is no docs/runbook.md. Answer from what the files above actually say; don't invent steps. If they give no step-by-step procedure, say there is no runbook.".to_string(),
+            (false, true) => format!("{ORG}/{repo} has no docs/runbook.md or docs/credentials.md. Check the wiki too (search_docs) before saying there is no runbook."),
+        };
+        ToolResult::ok(json!({ "repository": format!("{ORG}/{repo}"), "files": files, "other_docs": docs, "note": note }), sources)
+    }
+
     async fn read_file(&self, claims: &RunClaims, args: Value) -> ToolResult {
         let (repo, path) = match (arg_str(&args, "repo"), arg_str(&args, "path")) {
             (Ok(r), Ok(p)) => (r.trim_start_matches(&format!("{ORG}/")).to_string(), p),
@@ -248,6 +295,12 @@ impl System for Gitea {
                 &["service"],
             ),
             tool(
+                "find_runbook",
+                "Find a service's runbook in its repository: returns docs/runbook.md and docs/credentials.md in full, if they exist, with when they last changed. Use it for any question about a service's runbook, procedures or credential rotation.",
+                json!({ "service": { "type": "string", "description": "Service / repository name, e.g. ledger" } }),
+                &["service"],
+            ),
+            tool(
                 "list_repo_files",
                 "List files in a repository directory, e.g. to check whether docs/runbook.md exists.",
                 json!({
@@ -278,6 +331,7 @@ impl System for Gitea {
         Box::pin(async move {
             match tool {
                 "who_owns" => self.who_owns(claims, args).await,
+                "find_runbook" => self.find_runbook(claims, args).await,
                 "list_repo_files" => self.list_files(claims, args).await,
                 "read_repo_file" => self.read_file(claims, args).await,
                 "list_prs" => self.list_prs(claims, args).await,

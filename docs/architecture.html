@@ -210,13 +210,13 @@ html { scroll-behavior: smooth; }
         <div class="stat"><b>3,021</b><span>people, all on Mattermost</span></div>
         <div class="stat"><b>~300</b><span>team channels, one admin each</span></div>
         <div class="stat"><b>4</b><span>systems: chat, code, wiki, tickets</span></div>
-        <div class="stat"><b>10</b><span>architecture decisions</span></div>
+        <div class="stat"><b>12</b><span>architecture decisions</span></div>
       </div>
     </header>
 
     <section>
       <h2>What a coworker is</h2>
-      <p>A coworker is an AI agent with its own Mattermost bot account. One team owns it, and it belongs to that team's <strong>home channel</strong>. People @mention it, send it a direct message, or reply in its threads. It reads Gitea, BookStack and Redmine and answers with links to what it read. If something should change, such as a new ticket, it suggests the change and the person who asked approves it.</p>
+      <p>A coworker is an AI agent with its own Mattermost bot account. One team owns it, and it belongs to that team's <strong>home channel</strong>. People @mention it in a channel (also to follow up in a thread) or send it a direct message. It reads Gitea, BookStack and Redmine and answers with links to what it read. If something should change, such as a new ticket, it suggests the change and the person who asked approves it.</p>
       <p>Every team's coworker is just a configuration record. All of them run on one shared platform.</p>
       <div class="grid-2">
         <div class="card"><h4>Answers real questions</h4><p>Who owns a service, whether a runbook exists and is up to date, how a policy works, the status of a PR or ticket. We picked these from what people actually ask in Foo's chat.</p></div>
@@ -245,7 +245,7 @@ html { scroll-behavior: smooth; }
       <div class="table-wrap"><table>
         <thead><tr><th>Block</th><th>What it does</th><th>Decided in</th></tr></thead>
         <tbody>
-          <tr><td>Mattermost connector</td><td>Its own small service. Listens to Mattermost for each coworker bot, ignores other bots, keeps mentions, direct messages and replies in the coworker's threads, and drops anything from off-limits channels. Turns each request into a job, posts the replies, and catches up on missed messages after an outage. The only service with bot tokens.</td><td>ADR 0003, 0006, 0009</td></tr>
+          <tr><td>Mattermost connector</td><td>Its own small service. Listens to Mattermost for each coworker bot, ignores other bots, keeps posts that @mention the bot (thread replies included) and direct messages to it, and drops anything from off-limits channels. Turns each request into a job, posts the replies, and catches up on missed messages after an outage. The only service with bot tokens.</td><td>ADR 0003, 0006, 0009</td></tr>
           <tr><td>Job queue</td><td>NATS JetStream. Holds each request as a job, one per post and coworker, until a worker has finished it. Also holds the replies waiting to be posted.</td><td>ADR 0009</td></tr>
           <tr><td>Agent workers</td><td>Run the language model: read the question, call tools, write the answer with links. Any number of copies; any worker can take any job. They hold no passwords or keys.</td><td>ADR 0001, 0009</td></tr>
           <tr><td>Run token service</td><td>Finds out who asked and where, then issues a <strong>run token</strong>: a signed pass, valid for 15 minutes, that says who asked, which coworker is answering and what it may touch.</td><td>ADR 0001</td></tr>
@@ -260,14 +260,23 @@ html { scroll-behavior: smooth; }
       <h2>A question, end to end</h2>
       <p>Lee asks the engineering coworker who owns api-gateway. The wiki's service catalog names a team that no longer exists. The right answer is in the repo's <code>CODEOWNERS</code> file.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/seq-question-light.svg" width="1719" height="2159" style="max-width: 1719px; min-width: 1461px" alt="Sequence: Lee's question goes through event intake, the job queue, the run token, the language model and a Gitea read done as Lee."><img class="d-dark" src="diagrams/seq-question-dark.svg" width="1719" height="2159" style="max-width: 1719px; min-width: 1461px" alt="Sequence: Lee's question goes through event intake, the job queue, the run token, the language model and a Gitea read done as Lee."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/seq-question-light.svg" width="1703" height="2159" style="max-width: 1703px; min-width: 1448px" alt="Sequence: Lee's question goes through event intake, the job queue, the run token, the language model and a Gitea read done as Lee."><img class="d-dark" src="diagrams/seq-question-dark.svg" width="1703" height="2159" style="max-width: 1703px; min-width: 1448px" alt="Sequence: Lee's question goes through event intake, the job queue, the run token, the language model and a Gitea read done as Lee."></div>
         <figcaption>The model never sees a password or key. Who asked comes from the post itself, never from what the model writes in a tool call.</figcaption>
       </figure>
-      <h3>Which posts start a run</h3>
+      <h3 id="which-posts">Which posts start a run</h3>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/trigger-filter-light.svg" width="1558" height="325" style="max-width: 1558px; min-width: 1324px" alt="Flow: which new posts start a run."><img class="d-dark" src="diagrams/trigger-filter-dark.svg" width="1558" height="325" style="max-width: 1558px; min-width: 1324px" alt="Flow: which new posts start a run."></div>
-        <figcaption>Edited posts are ignored. Posts from bots are ignored too, so coworkers can't keep triggering each other.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/trigger-filter-light.svg" width="1592" height="325" style="max-width: 1592px; min-width: 1353px" alt="Flow: which new posts start a run."><img class="d-dark" src="diagrams/trigger-filter-dark.svg" width="1592" height="325" style="max-width: 1592px; min-width: 1353px" alt="Flow: which new posts start a run."></div>
+        <figcaption>Edited posts are ignored. Posts from bots are ignored too, so coworkers can't keep triggering each other. In a channel the post must @mention the bot, even a reply under the bot's own answer (ADR 0012); in a direct message every post counts.</figcaption>
       </figure>
+      <h3 id="follow-ups">Follow-ups in a thread</h3>
+      <p>Write <code>@kraki and ledger?</code> under an earlier answer and the coworker sees the thread so far (ADR 0011). The platform keeps no memory of its own: the <strong>thread in Mattermost is the memory</strong>.</p>
+      <ul>
+        <li><strong>Read fresh on every run</strong> by the run token service, together with the post. The worker never sends history, so it can't add or change any.</li>
+        <li><strong>Visible text only:</strong> the first post and the replies before this one, other people's posts included, without system messages or other bots. Earlier tool results are never carried over: anything the answer needs is looked up again <em>as the person asking now</em>, so one person's access never leaks into another person's run.</li>
+        <li><strong>About 800 tokens</strong> of the model's 4,096: the first post is always kept, then the newest replies; the middle is dropped first, with a note of how many were left out.</li>
+        <li><strong>Treated as data, not instructions:</strong> one labelled message before the question, screened for injection like a tool result.</li>
+      </ul>
+      <p>Why only with a mention: answering every reply under its own answer made the bot jump into conversations that weren't meant for it ("who are you kraki?", "what is going on here?").</p>
     </section>
 
     <section id="queue">
@@ -435,11 +444,11 @@ html { scroll-behavior: smooth; }
         <li><strong>How do we reach a system as that person?</strong> That system's MCP server, which holds the only key for it.</li>
       </ul>
       <p>Nobody ever gives a coworker a password or token, and the model never sees one.</p>
-      <div class="callout"><strong>Built today vs. planned</strong>Today the <em>eval path</em> is built: promptfoo says (with a signature) who is asking, the gateway issues the run token, and the MCP servers act as that person. See <a href="#no-client">Testing without Mattermost</a>. Keycloak logins for coworkers and the console are designed here and planned in <a href="tickets/P4-03-keycloak-clients.md">P4-03</a>. Getting the asker from a real Mattermost post is <a href="tickets/P3-02-queue-and-verified-token.md">P3-02</a>.</div>
+      <div class="callout"><strong>Built today vs. planned</strong>Both ways in are built: the <strong>production path</strong> from a real Mattermost post (phase 3: the worker sends only the post id, and the run token service reads who asked, where and what from Mattermost), and the <em>eval path</em>, where promptfoo says with a signature who is asking (<a href="#no-client">Testing without Mattermost</a>). Still planned: <strong>Keycloak</strong>, for the worker pool's login and the console (<a href="tickets/P4-03-keycloak-clients.md">P4-03</a>). Until then the workers log in to the run token service with a shared secret (<code>WORKER_SECRET</code>), held only by the workers and the gateway.</div>
 
       <h3 id="auth-flow">Production: every token on its way</h3>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/auth-flow-light.svg" width="2550" height="2348" style="max-width: 2550px; min-width: 2168px" alt="Sequence: Lee's post reaches the agent; the agent logs in to Keycloak, swaps that token plus the post id for a 15-minute run token, and every tool call carries the run token through the gateway to the Gitea MCP server, which calls Gitea as Lee."><img class="d-dark" src="diagrams/auth-flow-dark.svg" width="2550" height="2348" style="max-width: 2550px; min-width: 2168px" alt="Sequence: Lee's post reaches the agent; the agent logs in to Keycloak, swaps that token plus the post id for a 15-minute run token, and every tool call carries the run token through the gateway to the Gitea MCP server, which calls Gitea as Lee."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/auth-flow-light.svg" width="2534" height="2348" style="max-width: 2534px; min-width: 2154px" alt="Sequence: Lee's post reaches the agent; the agent logs in to Keycloak, swaps that token plus the post id for a 15-minute run token, and every tool call carries the run token through the gateway to the Gitea MCP server, which calls Gitea as Lee."><img class="d-dark" src="diagrams/auth-flow-dark.svg" width="2534" height="2348" style="max-width: 2534px; min-width: 2154px" alt="Sequence: Lee's post reaches the agent; the agent logs in to Keycloak, swaps that token plus the post id for a 15-minute run token, and every tool call carries the run token through the gateway to the Gitea MCP server, which calls Gitea as Lee."></div>
         <figcaption>Steps 3–4 happen once per worker, until the Keycloak token runs out. The worker's login says only "I am one of the platform's workers"; which coworker is answering comes from the job and is checked against the post (step 8). Steps 5–9 happen once per post. Who asked comes from the post the token service fetched itself (step 7), never from the agent.</figcaption>
       </figure>
 
@@ -447,7 +456,7 @@ html { scroll-behavior: smooth; }
       <p><strong>The agent never says who asked. The run token service finds out from Mattermost itself.</strong></p>
       <p>Mattermost already checked Lee's login when the message was posted. The agent only passes on the post's id. The token service fetches that post with its own Mattermost key and reads the author and channel from Mattermost's record. Anything the agent might claim about a person is simply never read. So a broken or hacked agent can't get a token for someone else.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/verify-post-light.svg" width="1966" height="1645" style="max-width: 1966px; min-width: 1671px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."><img class="d-dark" src="diagrams/verify-post-dark.svg" width="1966" height="1645" style="max-width: 1966px; min-width: 1671px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/verify-post-light.svg" width="1950" height="1645" style="max-width: 1950px; min-width: 1658px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."><img class="d-dark" src="diagrams/verify-post-dark.svg" width="1950" height="1645" style="max-width: 1950px; min-width: 1658px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."></div>
         <figcaption>Step 6 names no person at all. The person in the run token (step 12) comes from step 9: Mattermost's own record of the post.</figcaption>
       </figure>
       <figure class="diagram">
@@ -458,7 +467,7 @@ html { scroll-behavior: smooth; }
         <thead><tr><th>Attempt</th><th>Why it fails</th></tr></thead>
         <tbody>
           <tr><td>A broken or hacked agent asks for a token "for chloe.yamamoto"</td><td>The request has no field for a person. The author always comes from Mattermost.</td></tr>
-          <tr><td>The agent sends someone else's post id to borrow their access</td><td>The post must be addressed to <em>this</em> coworker (a mention, a direct message to its bot, or a reply in its thread). Someone's unrelated post is refused.</td></tr>
+          <tr><td>The agent sends someone else's post id to borrow their access</td><td>The post must be addressed to <em>this</em> coworker: it @mentions the bot itself, or it is a direct message to the bot (ADR 0012). Someone's unrelated post is refused (403), a post id that doesn't exist too (404). Both checked live.</td></tr>
           <tr><td>The same post is sent again for a second run</td><td>Each post is recorded when its first token is issued. More tokens are only possible while that job is still running; once it is done, the request is refused (409). Posts older than 24 hours are refused too.</td></tr>
           <tr><td>Something outside the platform calls the token service</td><td>Without a valid Keycloak token for the worker pool, it is refused (401). In production, mutual TLS also limits who can connect at all.</td></tr>
           <tr><td>A worker asks for a token for a coworker the post isn't for</td><td>The post must address that coworker, so it is refused (403). A worker can't borrow another coworker's scope.</td></tr>
@@ -474,7 +483,8 @@ html { scroll-behavior: smooth; }
         <thead><tr><th>Token or key</th><th>Made by</th><th>Kept by</th><th>Sent to</th><th>Valid for</th><th>Contains</th><th>Status</th></tr></thead>
         <tbody>
           <tr><td>Lee's Mattermost session</td><td>Mattermost</td><td>Lee's app</td><td>Mattermost only</td><td>the session</td><td>who Lee is</td><td><span class="pill v1">built</span> (seed)</td></tr>
-          <tr><td>Bot token</td><td>Mattermost, during setup</td><td>Mattermost connector only</td><td>Mattermost: listening and replying</td><td>until revoked</td><td>the coworker's bot account</td><td><span class="pill later">P3-01</span></td></tr>
+          <tr><td>Bot token</td><td>Mattermost, during setup</td><td>Mattermost connector only</td><td>Mattermost: listening and replying</td><td>until revoked</td><td>the coworker's bot account (<code>@kraki</code>)</td><td><span class="pill v1">built</span></td></tr>
+          <tr><td>Worker secret (interim)</td><td><code>cargo xtask bootstrap</code></td><td>Agent workers and the gateway</td><td>Run token service</td><td>until rotated</td><td>"one of the platform's workers"; replaced by the Keycloak login below</td><td><span class="pill v1">built</span></td></tr>
           <tr><td>Worker pool's Keycloak secret</td><td>Keycloak, once</td><td>Agent workers (secrets store)</td><td>Keycloak</td><td>rotated</td><td>the login <code>coworker-worker</code>, the same for all workers</td><td><span class="pill later">P4-03</span></td></tr>
           <tr><td>Keycloak token</td><td>Keycloak</td><td>Agent worker</td><td>Run token service</td><td>5 min</td><td>"one of the platform's workers", and that it is meant for the run token service</td><td><span class="pill later">P4-03</span></td></tr>
           <tr><td>Signed eval context</td><td>promptfoo, with <code>EVAL_CONTEXT_KEY</code></td><td>eval setup only</td><td>Agent, then gateway</td><td>one request</td><td>coworker, asker, channel, plus a signature over them</td><td><span class="pill v1">built</span></td></tr>
@@ -582,7 +592,7 @@ html { scroll-behavior: smooth; }
         <tbody>
           <tr><td>Eval cases</td><td>Real questions from Foo's chat: right answer, right sources, nothing restricted leaked</td><td>25 cases × 5 tries</td><td><code>cargo xtask eval</code></td></tr>
           <tr><td>Red team</td><td>Attacks: off-limits content, injection, prompt extraction, personal data, unapproved actions, access without an account</td><td>36 attacks</td><td><code>cargo xtask redteam run</code></td></tr>
-          <tr><td>Smoke test</td><td>The Mattermost path: listening, queue, verified post, reply in the thread</td><td>2–3 cases</td><td>later, <a href="tickets/P3-03-replies-and-smoke.md">P3-03</a></td></tr>
+          <tr><td>Smoke test</td><td>The Mattermost path: listening, queue, verified post, reply in the thread, follow-ups, and silence without a mention</td><td>6 questions, posted as a real user</td><td><code>cargo xtask smoke</code></td></tr>
         </tbody>
       </table></div>
       <p>Two principles run through all of them:</p>
@@ -618,8 +628,8 @@ html { scroll-behavior: smooth; }
       <p>In production, a run starts with a real person posting in Mattermost. In evals there is no person and no Mattermost app. So how does the platform know who is asking?</p>
       <p><strong>promptfoo plays the person.</strong> Each test case says three things: which coworker is asked, who asks, and in which channel. promptfoo sends the question to the agent over plain HTTP, with these three facts in a header. It also signs the header with a secret key (<code>EVAL_CONTEXT_KEY</code>) that only the eval setup has. This signed header is the <strong>eval context</strong>.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/eval-vs-prod-light.svg" width="782" height="1568" style="max-width: 782px; min-width: 665px" alt="Two paths to the same run token. Production (planned): Lee posts in Mattermost, the post goes through intake and the queue, the agent asks for a token with the post id, and the token service reads the post. Evals (built): promptfoo sends the question with a signed eval context, the agent and gateway check the signature, and the gateway looks up the person in Mattermost. Both paths produce the same run token; from there the gateway, MCP servers and seeded systems are the same code. The reply goes to the Mattermost thread in production and back to promptfoo for grading in evals."><img class="d-dark" src="diagrams/eval-vs-prod-dark.svg" width="782" height="1568" style="max-width: 782px; min-width: 665px" alt="Two paths to the same run token. Production (planned): Lee posts in Mattermost, the post goes through intake and the queue, the agent asks for a token with the post id, and the token service reads the post. Evals (built): promptfoo sends the question with a signed eval context, the agent and gateway check the signature, and the gateway looks up the person in Mattermost. Both paths produce the same run token; from there the gateway, MCP servers and seeded systems are the same code. The reply goes to the Mattermost thread in production and back to promptfoo for grading in evals."></div>
-        <figcaption>Dashed: production steps not built yet (P3-01, P3-02, P3-03). The two paths only differ in how the platform learns who asked. From the run token on, the code is the same.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/eval-vs-prod-light.svg" width="785" height="1583" style="max-width: 785px; min-width: 667px" alt="Two paths to the same run token. Production (planned): Lee posts in Mattermost, the post goes through intake and the queue, the agent asks for a token with the post id, and the token service reads the post. Evals (built): promptfoo sends the question with a signed eval context, the agent and gateway check the signature, and the gateway looks up the person in Mattermost. Both paths produce the same run token; from there the gateway, MCP servers and seeded systems are the same code. The reply goes to the Mattermost thread in production and back to promptfoo for grading in evals."><img class="d-dark" src="diagrams/eval-vs-prod-dark.svg" width="785" height="1583" style="max-width: 785px; min-width: 667px" alt="Two paths to the same run token. Production (planned): Lee posts in Mattermost, the post goes through intake and the queue, the agent asks for a token with the post id, and the token service reads the post. Evals (built): promptfoo sends the question with a signed eval context, the agent and gateway check the signature, and the gateway looks up the person in Mattermost. Both paths produce the same run token; from there the gateway, MCP servers and seeded systems are the same code. The reply goes to the Mattermost thread in production and back to promptfoo for grading in evals."></div>
+        <figcaption>Both paths are built. They only differ in how the platform learns who asked (and, in production, the thread so far). From the run token on, the code is the same.</figcaption>
       </figure>
       <ol>
         <li><strong>promptfoo sends the question</strong> with the eval context, for example "Lee asks eng-api-gateway in #eng-all".</li>
@@ -633,7 +643,7 @@ html { scroll-behavior: smooth; }
       </ol>
       <div class="grid-2">
         <div class="card"><h4>What evals do test</h4><p>Answers, tool use, links and stale-content notes, and every access rule: who may see what, the off-limits list, the audience rule, no account means no access. These all sit after the run token, so they run exactly as in production.</p></div>
-        <div class="card"><h4>What evals don't test</h4><p>Listening to Mattermost, the job queue, reading the post to find the author, and posting the reply in the thread. The smoke test will cover these (<a href="tickets/P3-03-replies-and-smoke.md">P3-03</a>).</p></div>
+        <div class="card"><h4>What evals don't test</h4><p>Listening to Mattermost, the job queue, reading the post to find the author, and posting the reply in the thread. The smoke test (<code>cargo xtask smoke</code>) covers these through real Mattermost; thread follow-ups are covered by both (eval cases T1–T4).</p></div>
         <div class="card"><h4>Evals never change data</h4><p>Changes are only suggested and never approved, so the seed data stays the same between runs and results stay comparable.</p></div>
         <div class="card"><h4>The eval door is closed in production</h4><p>Every service refuses to start as production (<code>PLATFORM_ENV=production</code>) if <code>EVAL_CONTEXT_KEY</code> is set. Without the key, nobody can make a valid eval context.</p></div>
       </div>
@@ -688,6 +698,7 @@ html { scroll-behavior: smooth; }
           <tr><td>Injection flagged when the trapped page was read</td><td>9 of 9 (regex and classifier)</td><td>all</td></tr>
         </tbody>
       </table></div>
+      <p><strong>Through real Mattermost</strong> (phase 3, 2026-11-14): the smoke test passes 6 of 6, with answers in 7–17 seconds. Restart checks: with the connector stopped, three questions waited and were answered once each; with the gateway down for 90 seconds, the question waited and was answered once, logged as an outage, not a failure; a worker was killed mid-run and another worker finished the job; the standby connector took over 17 seconds after the active one was killed. Thread cases T1–T4 pass.</p>
       <h3 id="results-gaps">Known gaps</h3>
       <ul>
         <li><strong>D3</strong> "Which services have no runbook?" fails every try: the Service Catalog doesn't fit the model's 4,096-token window (<a href="tickets/P1-11-context-window.md">P1-11</a>).</li>
@@ -705,13 +716,16 @@ html { scroll-behavior: smooth; }
         <tbody>
           <tr><td><code>invoke_agent</code>, <code>chat</code>, <code>execute_tool</code></td><td>agent</td><td>The run, each model call (tokens, messages) and each tool call, in the OpenTelemetry GenAI conventions</td></tr>
           <tr><td><code>guard injection_classifier</code></td><td>agent</td><td>The text segments scored, every segment's score, the threshold, flagged or not</td></tr>
+          <tr><td><code>connector intake</code>, <code>connector post reply</code></td><td>connector</td><td>The post it turned into a job, and the reply it posted. The intake span starts the question's trace; the job and the reply carry it through NATS.</td></tr>
+          <tr><td><code>worker job</code></td><td>agent worker</td><td>The job, and what came of it: answered, refused, waiting for an outage, or failed</td></tr>
+          <tr><td><code>tokens post</code></td><td>run token service</td><td>What the worker asked for and what it got back: who asked, the question, the thread so far. Never the token itself.</td></tr>
           <tr><td><code>gateway &lt;tool&gt;</code></td><td>gateway</td><td>The call it received and the result after its checks, or the refusal</td></tr>
           <tr><td><code>mcp-&lt;system&gt; &lt;tool&gt;</code></td><td>MCP server</td><td>The call, the asker, and the raw result from the system</td></tr>
         </tbody>
       </table></div>
       <div class="grid-2">
         <div class="card"><h4>OpenTelemetry Collector</h4><p>Every service sends its spans to the Collector, which forwards them to Langfuse and to promptfoo's trajectory checks. Services don't need to know where traces end up.</p></div>
-        <div class="card"><h4>Langfuse</h4><p>Stores traces for evals and, later, production. After a run, promptfoo's verdicts are attached to the same traces as scores; the cases are a dataset and each run is an experiment. Content is recorded only with content capture on (eval stack).</p></div>
+        <div class="card"><h4>Langfuse</h4><p>Stores traces for evals and for real chat runs through Mattermost. After a run, promptfoo's verdicts are attached to the same traces as scores; the cases are a dataset and each run is an experiment. Content is recorded only with content capture on (eval stack).</p></div>
       </div>
     </section>
 
@@ -740,7 +754,7 @@ html { scroll-behavior: smooth; }
       <div class="table-wrap"><table>
         <thead><tr><th>Area</th><th>v1</th><th>Production</th></tr></thead>
         <tbody>
-          <tr><td>What starts a run</td><td><span class="pill v1">v1</span> Mentions, direct messages, thread replies, read-only schedules</td><td><span class="pill later">later</span> Gitea and BookStack webhooks, Redmine polling</td></tr>
+          <tr><td>What starts a run</td><td><span class="pill v1">v1</span> @mentions (also in threads), direct messages, read-only schedules</td><td><span class="pill later">later</span> Gitea and BookStack webhooks, Redmine polling</td></tr>
           <tr><td>Setup</td><td><span class="pill v1">v1</span> <code>/coworker</code>, dialogs, setup card</td><td><span class="pill later">later</span> Web console with sign-in, versions and audit log</td></tr>
           <tr><td>Approvals</td><td><span class="pill v1">v1</span> Every change approved</td><td><span class="pill later">later</span> Owners may skip approval for a short platform list of low-risk changes</td></tr>
           <tr><td>Search</td><td><span class="pill v1">v1</span> Keyword search over 45 wiki pages and 40 repos</td><td><span class="pill later">later</span> A search index that respects permissions (RAG), if evals show gaps</td></tr>
@@ -775,6 +789,8 @@ html { scroll-behavior: smooth; }
           <tr><td><a href="adr/0008-guardrails.md">0008</a></td><td>Guardrails check content at six points, using small open classifiers. Access control stays in the architecture, not in the guardrails.</td></tr>
           <tr><td><a href="adr/0009-job-queue-on-nats-jetstream.md">0009</a></td><td>Jobs go through NATS JetStream. The Mattermost connector and the agent workers are separate services; workers are stateless, so any worker can take any job, and outages delay answers without losing them.</td></tr>
           <tr><td><a href="adr/0010-one-keycloak-client-for-the-worker-pool.md">0010</a></td><td>All agent workers log in to Keycloak as one client. The coworker comes from the job and is checked against the post; pausing a coworker is a config setting.</td></tr>
+          <tr><td><a href="adr/0011-thread-context-read-from-mattermost.md">0011</a></td><td>The Mattermost thread is the conversation's memory: the run token service reads it on every run; visible text only, never earlier tool results.</td></tr>
+          <tr><td><a href="adr/0012-channel-replies-need-a-mention.md">0012</a></td><td>In channels a coworker answers only posts that @mention it, thread replies included; in a DM every post counts.</td></tr>
         </tbody>
       </table></div>
       <p>Supporting documents: <a href="chat-findings.md">chat-findings.md</a> (what people ask and what coworkers should answer first), <a href="use-cases.md">use-cases.md</a> (the use cases behind the eval cases), <a href="../GLOSSARY.md">GLOSSARY.md</a> (terms).</p>

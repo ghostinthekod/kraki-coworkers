@@ -8,7 +8,7 @@ kc: "Keycloak" {class: ext}
 ts: "Run token\nservice" {class: core}
 db: "NATS JetStream\n(jobs, KV)" {class: core}
 
-lee -> mm: "1  signs in (Lee's own password / SSO)\nand posts: @eng-bot who owns api-gateway?"
+lee -> mm: "1  signs in (Lee's own password / SSO)\nand posts: @kraki who owns api-gateway?"
 mm -> conn: "2  posted event on the bot's WebSocket\n(post id p123, channel, user id, text)" {class: reply}
 conn -> db: "3  publish job (post p123, coworker eng-api-gateway);\nduplicates are dropped"
 db -> rt: "3b  any free worker takes the job" {class: reply}

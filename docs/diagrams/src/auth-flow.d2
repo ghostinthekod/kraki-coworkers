@@ -10,7 +10,7 @@ gw: "MCP gateway" {class: core}
 mcp: "Gitea MCP\nserver" {class: core}
 gitea: "Gitea" {class: ext}
 
-lee -> mm: "1  @eng-bot who owns api-gateway?\n(Lee's own Mattermost session)"
+lee -> mm: "1  @kraki who owns api-gateway?\n(Lee's own Mattermost session)"
 mm -> conn: "2  posted event on the bot's WebSocket\n(bot access token, held only by the connector)" {class: reply}
 conn -> rt: "2b  job via NATS: post p123, coworker eng-api-gateway"
 

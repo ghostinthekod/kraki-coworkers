@@ -313,6 +313,7 @@ services:
       NATS_URL: nats://nats:4222
       BOT_TOKEN_ENG_API_GATEWAY: ${BOT_TOKEN_ENG_API_GATEWAY:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # post and reply text on spans (eval stack only)
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
       RUST_LOG: info
     depends_on:

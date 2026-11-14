@@ -140,6 +140,13 @@ impl Worker {
         });
         let outcome = self.process(&job).await;
         keep_alive.abort();
+        let (kind, text) = match &outcome {
+            Outcome::Answered(t) => ("answered", Some(t.clone())),
+            Outcome::Refused(t) => ("refused", t.clone()),
+            Outcome::Unavailable(w) => ("unavailable: the job waits", Some(w.clone())),
+            Outcome::Failed(w) => ("failed", Some(w.clone())),
+        };
+        coworker_core::telemetry::record_io(&tracing::Span::current(), &serde_json::to_value(&job).unwrap_or_default(), &serde_json::json!({ "outcome": kind, "reply_or_reason": text }));
 
         match outcome {
             Outcome::Answered(text) => {

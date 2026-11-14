@@ -2,11 +2,11 @@ direction: down
 
 prod: "In production: a real person in Mattermost" {
   class: group
-  lee: "Lee posts in a channel:\n@eng-bot who owns api-gateway?" {class: ext}
+  lee: "Lee posts in a channel:\n@kraki who owns api-gateway?" {class: ext}
   mm: "Mattermost\n(Lee signed in)" {class: ext}
-  intake: "Connector + NATS job queue\n(WebSocket, one job per post)" {class: later}
-  ask: "Agent asks for a token\nwith the post id only" {class: later}
-  check: "Token service reads the post\nfrom Mattermost: author, channel" {class: later}
+  intake: "Connector + NATS job queue\n(WebSocket, one job per post)" {class: core}
+  ask: "Worker asks for a token\nwith the post id only" {class: core}
+  check: "Token service reads the post\nfrom Mattermost: author, channel,\nquestion, thread so far" {class: core}
   lee -> mm
   mm -> intake: "posted event"
   intake -> ask
@@ -40,7 +40,7 @@ eval.look -> token
 token -> same.gw
 out: "Where the reply goes" {
   class: group
-  thread: "Production: posted in\nLee's thread" {class: later}
+  thread: "Production: posted in\nLee's thread" {class: core}
   graded: "Evals: returned to promptfoo\nand graded" {class: core}
 }
 same.sys -> out.thread

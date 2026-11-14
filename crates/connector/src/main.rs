@@ -254,6 +254,11 @@ impl Connector {
         span.set_attribute("coworker.post_id", post_id.clone());
         span.set_attribute("coworker.channel", channel_name.to_string());
         let traceparent = span.in_scope(coworker_core::telemetry::current_traceparent);
+        coworker_core::telemetry::record_io(
+            &span,
+            &json!({ "post_id": post_id, "channel": channel_name, "channel_type": channel_type, "source": source, "message": post["message"], "root_id": root_id }),
+            &json!({ "job_id": Job::id(&post_id, &bot.coworker), "subject": format!("runs.{}.{source}", bot.coworker) }),
+        );
         self.queue_job(bot, source, channel_name, &post_id, &channel_id, root_id, create_at, traceparent).instrument(span).await;
     }
 
@@ -286,7 +291,10 @@ impl Connector {
             }
         };
         match ack {
-            Ok(a) if a.duplicate => tracing::info!(job = %job.job_id, "duplicate post event; job already queued"),
+            Ok(a) if a.duplicate => {
+                tracing::Span::current().set_attribute("coworker.duplicate", true);
+                tracing::info!(job = %job.job_id, "duplicate post event; job already queued")
+            }
             Ok(_) => {
                 tracing::info!(job = %job.job_id, source, channel = channel_name, "job queued");
                 let _ = self.mm_send(bot, reqwest::Method::POST, "/api/v4/reactions", Some(json!({ "user_id": bot.user_id, "post_id": post_id, "emoji_name": HOURGLASS }))).await;
@@ -392,6 +400,11 @@ impl Connector {
                     .instrument(span.clone())
                     .await;
                 span.set_attribute("coworker.posted", posted.is_ok());
+                coworker_core::telemetry::record_io(
+                    &span,
+                    &json!({ "job_id": reply.job_id, "kind": reply.kind, "channel_id": reply.channel_id, "root_id": reply.root_id, "message": reply.message }),
+                    &match &posted { Ok(p) => json!({ "posted": true, "post_id": p["id"] }), Err(e) => json!({ "posted": false, "error": e.to_string() }) },
+                );
                 if let Err(e) = posted {
                     tracing::warn!(job = %reply.job_id, error = %e, "couldn't post the reply; it waits in REPLIES");
                     let _ = msg.ack_with(async_nats::jetstream::AckKind::Nak(Some(Duration::from_secs(10)))).await;

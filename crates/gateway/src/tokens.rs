@@ -57,6 +57,19 @@ pub async fn issue(State(state): State<AppState>, headers: HeaderMap, body: Byte
     .instrument(span.clone())
     .await;
     span.set_attribute("http.response.status_code", result.0.as_u16() as i64);
+    // Input and output for Langfuse: what was asked, and the answer without the signed token.
+    let input = if path == "post" {
+        serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null)
+    } else {
+        json!({ "eval_context": headers.get(eval::CONTEXT_HEADER).and_then(|v| v.to_str().ok()) })
+    };
+    let mut output = result.1.0.clone();
+    if let Some(o) = output.as_object_mut() {
+        if o.contains_key("token") {
+            o.insert("token".into(), json!("(signed run token, not recorded)"));
+        }
+    }
+    coworker_core::telemetry::record_io(&span, &input, &json!({ "status": result.0.as_u16(), "body": output }));
     result
 }
 

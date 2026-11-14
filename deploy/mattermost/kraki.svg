@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Kraki: a small kraken robot, the eng-api-gateway coworker's bot picture. -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9a7ef7"/>
+      <stop offset="1" stop-color="#6a4cd8"/>
+    </linearGradient>
+    <linearGradient id="visor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232a4d"/>
+      <stop offset="1" stop-color="#141a35"/>
+    </linearGradient>
+  </defs>
+  <!-- background -->
+  <circle cx="64" cy="64" r="64" fill="#e9f4ff"/>
+  <!-- tentacles, behind the head -->
+  <g fill="none" stroke="#7b5de2" stroke-width="9" stroke-linecap="round">
+    <path d="M38 76 C 24 86, 19 99, 28 106 C 34 110, 40 104, 35 99"/>
+    <path d="M51 82 C 45 95, 45 108, 54 112 C 60 114, 62 106, 57 104"/>
+    <path d="M77 82 C 83 95, 83 108, 74 112 C 68 114, 66 106, 71 104"/>
+    <path d="M90 76 C 104 86, 109 99, 100 106 C 94 110, 88 104, 93 99"/>
+  </g>
+  <!-- suckers -->
+  <g fill="#cdbfff">
+    <circle cx="25" cy="96" r="2.2"/><circle cx="47" cy="101" r="2.2"/>
+    <circle cx="81" cy="101" r="2.2"/><circle cx="103" cy="96" r="2.2"/>
+  </g>
+  <!-- antenna -->
+  <line x1="64" y1="26" x2="64" y2="15" stroke="#6a4cd8" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="64" cy="13" r="5" fill="#ffb84d"/>
+  <!-- head -->
+  <path d="M27 65 C 27 40, 44 26, 64 26 C 84 26, 101 40, 101 65 C 101 79, 90 86, 64 86 C 38 86, 27 79, 27 65 Z" fill="url(#body)"/>
+  <!-- ear bolts -->
+  <circle cx="29" cy="62" r="4" fill="#5a3ec4"/><circle cx="99" cy="62" r="4" fill="#5a3ec4"/>
+  <!-- visor -->
+  <rect x="39" y="45" width="50" height="26" rx="13" fill="url(#visor)"/>
+  <!-- eyes -->
+  <circle cx="54" cy="58" r="6.5" fill="#5ef0d0"/><circle cx="74" cy="58" r="6.5" fill="#5ef0d0"/>
+  <circle cx="56.2" cy="55.8" r="2" fill="#ffffff"/><circle cx="76.2" cy="55.8" r="2" fill="#ffffff"/>
+  <!-- smile -->
+  <path d="M57 77 Q 64 82 71 77" fill="none" stroke="#2e2170" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- head shine -->
+  <path d="M41 39 C 47 32, 55 30, 61 30" fill="none" stroke="#c4b4ff" stroke-width="3" stroke-linecap="round"/>
+</svg>

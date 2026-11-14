@@ -107,6 +107,8 @@ struct Bot {
     display_name: &'static str,
     team: &'static str,
     channels: &'static [&'static str],
+    /// Profile picture, a PNG in the repo (source SVG beside it).
+    picture: Option<&'static str>,
 }
 
 const BOTS: &[Bot] = &[Bot {
@@ -115,7 +117,22 @@ const BOTS: &[Bot] = &[Bot {
     display_name: "Kraki",
     team: "foo",
     channels: &["team-eng-api-gateway", "eng-all", "incidents"],
+    picture: Some("deploy/mattermost/kraki.png"),
 }];
+
+/// Uploads a PNG as a user's profile picture (Mattermost 11 has no separate bot icon endpoint).
+fn set_picture(auth: &str, user_id: &str, path: &str) -> Result<()> {
+    let png = std::fs::read(crate::root().join(path)).with_context(|| format!("reading {path}"))?;
+    let boundary = format!("----coworker{}", uuid::Uuid::new_v4().simple());
+    let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"picture.png\"\r\nContent-Type: image/png\r\n\r\n").into_bytes();
+    body.extend_from_slice(&png);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    ureq::post(&format!("{MM}/api/v4/users/{user_id}/image"))
+        .set("Authorization", auth)
+        .set("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
+        .send_bytes(&body)?;
+    Ok(())
+}
 
 /// `.env` key of a coworker's bot token, read by the connector: BOT_TOKEN_ENG_API_GATEWAY.
 fn bot_token_key(coworker: &str) -> String {
@@ -150,6 +167,10 @@ fn mattermost_bot(bot: &Bot) -> Result<String> {
         let cid = channel["id"].as_str().unwrap_or_default();
         post(&format!("/api/v4/channels/{cid}/members"), json!({ "user_id": user_id })).with_context(|| format!("adding @{} to ~{ch}", bot.username))?;
         println!("  @{} is in ~{ch}", bot.username);
+    }
+    if let Some(picture) = bot.picture {
+        set_picture(&auth, &user_id, picture).with_context(|| format!("setting @{}'s picture", bot.username))?;
+        println!("  @{} has its picture ({picture})", bot.username);
     }
     let token: Value = post(&format!("/api/v4/users/{user_id}/tokens"), json!({ "description": "coworker connector" }))
         .context("creating the bot's access token")?

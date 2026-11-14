@@ -1,0 +1,25 @@
+shape: sequence_diagram
+
+ed: "Editor\n(owner or co-owner)" {class: person}
+mm: "Mattermost" {class: ext}
+s: "Setup service" {class: core}
+sys: "Gitea, Redmine" {class: ext}
+c: "coworker-configs\n(NATS KV)" {class: store}
+in: "Connector" {class: core}
+
+ed -> mm: "1  /kraki scope"
+mm -> s: "2  slash command + command token"
+s -> mm: "3  owner, co-owner or channel admin\nof the home channel? (live)"
+s -> sys: "4  what can this person see?\n(Redmine as them, Gitea account)"
+s -> mm: "5  open the dialog: their options + current scope;\nsigned state: who, which coworker, version 3"
+ed -> mm: "6  choose, Save"
+mm -> s: "7  submission + signed state" {class: reply}
+
+check: "Before anything is saved" {
+  class: group
+  s -> s: "8  same person? still allowed? started from\nthe current version? added only what they can see?"
+  s -> c: "9  save-time check, then compare-and-set:\ncurrent = version 4; version.4 written once"
+}
+
+s -> mm: "10  one-line note in the home channel,\nposted by the coworker itself"
+c -> in: "11  watch: the change is seen" {class: reply}

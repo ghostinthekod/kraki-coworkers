@@ -1,0 +1,12 @@
+direction: right
+
+new: "/kraki create" {class: ext}
+active: "Active\nanswers mentions and DMs" {class: allow}
+paused: "Paused\nsays it is paused;\nno jobs, no run tokens" {class: refuse}
+deleted: "Deleted\nbot deactivated, tokens revoked;\nhistory kept" {class: later}
+
+new -> active: "version 1"
+active -> paused: "/kraki pause\nor the Pause button"
+paused -> active: "/kraki resume"
+active -> deleted: "/kraki delete … confirm\n(owner, channel admin)"
+paused -> deleted

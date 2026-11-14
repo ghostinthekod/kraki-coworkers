@@ -196,6 +196,9 @@ fn scope_line(s: &Scope, home: &str) -> String {
     if !s.redmine_projects.is_empty() {
         parts.push(format!("Redmine: {}", s.redmine_projects.join(", ")));
     }
+    if s.propose_tickets && !s.redmine_projects.is_empty() {
+        parts.push("drafts Redmine tickets for approval".to_string());
+    }
     let others: Vec<String> = s.mattermost_channels.iter().filter(|c| c.as_str() != home).map(|c| format!("~{c}")).collect();
     parts.push(format!("channels: ~{home}{}", if others.is_empty() { String::new() } else { format!(", {}", others.join(", ")) }));
     parts.join(" · ")
@@ -345,7 +348,7 @@ async fn submit_create(app: &App, st: &Value, user: &User, sub: &Value) -> anyho
         team_instructions: text("instructions"),
         // A first scope the owner can access: wiki, their home channel, code if the template
         // needs it and they have a Gitea account. Redmine projects and other channels: /kraki scope.
-        scope: Scope { gitea: template.gitea && access.gitea, bookstack: true, redmine_projects: Vec::new(), mattermost_channels: vec![channel_name.to_string()] },
+        scope: Scope { gitea: template.gitea && access.gitea, bookstack: true, redmine_projects: Vec::new(), mattermost_channels: vec![channel_name.to_string()], propose_tickets: false },
         limits: config::DEFAULT_LIMITS,
         model: config::DEFAULT_MODEL,
         freshness_threshold_days: 365,
@@ -844,7 +847,7 @@ mod tests {
 
     #[test]
     fn scope_lines_read_plainly() {
-        let s = Scope { gitea: true, bookstack: true, redmine_projects: vec!["eng".into()], mattermost_channels: vec!["team-x".into(), "eng-all".into()] };
+        let s = Scope { gitea: true, bookstack: true, redmine_projects: vec!["eng".into()], mattermost_channels: vec!["team-x".into(), "eng-all".into()], propose_tickets: false };
         assert_eq!(scope_line(&s, "team-x"), "wiki · code (Gitea) · Redmine: eng · channels: ~team-x, ~eng-all");
     }
 }

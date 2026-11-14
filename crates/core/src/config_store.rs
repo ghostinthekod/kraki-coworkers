@@ -85,7 +85,19 @@ impl Configs {
     async fn open_named(js: &jetstream::Context, bucket: &str) -> anyhow::Result<Self> {
         let (store, _) = setup_named(js, bucket, BOT_TOKENS).await?;
         for seed in config::seeds() {
-            if store.get(current_key(&seed.id)).await.map_err(|e| anyhow::anyhow!("{e}"))?.is_some() {
+            if let Some(b) = store.get(current_key(&seed.id)).await.map_err(|e| anyhow::anyhow!("{e}"))? {
+                // A platform update to a seed nobody has changed yet becomes its next version.
+                if let Ok(cur) = parse(&b) {
+                    if cur.change.by == "platform" && seed.config_version > cur.config_version {
+                        let configs = Configs::Store(store.clone());
+                        let mut next = seed.clone();
+                        next.change.at_ms = crate::queue::now_ms();
+                        match configs.save(next, Some(cur.config_version)).await {
+                            Ok(s) => tracing::info!(coworker = %s.id, version = s.config_version, "applied a platform update to a seed"),
+                            Err(e) => tracing::info!(coworker = %seed.id, error = %e, "seed update not applied (another service did it)"),
+                        }
+                    }
+                }
                 continue;
             }
             let json = serde_json::to_vec(&seed)?;
@@ -241,7 +253,7 @@ mod tests {
 
         // Seeds are in, at their own version.
         let kraki = configs.current("eng-api-gateway").await.unwrap().unwrap();
-        assert_eq!((kraki.config_version, kraki.bot.as_deref()), (3, Some("kraki")));
+        assert_eq!((kraki.config_version, kraki.bot.as_deref()), (4, Some("kraki")));
         assert_eq!(configs.list().await.unwrap().len(), config::seeds().len());
 
         // A new coworker starts at 1; a second create is a conflict.

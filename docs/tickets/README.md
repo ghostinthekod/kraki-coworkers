@@ -70,7 +70,7 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 
 | Ticket | Title | Depends on | Status |
 |---|---|---|---|
-| [P5-01](P5-01-proposals-and-approvals.md) | Proposed writes and approvals | P3-03, P2-03 | todo |
+| [P5-01](P5-01-proposals-and-approvals.md) | Proposed writes and approvals | P3-03, P2-03 | done (known gaps) |
 | [P5-02](P5-02-scheduler.md) | Read-only scheduler | P4-01 | dropped |
 
 ## Phase 6: Production path

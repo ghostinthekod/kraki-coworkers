@@ -26,6 +26,9 @@ pub const POST_TOKENS: &str = "post-tokens";
 pub const CONNECTOR: &str = "connector";
 pub const CONNECTOR_LEASE: &str = "connector-lease";
 pub const AUDITOR_LEASE: &str = "auditor-lease";
+pub const PROPOSALS: &str = "proposals";
+/// A proposed write can be approved for this long (ADR 0007: proposals expire).
+pub const PROPOSAL_TTL_MS: i64 = 24 * 3600 * 1000;
 
 /// Jobs older than this are expired with a "please ask again" reply (ADR 0009).
 pub const MAX_JOB_AGE_MS: i64 = 24 * 3600 * 1000;
@@ -77,6 +80,68 @@ pub struct Reply {
     /// W3C traceparent of the worker's job span, so posting the reply joins the same trace.
     #[serde(default)]
     pub traceparent: Option<String>,
+    /// Proposed writes from this run (ids in `proposals`): the connector posts an approval card
+    /// for each, in the same thread (phase 5).
+    #[serde(default)]
+    pub proposals: Vec<String>,
+}
+
+/// A write the model proposed and only the person who asked can approve (ADR 0001, phase 5).
+/// Kept in the `proposals` bucket; its status only moves forward, by compare-and-set.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Proposal {
+    pub id: String,
+    /// create_ticket
+    pub action: String,
+    pub coworker: String,
+    pub coworker_name: String,
+    /// The coworker's bot, which is also its user in the target system.
+    pub bot: String,
+    pub requester: String,
+    pub project: String,
+    pub project_name: String,
+    pub subject: String,
+    pub description: String,
+    pub run_id: String,
+    #[serde(default)]
+    pub trace_id: Option<String>,
+    pub created_ms: i64,
+    pub expires_ms: i64,
+    /// pending, executing, approved, rejected, expired, failed
+    pub status: String,
+    #[serde(default)]
+    pub decided_by: Option<String>,
+    #[serde(default)]
+    pub issue_id: Option<u64>,
+    #[serde(default)]
+    pub issue_url: Option<String>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+impl Proposal {
+    /// The card text for a proposal in its current state.
+        pub fn card_text(&self) -> String {
+            let p = self;
+        let head = match p.status.as_str() {
+            "pending" => format!("**Draft ticket** for {} · only @{} can approve it (expires in 24 hours)", p.project_name, p.requester),
+            "approved" => format!(
+                ":white_check_mark: **Filed** [#{} {}]({}) in {} · approved by @{}",
+                p.issue_id.unwrap_or_default(),
+                p.subject,
+                p.issue_url.clone().unwrap_or_default(),
+                p.project_name,
+                p.decided_by.clone().unwrap_or_default()
+            ),
+            "rejected" => format!(":no_entry_sign: **Not filed** · rejected by @{}", p.decided_by.clone().unwrap_or_default()),
+            "expired" => "**Not filed** · the draft expired before anyone approved it".to_string(),
+            "failed" => format!(":warning: **Not filed** · Redmine refused it: {}", p.error.clone().unwrap_or_default()),
+            other => format!("**Draft ticket** ({other})"),
+        };
+        let desc: String = p.description.chars().take(600).collect();
+        let quoted = if desc.is_empty() { String::new() } else { format!("\n> {}", desc.replace('\n', "\n> ")) };
+        format!("{head}\n**{}**{quoted}", p.subject)
+    }
 }
 
 impl Reply {
@@ -158,6 +223,7 @@ pub async fn setup(js: &jetstream::Context) -> anyhow::Result<()> {
         (CONNECTOR, Duration::ZERO),
         (CONNECTOR_LEASE, Duration::from_secs(15)),
         (AUDITOR_LEASE, Duration::from_secs(15)),
+        (PROPOSALS, Duration::from_secs(7 * 24 * 3600)),
     ] {
         if js.get_key_value(bucket).await.is_err() {
             js.create_key_value(kv::Config { bucket: bucket.into(), max_age, history: 1, ..Default::default() })

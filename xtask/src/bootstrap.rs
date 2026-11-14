@@ -75,6 +75,10 @@ pub fn bootstrap(force: bool) -> Result<()> {
         step("Keycloak: secret of the worker pool's client coworker-worker (imported with the realm, ADR 0010)");
         env_set("WORKER_CLIENT_SECRET", &format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple()))?;
     }
+    step("Redmine: user kraki for the coworker Kraki, a Reporter in its projects, so it can file approved tickets (phase 5, ADR 0001)");
+    redmine_coworker_user("kraki", "Kraki", KRAKI_REDMINE_PROJECTS)?;
+    step("Mattermost: allow it to call the platform on the internal network (setup's /kraki, the gateway's Approve / Reject)");
+    allow_internal_hosts(&["setup", "gateway"])?;
     step("BookStack: add the eval-only page with hidden instructions (case P5, ADR 0008)");
     eval_injection_page()?;
     println!("\nCredentials are in .env (gitignored). Restart the platform to pick them up: cargo xtask up");
@@ -122,6 +126,66 @@ fn mattermost() -> Result<String> {
         .context("creating the Mattermost token")?
         .into_json()?;
     token["token"].as_str().map(str::to_string).context("Mattermost returned no token")
+}
+
+/// Kraki's Redmine projects: keep in step with its scope in crates/core/src/config.rs.
+const KRAKI_REDMINE_PROJECTS: &[&str] = &["eng", "it", "legal"];
+
+/// A Redmine user for a coworker (ADR 0001: writes as the coworker's own limited user), with the
+/// Reporter role (may add issues) in its projects only. Idempotent.
+fn redmine_coworker_user(login: &str, name: &str, projects: &[&str]) -> Result<()> {
+    let key = env_get("REDMINE_API_KEY").context("REDMINE_API_KEY missing; run the Redmine step first")?;
+    let found: Value = ureq::get(&format!("{REDMINE}/users.json?name={login}")).set("X-Redmine-API-Key", &key).call()?.into_json()?;
+    let existing = found["users"].as_array().and_then(|u| u.iter().find(|u| u["login"] == login).cloned());
+    let user_id = match existing {
+        Some(u) => u["id"].as_u64().unwrap_or_default(),
+        None => {
+            let made: Value = ureq::post(&format!("{REDMINE}/users.json"))
+                .set("X-Redmine-API-Key", &key)
+                .send_json(json!({ "user": {
+                    "login": login, "firstname": name, "lastname": "(AI coworker)",
+                    "mail": format!("{login}@coworkers.foo.example"),
+                    // Nobody signs in as it: the platform acts as it with the admin key (Switch-User).
+                    "password": format!("{}{}", uuid::Uuid::new_v4().simple(), "Aa1!"),
+                    "mail_notification": "none"
+                } }))
+                .context("creating the coworker's Redmine user")?
+                .into_json()?;
+            made["user"]["id"].as_u64().unwrap_or_default()
+        }
+    };
+    if user_id == 0 {
+        bail!("couldn't create or find the Redmine user {login}");
+    }
+    let roles: Value = ureq::get(&format!("{REDMINE}/roles.json")).set("X-Redmine-API-Key", &key).call()?.into_json()?;
+    let reporter = roles["roles"].as_array().and_then(|r| r.iter().find(|r| r["name"] == "Reporter")).and_then(|r| r["id"].as_u64()).context("Redmine has no Reporter role")?;
+    for p in projects {
+        // 422 when it is already a member: fine.
+        let _ = ureq::post(&format!("{REDMINE}/projects/{p}/memberships.json"))
+            .set("X-Redmine-API-Key", &key)
+            .send_json(json!({ "membership": { "user_id": user_id, "role_ids": [reporter] } }));
+        println!("  {login} is a Reporter in {p}");
+    }
+    Ok(())
+}
+
+/// Mattermost may call these hosts on the Docker network (slash command, dialogs, buttons).
+fn allow_internal_hosts(hosts: &[&str]) -> Result<()> {
+    let admin = env_get("MATTERMOST_TOKEN").context("MATTERMOST_TOKEN missing; run the Mattermost step first")?;
+    let auth = format!("Bearer {admin}");
+    let config: Value = ureq::get(&format!("{MM}/api/v4/config")).set("Authorization", &auth).call()?.into_json()?;
+    let mut allowed: Vec<String> = config["ServiceSettings"]["AllowedUntrustedInternalConnections"].as_str().unwrap_or_default().split_whitespace().map(str::to_string).collect();
+    for h in hosts {
+        if !allowed.iter().any(|a| a == h) {
+            allowed.push(h.to_string());
+        }
+    }
+    ureq::put(&format!("{MM}/api/v4/config/patch"))
+        .set("Authorization", &auth)
+        .send_json(json!({ "ServiceSettings": { "AllowedUntrustedInternalConnections": allowed.join(" ") } }))
+        .context("Mattermost config patch")?;
+    println!("  allowed: {}", allowed.join(" "));
+    Ok(())
 }
 
 /// `<user>:<salt hex>:<argon2id hex>`, the format the auditor reads (no `$`, so .env stays literal).

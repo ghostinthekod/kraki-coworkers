@@ -143,6 +143,8 @@ How we build the coworker platform described in [architecture.html](architecture
 
 **Done when:** **E1–E3** and **P6** pass.
 
+**Status (2026-11-14): built.** `propose_ticket`, the approval card, the gateway's `/approvals`, filing as the coworker's own Redmine user. Checked by `cargo xtask smoke-writes` and eval cases E1–E3, P6 (ticket P5-01).
+
 ## Phase 6: Production path (documented, mostly not built)
 
 - **Web console with Keycloak sign-in** (ADR 0004).

@@ -57,6 +57,7 @@ cargo xtask bootstrap            # per-system keys for the MCP servers, plus the
 cargo xtask redteam run          # the pinned red-team suite (36 attacks), graded by code
 cargo xtask smoke                # 6 questions posted to @kraki in Mattermost as real users, answers checked
 cargo xtask smoke-setup          # /kraki create, edit, scope, pause, delete through real Mattermost; token refusals
+cargo xtask smoke-writes         # @kraki drafts a ticket; only the asker can approve; filed in Redmine as Kraki; reject files nothing
 cargo xtask smoke-audit          # 3 refused questions by one person give one alert (channel and page); no content stored
 cargo xtask audit --requester lee.kowalski --since 1d   # the audit log, read-only
 cargo xtask down                 # stop everything (--volumes also resets the seed and Langfuse)

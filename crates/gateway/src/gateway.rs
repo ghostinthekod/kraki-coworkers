@@ -178,6 +178,11 @@ pub async fn handle(State(state): State<AppState>, headers: HeaderMap, Json(req)
             }
             .instrument(span.clone())
             .await;
+            // A checked draft becomes a stored proposal, waiting for the requester (phase 5).
+            let result = match (&result.outcome, name.as_str()) {
+                (Outcome::Ok(draft), "propose_ticket") => crate::approvals::propose(&state, &claims, trace_id.clone(), draft).instrument(span.clone()).await,
+                _ => result,
+            };
             span.set_attribute("coworker.outcome", result.kind());
             // What the gateway passed on and what it returned after post-processing (Langfuse Input/Output).
             coworker_core::telemetry::record_io(&span, &json!({ "tool": name, "arguments": args }), &result.to_model_message());
@@ -227,7 +232,7 @@ mod tests {
             email: Some("lee.kowalski@foo.example".into()),
             act: "eng-api-gateway".into(),
             config_version: 2,
-            scope: Scope { gitea: true, bookstack: true, redmine_projects: vec!["eng".into()], mattermost_channels: vec!["eng-all".into()] },
+            scope: Scope { gitea: true, bookstack: true, redmine_projects: vec!["eng".into()], mattermost_channels: vec!["eng-all".into()], propose_tickets: false },
             audience: Audience { kind: "channel".into(), channel: Some(channel.into()), channel_type: Some("O".into()) },
             home_channel: "team-eng-api-gateway".into(),
             freshness_threshold_days: 365,

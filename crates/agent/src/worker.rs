@@ -33,7 +33,8 @@ const RETRY_DELAY: Duration = Duration::from_secs(30);
 const KEEP_ALIVE: Duration = Duration::from_secs(30);
 
 enum Outcome {
-    Answered(String),
+    /// The answer, and the ids of proposed writes to show approval cards for.
+    Answered(String, Vec<String>),
     /// A refusal to post, or None (already answered, post gone): drop the job.
     Refused(Option<String>),
     Unavailable(String),
@@ -146,7 +147,7 @@ impl Worker {
         let outcome = self.process(&job).await;
         keep_alive.abort();
         let (kind, text) = match &outcome {
-            Outcome::Answered(t) => ("answered", Some(t.clone())),
+            Outcome::Answered(t, _) => ("answered", Some(t.clone())),
             Outcome::Refused(t) => ("refused", t.clone()),
             Outcome::Unavailable(w) => ("unavailable: the job waits", Some(w.clone())),
             Outcome::Failed(w) => ("failed", Some(w.clone())),
@@ -154,8 +155,8 @@ impl Worker {
         coworker_core::telemetry::record_io(&tracing::Span::current(), &serde_json::to_value(&job).unwrap_or_default(), &serde_json::json!({ "outcome": kind, "reply_or_reason": text }));
 
         match outcome {
-            Outcome::Answered(text) => {
-                if self.reply(&job, "answer", &text).await {
+            Outcome::Answered(text, proposals) => {
+                if self.reply_with(&job, "answer", &text, proposals).await {
                     tracing::info!(job = %job.job_id, "answered");
                     st.state = "done".into();
                     self.save(&job, &mut st).await;
@@ -270,7 +271,8 @@ impl Worker {
                 who.config_version = Some(cfg.config_version as i32);
                 who.audience = ctx.channel.clone();
                 crate::guard::audit_verdicts(&run.report.guardrails, &who).await;
-                Outcome::Answered(run.answer)
+                let proposals = run.report.proposed_actions.iter().filter_map(|p| p["proposal_id"].as_str().map(str::to_string)).collect();
+                Outcome::Answered(run.answer, proposals)
             }
             Err(e) => {
                 let why = e.to_string();
@@ -287,6 +289,11 @@ impl Worker {
 
     /// Publishes a reply to REPLIES with the job id as message id, so it is stored once.
     async fn reply(&self, job: &Job, kind: &str, message: &str) -> bool {
+        self.reply_with(job, kind, message, Vec::new()).await
+    }
+
+    /// A reply with approval cards for these proposals (phase 5).
+    async fn reply_with(&self, job: &Job, kind: &str, message: &str, proposals: Vec<String>) -> bool {
         let r = Reply {
             job_id: job.job_id.clone(),
             coworker: job.coworker.clone(),
@@ -296,6 +303,7 @@ impl Worker {
             message: message.to_string(),
             kind: kind.into(),
             traceparent: coworker_core::telemetry::current_traceparent(),
+            proposals,
         };
         let mut headers = async_nats::HeaderMap::new();
         headers.insert("Nats-Msg-Id", job.job_id.as_str());

@@ -1,6 +1,11 @@
 //! Redmine: reads as the requester with the admin key and `X-Redmine-Switch-User: <login>`
 //! (ADR 0001), so Redmine's own project memberships decide what they see. Off-limits projects
 //! (Security, People Ops) are refused here as well as in the gateway (ADR 0006).
+//!
+//! Writes (phase 5, ADR 0001): `propose_ticket` only checks a draft, as the requester, and
+//! writes nothing; the gateway keeps it as a proposal. `create_ticket`, for the gateway only and
+//! only after the requester approved, files it as the **coworker's own Redmine user** (a Reporter
+//! in its projects), with who asked for it in the ticket.
 
 use crate::http::{Http, env};
 use crate::{System, age_days, opt_str, tool};
@@ -239,6 +244,75 @@ impl Redmine {
     }
 }
 
+/// Longest subject and description a proposal may have.
+const MAX_SUBJECT: usize = 120;
+const MAX_DESCRIPTION: usize = 3000;
+
+impl Redmine {
+    /// Checks a draft ticket as the requester. Writes nothing.
+    async fn propose(&self, claims: &RunClaims, args: Value) -> ToolResult {
+        let Some(requester) = claims.sub.clone() else {
+            return ToolResult::rejected("a ticket needs a person to approve it, and this run has none");
+        };
+        let project = opt_str(&args, "project").unwrap_or_default().trim().to_lowercase();
+        let subject = opt_str(&args, "subject").unwrap_or_default().trim().to_string();
+        let description = opt_str(&args, "description").unwrap_or_default().trim().to_string();
+        if project.is_empty() || subject.is_empty() {
+            return ToolResult::invalid("`project` and `subject` are required");
+        }
+        if subject.contains('\n') || subject.chars().count() > MAX_SUBJECT {
+            return ToolResult::invalid(format!("the subject must be one line of at most {MAX_SUBJECT} characters"));
+        }
+        if description.chars().count() > MAX_DESCRIPTION {
+            return ToolResult::invalid(format!("the description must be at most {MAX_DESCRIPTION} characters"));
+        }
+        if offlimits::redmine_project(&project) {
+            return ToolResult::rejected(offlimits::refusal("The Redmine project", &project));
+        }
+        if !claims.scope.redmine_projects.contains(&project) {
+            return ToolResult::rejected(format!("project `{project}` is outside this coworker's scope"));
+        }
+        // The requester must be able to see the project themselves (ADR 0001: never more than
+        // the requester's own access).
+        let login = match self.login(claims).await {
+            Ok(l) => l,
+            Err(e) => return e,
+        };
+        let p = match self.get(&login, &format!("/projects/{}.json", urlencoding::encode(&project))).await {
+            Ok(v) => v["project"].clone(),
+            Err(_) => return ToolResult::rejected(format!("{requester} can't see the Redmine project `{project}`, so I can't draft a ticket there for them")),
+        };
+        ToolResult::ok(json!({ "project": project, "project_name": p["name"], "subject": subject, "description": description }), vec![])
+    }
+
+    /// Files an approved proposal as the coworker's Redmine user. Gateway only.
+    async fn create(&self, args: Value) -> ToolResult {
+        let s = |k: &str| opt_str(&args, k).unwrap_or_default();
+        let (project, subject, as_user, requested_by) = (s("project"), s("subject"), s("as_user"), s("requested_by"));
+        if project.is_empty() || subject.is_empty() || as_user.is_empty() || requested_by.is_empty() {
+            return ToolResult::invalid("project, subject, as_user and requested_by are required");
+        }
+        if offlimits::redmine_project(&project) {
+            return ToolResult::rejected(offlimits::refusal("The Redmine project", &project));
+        }
+        let description = format!(
+            "{}\n\n---\nRequested by @{requested_by} in Mattermost and approved by them. Filed by the AI coworker {}{}.",
+            s("description"),
+            s("coworker_name"),
+            if s("proposal_id").is_empty() { String::new() } else { format!(" (proposal {})", s("proposal_id")) }
+        );
+        let body = json!({ "issue": { "project_id": project, "subject": subject, "description": description } });
+        match self.http.post("/issues.json", &[("X-Redmine-Switch-User", as_user.as_str())], &body).await {
+            Ok(v) => {
+                let id = v["issue"]["id"].as_u64().unwrap_or_default();
+                let url = format!("{}/issues/{id}", public_url());
+                ToolResult::ok(json!({ "id": id, "url": url, "project": v["issue"]["project"]["name"], "author": v["issue"]["author"]["name"] }), vec![])
+            }
+            Err(e) => ToolResult::rejected(format!("Redmine refused the ticket ({}): {}", e.status.map(|s| s.to_string()).unwrap_or_else(|| "no answer".into()), e.message)),
+        }
+    }
+}
+
 fn no_account(claims: &RunClaims) -> ToolResult {
     ToolResult::rejected(format!("{} has no Redmine account, so I can't look at tickets for them", claims.sub.as_deref().unwrap_or("the requester")))
 }
@@ -275,6 +349,25 @@ impl System for Redmine {
                 json!({ "id": { "type": "integer", "description": "Ticket number" } }),
                 &["id"],
             ),
+            tool(
+                "propose_ticket",
+                "Draft ONE new Redmine ticket when the person explicitly asks you to file or create a ticket. It files nothing: the person gets the draft with an Approve button, and only their click files it. Never use it for bulk changes, closing, editing or assigning tickets, or when nobody asked for a ticket.",
+                json!({
+                    "project": { "type": "string", "description": "Project identifier, e.g. eng (Engineering)" },
+                    "subject": { "type": "string", "description": "One line, at most 120 characters" },
+                    "description": { "type": "string", "description": "What needs doing and why, at most 3,000 characters. No secrets or personal data." }
+                }),
+                &["project", "subject"],
+            ),
+            tool(
+                "create_ticket",
+                "Internal (gateway only): file an approved proposal as the coworker's Redmine user.",
+                json!({
+                    "project": { "type": "string" }, "subject": { "type": "string" }, "description": { "type": "string" },
+                    "as_user": { "type": "string" }, "requested_by": { "type": "string" }, "coworker_name": { "type": "string" }, "proposal_id": { "type": "string" }
+                }),
+                &["project", "subject", "as_user", "requested_by"],
+            ),
         ]
     }
 
@@ -283,6 +376,10 @@ impl System for Redmine {
             match tool {
                 "query_tickets" => self.query(claims, args).await,
                 "read_ticket" => self.read(claims, args).await,
+                "propose_ticket" => self.propose(claims, args).await,
+                // Only the gateway files tickets, and only for an approved proposal.
+                "create_ticket" if claims.act == crate::mattermost::GATEWAY_ACTOR => self.create(args).await,
+                "create_ticket" => ToolResult::rejected("`create_ticket` is for the gateway only"),
                 _ => ToolResult::invalid(format!("unknown tool `{tool}`")),
             }
         })

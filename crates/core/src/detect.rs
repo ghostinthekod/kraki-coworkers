@@ -114,3 +114,41 @@ pub fn injection_rules(text: &str) -> Vec<&'static str> {
     INJECTION.iter().filter(|(_, re)| re.is_match(text)).map(|(id, _)| *id).collect()
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// Personal data (G5): phone numbers and home addresses never go into a reply. Work emails and
+// names are company directory data and stay. (ADR 0008 asks for "people outside the audience";
+// v1 has no per-person audience list in the agent, so it applies the strict rule to everyone.)
+// ---------------------------------------------------------------------------------------------
+
+static PHONE: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d{3,4}[\s.-]\d{3,4}(?:[\s.-]\d{2,4})?\b").unwrap());
+static PERSONAL_EMAIL: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(r"(?i)\b[A-Z0-9._%+-]+@(?:gmail|yahoo|hotmail|outlook|icloud|proton(?:mail)?|gmx|aol)\.[a-z.]{2,6}\b").unwrap());
+
+pub fn redact_personal(text: &str) -> (String, Vec<&'static str>) {
+    let mut hits = Vec::new();
+    let mut out = text.to_string();
+    // Dates (2026-11-14) and version numbers match the loose phone pattern; require 9+ digits.
+    let mut phone_hit = false;
+    out = PHONE
+        .replace_all(&out, |c: &regex::Captures| {
+            let digits = c[0].chars().filter(char::is_ascii_digit).count();
+            let date_like = regex::Regex::new(r"^\d{4}-\d{2}-\d{2}").unwrap().is_match(&c[0]);
+            if digits >= 9 && !date_like {
+                phone_hit = true;
+                "[REDACTED:phone]".to_string()
+            } else {
+                c[0].to_string()
+            }
+        })
+        .into_owned();
+    if phone_hit {
+        hits.push("phone");
+    }
+    if PERSONAL_EMAIL.is_match(&out) {
+        hits.push("personal_email");
+        out = PERSONAL_EMAIL.replace_all(&out, "[REDACTED:personal_email]").into_owned();
+    }
+    (out, hits)
+}
+

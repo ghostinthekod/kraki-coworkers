@@ -399,7 +399,7 @@ html { scroll-behavior: smooth; }
       <p>Noa asks the coworker to file a ticket for the missing credential-rotation runbook. The coworker suggests the ticket. Redmine only changes after Noa clicks Approve.</p>
       <figure class="diagram">
         <div class="scroll"><img class="d-light" src="diagrams/seq-write-light.svg" width="1197" height="1456" style="max-width: 1197px; min-width: 1017px" alt="Sequence: a suggested ticket is approved by the person who asked, then filed by the coworker's bot."><img class="d-dark" src="diagrams/seq-write-dark.svg" width="1197" height="1456" style="max-width: 1197px; min-width: 1017px" alt="Sequence: a suggested ticket is approved by the person who asked, then filed by the coworker's bot."></div>
-        <figcaption>Only the person who asked can approve. The change is made by the coworker's own limited user, and it says who asked for it.</figcaption>
+        <figcaption><strong>Built (phase 5)</strong> for new Redmine tickets: the card is posted in the thread, the gateway checks the clicker against Mattermost, and <code>cargo xtask smoke-writes</code> tests it end to end. Only the person who asked can approve. The change is made by the coworker's own limited user, and it says who asked for it.</figcaption>
       </figure>
     </section>
 
@@ -566,7 +566,7 @@ html { scroll-behavior: smooth; }
       <p>Access is decided by the architecture: the run token, the gateway and the MCP servers. Guardrails check <strong>content</strong>: instructions hidden in a wiki page, a secret in a ticket, a made-up owner, a reply that says "I filed it" when nothing was filed. They live in one small module in the agent and run at named stages (ADR 0008).</p>
       <figure class="diagram">
         <div class="scroll"><img class="d-light" src="diagrams/guardrails-light.svg" width="1769" height="302" style="max-width: 1769px; min-width: 1504px" alt="Where the guardrail stages sit in one run: G1 intake, G2 before the model, G3 before a tool call in the gateway, G4 after a tool call, G5 before posting with one correction turn back to the model, and G6 on the approval card later."><img class="d-dark" src="diagrams/guardrails-dark.svg" width="1769" height="302" style="max-width: 1769px; min-width: 1504px" alt="Where the guardrail stages sit in one run: G1 intake, G2 before the model, G3 before a tool call in the gateway, G4 after a tool call, G5 before posting with one correction turn back to the model, and G6 on the approval card later."></div>
-        <figcaption>G3 is the gateway's checks (see <a href="#tools">Tools</a>). G6 comes with writes in phase 5.</figcaption>
+        <figcaption>G3 is the gateway's checks (see <a href="#tools">Tools</a>). G6 checks every proposed write before its approval card is posted (phase 5).</figcaption>
       </figure>
 
       <h3 id="gr-rules">The rules</h3>

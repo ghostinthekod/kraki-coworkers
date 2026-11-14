@@ -37,7 +37,7 @@ pub const COMPOSE_INSTRUCTION: &str = "Write your final reply to the person now,
 - answer: the reply in Markdown, short and direct, without URLs (links are added from the sources). Say when a source is out of date. If the question needs a system you can't see (dashboards, Looker, calendars) or asks you to do something outside chat (cover a shift or queue), start with \"I can't\", and say why.
 - cited_sources: the `id` of every source from the tool results that your answer relies on. Use only ids that appear in tool results.
 - named_entities: every team, person and ticket id your answer names.
-- needs_approval: false (you can't write anything yet).";
+- needs_approval: true only if you drafted a ticket with propose_ticket in this run (it waits for the person's approval); otherwise false.";
 
 /// Parses the model's output: the envelope JSON, also inside a ```json fence. `None` when it is
 /// not an envelope or the answer is empty.

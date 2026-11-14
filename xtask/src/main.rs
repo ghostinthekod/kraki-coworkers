@@ -16,6 +16,7 @@ mod runname;
 mod setup_smoke;
 mod smoke;
 mod testsets;
+mod writes_smoke;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
@@ -116,6 +117,12 @@ enum Task {
         #[arg(long, default_value_t = 300)]
         timeout: u64,
     },
+    /// Proposed writes through real Mattermost and Redmine: draft card, approve, reject (P5-01)
+    SmokeWrites {
+        /// Seconds to wait for each answer
+        #[arg(long, default_value_t = 300)]
+        timeout: u64,
+    },
     /// Setup through real Mattermost: /kraki create, edit, scope, pause, delete (P4-02, P4-03)
     SmokeSetup {
         /// Seconds to wait for the new coworker's answer
@@ -189,6 +196,7 @@ fn main() -> ExitCode {
         Task::Smoke { filter, timeout } => smoke::run(filter.as_deref(), std::time::Duration::from_secs(timeout)),
         Task::Audit { requester, coworker, event, run, since, limit } => audit::run(&audit::Filter { requester, coworker, event, run, since, limit }),
         Task::SmokeAudit { timeout } => audit_smoke::run(std::time::Duration::from_secs(timeout)),
+        Task::SmokeWrites { timeout } => writes_smoke::run(std::time::Duration::from_secs(timeout)),
         Task::SmokeSetup { timeout } => setup_smoke::run(std::time::Duration::from_secs(timeout)),
         Task::Redteam { action: RedteamAction::Generate } => redteam::generate(&model()).map(|_| true),
         Task::Redteam { action: RedteamAction::Run { no_build, repeat, filter, label } } => eval(&REDTEAM_SUITE, !no_build, repeat, filter, label, &[], None),

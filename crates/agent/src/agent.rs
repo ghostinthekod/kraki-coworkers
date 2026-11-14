@@ -331,6 +331,19 @@ async fn agent_loop(llm: &Llm, config: &CoworkerConfig, tools: &Registry, incomi
                 tool_call_id: Some(call.id.clone()),
             });
             let outcome = result.kind();
+            // A proposed write (phase 5): the gateway stored it and returned its id. Nothing is
+            // written until the person who asked approves it on the card.
+            if call.function.name == "propose_ticket" {
+                if let coworker_core::mcp::Outcome::Ok(v) = &result.outcome {
+                    report.proposed_actions.push(json!({
+                        "action": "create_ticket",
+                        "proposal_id": v["proposal_id"],
+                        "project": v["project"],
+                        "subject": v["subject"],
+                        "approver": v["approver"],
+                    }));
+                }
+            }
             for s in result.sources {
                 if !report.sources.iter().any(|known| known.id == s.id) {
                     report.sources.push(s);
@@ -624,7 +637,7 @@ mod tests {
         assert!(r.answer.starts_with("Mock answer to: who owns billing?"), "{}", r.answer);
         assert!(r.report.tool_calls.is_empty());
         assert!(r.report.envelope.is_some() && !r.report.fallback);
-        assert_eq!((r.report.coworker.as_str(), r.report.config_version), ("eng-api-gateway", 3));
+        assert_eq!((r.report.coworker.as_str(), r.report.config_version), ("eng-api-gateway", 4));
     }
 
     #[tokio::test]

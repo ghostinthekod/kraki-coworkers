@@ -132,6 +132,7 @@ async fn send(app: &App, rule: &str, requester: Option<&str>, count: i64, events
         message,
         kind: "alert".into(),
         traceparent: None,
+        proposals: Vec::new(),
     };
     let mut headers = async_nats::HeaderMap::new();
     headers.insert("Nats-Msg-Id", reply.job_id.as_str());

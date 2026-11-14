@@ -10,6 +10,7 @@
 //!   and writes one audit line per call.
 
 mod gateway;
+mod approvals;
 mod tokens;
 mod worker_login;
 
@@ -33,11 +34,15 @@ pub struct AppState {
     pub queue: Option<Arc<Queue>>,
     /// Coworker configs (ADR 0007): the store in NATS, or the seeds without NATS_URL.
     pub configs: coworker_core::config_store::Configs,
+    /// Proposals made per run (phase 5: at most approvals::MAX_PER_RUN).
+    pub proposals_per_run: Arc<tokio::sync::Mutex<HashMap<String, u32>>>,
 }
 
 pub struct Queue {
     pub post_tokens: coworker_core::queue::async_nats::jetstream::kv::Store,
     pub job_status: coworker_core::queue::async_nats::jetstream::kv::Store,
+    /// Proposed writes waiting for, or past, their approval (phase 5).
+    pub proposals: coworker_core::queue::async_nats::jetstream::kv::Store,
 }
 
 async fn connect_queue() -> anyhow::Result<Option<Arc<Queue>>> {
@@ -52,7 +57,7 @@ async fn connect_queue() -> anyhow::Result<Option<Arc<Queue>>> {
         let b = b.to_string();
         async move { js.get_key_value(&b).await.map_err(|e| anyhow::anyhow!("bucket {b}: {e}")) }
     };
-    Ok(Some(Arc::new(Queue { post_tokens: kv(coworker_core::queue::POST_TOKENS).await?, job_status: kv(coworker_core::queue::JOB_STATUS).await? })))
+    Ok(Some(Arc::new(Queue { post_tokens: kv(coworker_core::queue::POST_TOKENS).await?, job_status: kv(coworker_core::queue::JOB_STATUS).await?, proposals: kv(coworker_core::queue::PROPOSALS).await? })))
 }
 
 pub const SYSTEMS: &[&str] = &["gitea", "redmine", "bookstack", "mattermost"];
@@ -61,7 +66,7 @@ pub const SYSTEMS: &[&str] = &["gitea", "redmine", "bookstack", "mattermost"];
 pub fn system_of(tool: &str) -> Option<&'static str> {
     Some(match tool {
         "who_owns" | "find_runbook" | "list_repo_files" | "read_repo_file" | "list_prs" => "gitea",
-        "query_tickets" | "read_ticket" => "redmine",
+        "query_tickets" | "read_ticket" | "propose_ticket" => "redmine",
         "search_docs" | "read_doc" => "bookstack",
         "read_channel" => "mattermost",
         _ => return None,
@@ -84,6 +89,7 @@ async fn main() -> anyhow::Result<()> {
         worker_login: worker_login::WorkerLogin::from_env(reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build()?).map(Arc::new),
         queue: connect_queue().await?,
         configs: coworker_core::config_store::Configs::from_env().await?,
+        proposals_per_run: Default::default(),
     };
     // Audit events (ADR 0013): every token and tool call. Off without NATS (unit tests only).
     coworker_core::audit::init(if std::env::var("NATS_URL").map(|v| v.is_empty()).unwrap_or(true) { None } else { Some(coworker_core::queue::connect().await?) });
@@ -102,6 +108,8 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/tokens", post(tokens::issue))
         .route("/mcp", post(gateway::handle))
+        // Approve / Reject on a proposal card; Mattermost calls it (phase 5).
+        .route("/approvals", post(approvals::decide))
         .route("/healthz", get(|| async { "ok" }))
         .with_state(state)
 }
@@ -132,6 +140,7 @@ mod tests {
             worker_login: None,
             queue: None,
             configs: coworker_core::config_store::Configs::Seeds,
+            proposals_per_run: Default::default(),
         };
         let claims = RunClaims {
             sub: Some("lee.kowalski".into()),

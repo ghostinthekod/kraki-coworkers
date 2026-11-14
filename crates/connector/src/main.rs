@@ -524,6 +524,10 @@ impl Connector {
                     let _ = msg.ack_with(async_nats::jetstream::AckKind::Nak(Some(Duration::from_secs(10)))).await;
                     continue;
                 }
+                // Approval cards for the writes this run proposed (phase 5), in the same thread.
+                for id in &reply.proposals {
+                    self.post_card(bot, &reply, id).await;
+                }
                 st.replied = true;
                 st.updated_ms = queue::now_ms();
                 queue::put_status(&self.status, &reply.job_id, &st).await;
@@ -534,6 +538,24 @@ impl Connector {
                 tracing::info!(job = %reply.job_id, kind = %reply.kind, "reply posted");
                 let _ = msg.ack().await;
             }
+        }
+    }
+
+    /// An approval card: the draft, and Approve / Reject buttons that Mattermost sends to the
+    /// gateway, which checks that the clicker is the person who asked (ADR 0001).
+    async fn post_card(&self, bot: &Bot, reply: &Reply, id: &str) {
+        let Ok(store) = self.js.get_key_value(queue::PROPOSALS).await else { return };
+        let Some(p) = store.get(id).await.ok().flatten().and_then(|b| serde_json::from_slice::<queue::Proposal>(&b).ok()) else {
+            tracing::warn!(proposal = id, "no such proposal; no card");
+            return;
+        };
+        let url = std::env::var("APPROVALS_URL").unwrap_or_else(|_| "http://gateway:8080/approvals".into());
+        let action = |label: &str, decision: &str, style: &str| json!({ "id": decision, "name": label, "style": style, "integration": { "url": url, "context": { "proposal": p.id, "decision": decision } } });
+        let props = json!({ "attachments": [{ "actions": [action("Approve", "approve", "primary"), action("Reject", "reject", "danger")] }] });
+        let body = json!({ "channel_id": reply.channel_id, "root_id": reply.root_id, "message": p.card_text(), "props": props });
+        match self.mm_send(bot, reqwest::Method::POST, "/api/v4/posts", Some(body)).await {
+            Ok(_) => tracing::info!(proposal = id, "approval card posted"),
+            Err(e) => tracing::warn!(proposal = id, error = %e, "couldn't post the approval card"),
         }
     }
 

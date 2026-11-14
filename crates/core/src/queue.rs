@@ -176,11 +176,16 @@ pub fn now_ms() -> i64 {
 
 /// Connects to NATS (NATS_URL), retrying while it starts up.
 pub async fn connect() -> anyhow::Result<jetstream::Context> {
+    Ok(jetstream::new(connect_client().await?))
+}
+
+/// The plain NATS connection, for core NATS subjects such as progress steps (ADR 0016).
+pub async fn connect_client() -> anyhow::Result<async_nats::Client> {
     let url = std::env::var("NATS_URL").unwrap_or_else(|_| "nats://nats:4222".into());
     let mut wait = Duration::from_millis(500);
     loop {
         match async_nats::connect(&url).await {
-            Ok(client) => return Ok(jetstream::new(client)),
+            Ok(client) => return Ok(client),
             Err(e) if wait < Duration::from_secs(20) => {
                 tracing::warn!(url, error = %e, "NATS not reachable yet; retrying");
                 tokio::time::sleep(wait).await;

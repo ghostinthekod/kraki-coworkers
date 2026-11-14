@@ -47,6 +47,8 @@ struct Worker {
     gateway: String,
     login: KeycloakLogin,
     js: jetstream::Context,
+    /// Plain NATS, for progress steps (ADR 0016).
+    nats: async_nats::Client,
     status: async_nats::jetstream::kv::Store,
     configs: Configs,
     /// Fetching pauses until then (circuit breaker after an outage).
@@ -56,7 +58,8 @@ struct Worker {
 pub async fn run(llm: Llm) -> anyhow::Result<()> {
     let gateway = std::env::var("GATEWAY_URL").map_err(|_| anyhow::anyhow!("GATEWAY_URL is required for a worker"))?.trim_end_matches('/').to_string();
     let login = KeycloakLogin::from_env()?;
-    let js = queue::connect().await?;
+    let nats = queue::connect_client().await?;
+    let js = jetstream::new(nats.clone());
     queue::setup(&js).await?;
     let status = js.get_key_value(queue::JOB_STATUS).await.map_err(|e| anyhow::anyhow!("{e}"))?;
     let consumer: PullConsumer = js.get_stream(queue::RUNS).await.map_err(|e| anyhow::anyhow!("{e}"))?.get_consumer(queue::WORKERS).await.map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -64,7 +67,7 @@ pub async fn run(llm: Llm) -> anyhow::Result<()> {
     let http = reqwest::Client::builder().timeout(Duration::from_secs(90)).build()?;
     let configs = Configs::open(&js).await?;
     coworker_core::audit::init(Some(js.clone()));
-    let w = Arc::new(Worker { llm, http, gateway, login, js, status, configs, paused_until: Mutex::new(None) });
+    let w = Arc::new(Worker { llm, http, gateway, login, js, nats, status, configs, paused_until: Mutex::new(None) });
     let slots = Arc::new(Semaphore::new(parallel));
     tracing::info!(parallel, "agent worker taking jobs");
     loop {
@@ -257,7 +260,15 @@ impl Worker {
             messages.push(Message::text("user", t));
         }
         messages.push(Message::text("user", question));
-        match agent::run(&self.llm, &cfg, &tools, &ctx, messages, Some(&job.root_id), tracing::Span::current().context()).await {
+        let (progress, publishing) = self.progress(job);
+        let report = move |label: &'static str| {
+            let _ = progress.send(label);
+        };
+        let result = agent::run(&self.llm, &cfg, &tools, &ctx, messages, Some(&job.root_id), tracing::Span::current().context(), Some(&report)).await;
+        drop(report);
+        // Steps before the reply: the publisher has sent them all once its channel is closed.
+        let _ = tokio::time::timeout(Duration::from_secs(1), publishing).await;
+        match result {
             // A tool call the audit log couldn't record wasn't made (ADR 0013): try the job later.
             Ok(_) if gw.audit_failed() => Outcome::Unavailable("the audit log is unavailable".into()),
             Ok(run) => {
@@ -285,6 +296,32 @@ impl Worker {
                 }
             }
         }
+    }
+
+    /// Where a run's steps go (ADR 0016): a channel, and a task that publishes them in order to
+    /// `progress.<coworker>` on core NATS. Fire and forget: a failed publish is logged at debug
+    /// level and never slows or fails the run. The task ends when the sender is dropped.
+    fn progress(&self, job: &Job) -> (tokio::sync::mpsc::UnboundedSender<&'static str>, tokio::task::JoinHandle<()>) {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<&'static str>();
+        let (nats, job_id, coworker) = (self.nats.clone(), job.job_id.clone(), job.coworker.clone());
+        let task = tokio::spawn(async move {
+            let mut seq = 0u32;
+            while let Some(label) = rx.recv().await {
+                // Steps that came in while the last one was being sent: only the latest counts.
+                let mut label = label;
+                while let Ok(newer) = rx.try_recv() {
+                    label = newer;
+                    seq += 1;
+                }
+                seq += 1;
+                let step = coworker_core::progress::Step { job_id: job_id.clone(), coworker: coworker.clone(), label: label.into(), seq, at_ms: queue::now_ms() };
+                if let Err(e) = nats.publish(step.subject(), serde_json::to_vec(&step).unwrap_or_default().into()).await {
+                    tracing::debug!(job = %job_id, error = %e, "couldn't publish a progress step");
+                }
+            }
+            let _ = nats.flush().await;
+        });
+        (tx, task)
     }
 
     /// Publishes a reply to REPLIES with the job id as message id, so it is stored once.

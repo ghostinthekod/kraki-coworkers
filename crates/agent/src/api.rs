@@ -203,7 +203,7 @@ async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Jso
         let at = messages.iter().rposition(|m| m.role == "user").unwrap_or(messages.len());
         messages.insert(at, Message::text("user", t));
     }
-    match agent::run(&state.llm, &cfg, &tools, &ctx, messages, conversation_id.as_deref(), parent).await {
+    match agent::run(&state.llm, &cfg, &tools, &ctx, messages, conversation_id.as_deref(), parent, None).await {
         Ok(run) => {
             // A tool call the audit log couldn't record wasn't made: no answer from a partial run.
             if gw.as_ref().is_some_and(|g| g.audit_failed()) {

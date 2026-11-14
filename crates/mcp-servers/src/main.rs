@@ -191,6 +191,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_advertised_tool_has_a_progress_label() {
+        // Placeholder credentials: building a server makes no request.
+        for k in ["BOOKSTACK_TOKEN_ID", "BOOKSTACK_TOKEN_SECRET", "GITEA_TOKEN", "MATTERMOST_TOKEN", "REDMINE_API_KEY"] {
+            // SAFETY: tests in this module only read these variables, and set the same values.
+            unsafe { std::env::set_var(k, "test") };
+        }
+        let systems: Vec<Box<dyn System>> = vec![
+            Box::new(bookstack::BookStack::from_env().unwrap()),
+            Box::new(gitea::Gitea::from_env().unwrap()),
+            Box::new(mattermost::Mattermost::from_env().unwrap()),
+            Box::new(redmine::Redmine::from_env().unwrap()),
+        ];
+        let missing: Vec<String> = systems.iter().flat_map(|s| s.tools()).map(|t| t.name).filter(|n| !coworker_core::progress::has_label(n)).collect();
+        assert!(missing.is_empty(), "tools with no progress label in coworker_core::progress: {missing:?}");
+    }
+
+    #[test]
     fn epoch_milliseconds_become_utc_dates() {
         assert_eq!(utc_from_ms(0), "1970-01-01 00:00 UTC");
         assert_eq!(utc_from_ms(1_790_386_080_000), "2026-09-26 01:28 UTC");

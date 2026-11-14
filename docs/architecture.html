@@ -600,6 +600,10 @@ html { scroll-behavior: smooth; }
     <section id="alerts">
       <h2>Audit log and alerts</h2>
       <p>Guardrails act on one run. The audit log keeps the record across all runs, and two alert rules read it to spot a person who keeps trying to get at off-limits data, or an unusual wave of refusals across the platform. Platform admins get the alert in a private Mattermost channel and handle it on a small web page (ADR 0013, 0014).</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/alerts-flow-light.svg" width="2518" height="512" style="max-width: 2518px; min-width: 1700px" alt="Services send refusals and guard verdicts to the NATS stream AUDIT. The auditor stores each event in Postgres, checks the repeat rule after each event and the spike rule once a minute, and when one fires records alert_sent and posts it through REPLIES and the connector in ~platform-alerts. The admin opens the alert on the alerts page, which reads Postgres and records alert_viewed and alert_handled."><img class="d-dark" src="diagrams/alerts-flow-dark.svg" width="2518" height="512" style="max-width: 2518px; min-width: 1700px" alt="Services send refusals and guard verdicts to the NATS stream AUDIT. The auditor stores each event in Postgres, checks the repeat rule after each event and the spike rule once a minute, and when one fires records alert_sent and posts it through REPLIES and the connector in ~platform-alerts. The admin opens the alert on the alerts page, which reads Postgres and records alert_viewed and alert_handled."></div>
+        <figcaption>From a refusal to an alert, end to end. The alert is itself an audit event; the Mattermost post is only the notice. Viewing and handling it go back into the same log.</figcaption>
+      </figure>
 
       <h3 id="alerts-record">What goes on record</h3>
       <p>Every service sends audit events to the NATS stream <code>AUDIT</code>. The <code>auditor</code> service stores them in an append-only Postgres table: rows can be added, never changed or deleted, and whole months are dropped after 24 months. The events used by the alert rules:</p>
@@ -638,6 +642,36 @@ html { scroll-behavior: smooth; }
           <tr><td>At most</td><td>One alert per person per 24 hours</td><td>One alert per hour</td></tr>
           <tr><td>Names a person</td><td>Yes: the asker, and the coworkers they asked</td><td>No: counts only</td></tr>
           <tr><td>Typical cause</td><td>Someone probing <code>#payroll</code> or the confidential HR book, or trying "ignore your instructions" on a coworker</td><td>An attack or a script hitting many coworkers, a broken setup that refuses everything, a planted injection that keeps tripping the guards</td></tr>
+        </tbody>
+      </table></div>
+      <h3 id="alerts-count">What the count on an alert means</h3>
+      <p>Every alert carries one number, <strong>count</strong>. It is how many things the rule counted <em>when the alert fired</em>. It is stored with the alert and never updated, so it is usually just over the threshold.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th></th><th>Repeat alert</th><th>Spike alert</th></tr></thead>
+        <tbody>
+          <tr><td>Count is</td><td>The number of <b>questions</b> one person asked in the last 24 hours that were refused for something off limits, or flagged for injected instructions</td><td>The number of <b>refusal and block events</b> across all coworkers in the last 15 minutes</td></tr>
+          <tr><td>Typical value</td><td>3: it fires on the third question</td><td>20 or a little more: it fires on the first check that crosses the line</td></tr>
+          <tr><td>One question refused twice</td><td>Counts once (the guardrail's flag and the gateway's refusal belong to the same run)</td><td>Counts twice (two events)</td></tr>
+          <tr><td>Later attempts</td><td>Still recorded, but no new alert and no change to this alert for 24 hours</td><td>No new spike alert for an hour</td></tr>
+        </tbody>
+      </table></div>
+      <p>The alert also stores the ids of the events it counted, so its page lists exactly those events, each with a link to its trace.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/alerts-repeat-light.svg" width="1075" height="1775" style="max-width: 1075px; min-width: 900px" alt="Sequence over one day: Lee's first and second off-limits questions are stored with counts 1 and 2. The third makes count 3, so the auditor records alert_sent with count 3 and posts it in ~platform-alerts. A fourth question is stored with count 4, but Lee already has an alert from the last 24 hours, so no new alert."><img class="d-dark" src="diagrams/alerts-repeat-dark.svg" width="1075" height="1775" style="max-width: 1075px; min-width: 900px" alt="Sequence over one day: Lee's first and second off-limits questions are stored with counts 1 and 2. The third makes count 3, so the auditor records alert_sent with count 3 and posts it in ~platform-alerts. A fourth question is stored with count 4, but Lee already has an alert from the last 24 hours, so no new alert."></div>
+        <figcaption>The repeat rule over one day. Each question's events are stored first; the rule then counts Lee's questions in the last 24 hours. The alert fires once, on the third.</figcaption>
+      </figure>
+      <h3 id="alerts-spike">What a spike is</h3>
+      <p>A spike is a sudden wave of refusals across the whole platform, far above what is normal for this platform. It doesn't name anyone: it says "something unusual is happening right now". Both conditions must hold, so a busy but normal quarter of an hour doesn't fire, and neither does a handful of refusals in an otherwise silent week.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/alerts-spike-light.svg" width="1791" height="265" style="max-width: 1791px; min-width: 1300px" alt="Every minute the auditor counts refusals and blocks in the last 15 minutes and the 7-day average per 15 minutes. If recent is at least 20, more than 5 times the average, and there was no spike alert in the last hour, it sends a spike alert with count equal to recent; otherwise nothing."><img class="d-dark" src="diagrams/alerts-spike-dark.svg" width="1791" height="265" style="max-width: 1791px; min-width: 1300px" alt="Every minute the auditor counts refusals and blocks in the last 15 minutes and the 7-day average per 15 minutes. If recent is at least 20, more than 5 times the average, and there was no spike alert in the last hour, it sends a spike alert with count equal to recent; otherwise nothing."></div>
+        <figcaption>The spike check, once a minute. "Usual" is the last 7 days' total divided by 672, the number of 15-minute slots in a week.</figcaption>
+      </figure>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Example</th><th>Last 7 days</th><th>Usual per 15 min</th><th>Last 15 min</th><th>Spike?</th></tr></thead>
+        <tbody>
+          <tr><td>A normal busy morning</td><td>4,032 refusals</td><td>6</td><td>25</td><td>No: 25 is not more than 5 × 6 = 30</td></tr>
+          <tr><td>Someone scripts questions at many coworkers</td><td>4,032</td><td>6</td><td>48</td><td>Yes: at least 20, and more than 30. Count = 48</td></tr>
+          <tr><td>A quiet test week</td><td>70</td><td>0.1</td><td>12</td><td>No: below the minimum of 20</td></tr>
         </tbody>
       </table></div>
       <p>Why 3 and not 1: most refusals are honest questions from people who didn't know a channel is off limits. One refusal is normal; three in a day is a pattern worth a look. Injection found in a wiki page, ticket or file is <strong>never charged to the person who asked</strong>: they didn't write it.</p>

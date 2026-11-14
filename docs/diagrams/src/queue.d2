@@ -1,0 +1,26 @@
+shape: sequence_diagram
+
+mm: "Mattermost" {class: ext}
+conn: "Mattermost connector\n(1 active + 1 standby)" {class: core}
+runs: "NATS stream\nRUNS" {class: core}
+w: "Agent worker\n(any of 1..N)" {class: core}
+gw: "Run token service\n+ gateway" {class: core}
+replies: "NATS stream\nREPLIES" {class: core}
+
+mm -> conn: "1  posted event (or catch-up after an outage)" {class: reply}
+conn -> runs: "2  publish job runs.eng-api-gateway.mention\nNats-Msg-Id = post:coworker (repeats dropped)"
+conn -> conn: "3  move cursor only after the publish is confirmed"
+conn -> mm: "4  ⏳ reaction"
+
+wait: "If workers or the gateway are down, the job just waits here" {
+  class: group
+  runs -> w: "5  next job, to whichever worker is free" {class: reply}
+  w -> gw: "6  run token for this post, then tool calls"
+  w -> runs: "7  still working (every 30 s)"
+}
+
+w -> replies: "8  publish reply (message id = job id)"
+w -> runs: "9  ack: job done, removed from RUNS"
+replies -> conn: "10  next reply" {class: reply}
+conn -> mm: "11  post in the thread, ⏳ becomes ✅"
+conn -> replies: "12  ack: reply sent"

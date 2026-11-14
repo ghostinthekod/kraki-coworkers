@@ -3,8 +3,8 @@ direction: down
 prod: "In production: a real person in Mattermost" {
   class: group
   lee: "Lee posts in a channel:\n@eng-bot who owns api-gateway?" {class: ext}
-  mm: "Mattermost\n(Lee signed in himself)" {class: ext}
-  intake: "Event intake + job queue\n(WebSocket, one job per post)" {class: later}
+  mm: "Mattermost\n(Lee signed in)" {class: ext}
+  intake: "Connector + NATS job queue\n(WebSocket, one job per post)" {class: later}
   ask: "Agent asks for a token\nwith the post id only" {class: later}
   check: "Token service reads the post\nfrom Mattermost: author, channel" {class: later}
   lee -> mm

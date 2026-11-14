@@ -6,7 +6,7 @@ post: "Post exists in\nMattermost?" {class: decision}
 who: "Take author and channel\nfrom Mattermost's record" {class: core}
 addr: "Post addresses this coworker?\n@mention, DM to its bot,\nor its thread" {class: decision}
 chan: "Channel allowed?\nin its channels,\nnot off limits" {class: decision}
-fresh: "Recent and\nnot used before?" {class: decision}
+fresh: "At most 24 h old,\nand its job not finished?" {class: decision}
 user: "Author is a person\nwith an email?" {class: decision}
 ok: "Issue the run token\nsub = the post's author" {class: allow}
 
@@ -14,7 +14,7 @@ no1: "401: not a known coworker" {class: refuse}
 no2: "404: no such post" {class: refuse}
 no3: "403: not addressed to\nthis coworker" {class: refuse}
 no4: "403: channel not allowed" {class: refuse}
-no5: "409: replay or stale post" {class: refuse}
+no5: "409: job already done,\nor post too old" {class: refuse}
 no6: "403: bots and system\nposts get no token" {class: refuse}
 
 req -> kc

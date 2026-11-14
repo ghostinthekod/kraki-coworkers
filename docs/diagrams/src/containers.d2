@@ -9,9 +9,9 @@ start: "Where runs start" {
 
 core: "Coworker platform" {
   class: group
-  intake: "Event intake\nbot WebSockets, catch-up" {class: core}
-  queue: "Job queue\none job per post + coworker" {class: queue}
-  runtime: "Agent runtime\nmodel loop per run" {class: core}
+  intake: "Mattermost connector\nbot WebSockets, catch-up,\nposts replies" {class: core}
+  queue: "Job queue: NATS JetStream\none job per post + coworker" {class: queue}
+  runtime: "Agent workers 1..N\nmodel loop per run" {class: core}
   sts: "Run token service\nverifies post, signs token" {class: core}
   setup: "Setup\n/coworker, dialogs" {class: core}
   cfg: "Coworker config\nversioned" {class: store}
@@ -36,6 +36,8 @@ start.wh -> core.intake {class: soon}
 start.sch -> core.queue
 core.intake -> core.queue
 core.queue -> core.runtime
+core.runtime -> core.queue: "replies"
+core.queue -> core.intake: "replies"
 core.runtime -> core.sts: "token"
 core.sts -> core.idmap
 core.sts -> core.cfg

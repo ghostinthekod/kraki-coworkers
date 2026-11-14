@@ -1,6 +1,6 @@
 # Implementation plan
 
-How we build the coworker platform described in [architecture.html](architecture.html) and ADRs 0001–0008, in phases. Each phase ends with something we can run and measure, mostly with the eval suite from [use-cases.md](use-cases.md).
+How we build the coworker platform described in [architecture.html](architecture.html) and ADRs 0001–0009, in phases. Each phase ends with something we can run and measure, mostly with the eval suite from [use-cases.md](use-cases.md).
 
 ## Principles
 
@@ -89,9 +89,10 @@ How we build the coworker platform described in [architecture.html](architecture
 
 **Build:**
 - Bot account and token; one WebSocket per bot; catch-up by fetching posts since the last one seen (ADR 0003).
-- Trigger filter (skip bots, off-limits channels; mention, DM or its thread), job queue in Postgres with duplicates dropped, 👀 reaction.
+- A separate **Mattermost connector** service (ADR 0009): trigger filter (skip bots, off-limits channels; mention, DM or its thread), jobs published to NATS JetStream with duplicates dropped, ⏳ reaction, catch-up from a cursor.
+- **Stateless agent workers** on a shared JetStream consumer: any worker takes any job, jobs wait through outages, failures are retried (ADR 0009).
 - **Run token from the verified post** (production path): the token service re-fetches the post.
-- Replies in the thread, rendered from the envelope.
+- Replies in the thread, rendered from the envelope, sent through the `REPLIES` stream and posted by the connector.
 - One-time admin settings: bot accounts, access tokens, internal hosts allowed.
 - **Smoke suite:** 2–3 cases posted as real users through the Mattermost API, waiting for the reply.
 

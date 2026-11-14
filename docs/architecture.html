@@ -126,6 +126,7 @@ html { scroll-behavior: smooth; }
       <li><a href="#context">System context</a></li>
       <li><a href="#containers">Building blocks</a></li>
       <li><a href="#mention">A question, end to end</a></li>
+      <li><a href="#queue">Jobs and outages</a></li>
       <li><a href="#access">Who may see what</a></li>
       <li><a href="#writes">Changes and approvals</a></li>
       <li><a href="#setup">Setting up a coworker</a></li>
@@ -150,7 +151,7 @@ html { scroll-behavior: smooth; }
         <div class="stat"><b>3,021</b><span>people, all on Mattermost</span></div>
         <div class="stat"><b>~300</b><span>team channels, one admin each</span></div>
         <div class="stat"><b>4</b><span>systems: chat, code, wiki, tickets</span></div>
-        <div class="stat"><b>8</b><span>architecture decisions</span></div>
+        <div class="stat"><b>9</b><span>architecture decisions</span></div>
       </div>
     </header>
 
@@ -179,15 +180,15 @@ html { scroll-behavior: smooth; }
       <h2>Building blocks</h2>
       <p>A run can start from a chat message, a schedule, or (later) a webhook. Every run goes through the same queue, the same agent and the same gateway, so the access rules live in one place.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/containers-light.svg" width="1055" height="1463" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from, the platform's parts, and the tool layer with one MCP server per system."><img class="d-dark" src="diagrams/containers-dark.svg" width="1055" height="1463" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from, the platform's parts, and the tool layer with one MCP server per system."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/containers-light.svg" width="1055" height="1610" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from, the platform's parts, and the tool layer with one MCP server per system."><img class="d-dark" src="diagrams/containers-dark.svg" width="1055" height="1610" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from, the platform's parts, and the tool layer with one MCP server per system."></div>
         <figcaption>Dashed: planned for after v1. A search index over all content (RAG) is postponed and not shown.</figcaption>
       </figure>
       <div class="table-wrap"><table>
         <thead><tr><th>Block</th><th>What it does</th><th>Decided in</th></tr></thead>
         <tbody>
-          <tr><td>Event intake</td><td>Listens to Mattermost for each coworker bot. Ignores other bots. Keeps mentions, direct messages and replies in the coworker's threads. Drops anything from off-limits channels. Catches up on missed messages after a reconnect.</td><td>ADR 0003, 0006</td></tr>
-          <tr><td>Job queue</td><td>Stores each request as a job, one per post and coworker, so a retry never runs the same request twice.</td><td>ADR 0003</td></tr>
-          <tr><td>Agent</td><td>Runs the language model: reads the question, calls tools, writes the answer with links. Never holds a password or key.</td><td>ADR 0001</td></tr>
+          <tr><td>Mattermost connector</td><td>Its own small service. Listens to Mattermost for each coworker bot, ignores other bots, keeps mentions, direct messages and replies in the coworker's threads, and drops anything from off-limits channels. Turns each request into a job, posts the replies, and catches up on missed messages after an outage. The only service with bot tokens.</td><td>ADR 0003, 0006, 0009</td></tr>
+          <tr><td>Job queue</td><td>NATS JetStream. Holds each request as a job, one per post and coworker, until a worker has finished it. Also holds the replies waiting to be posted.</td><td>ADR 0009</td></tr>
+          <tr><td>Agent workers</td><td>Run the language model: read the question, call tools, write the answer with links. Any number of copies; any worker can take any job. They hold no passwords or keys.</td><td>ADR 0001, 0009</td></tr>
           <tr><td>Run token service</td><td>Finds out who asked and where, then issues a <strong>run token</strong>: a signed pass, valid for 15 minutes, that says who asked, which coworker is answering and what it may touch.</td><td>ADR 0001</td></tr>
           <tr><td>Gateway</td><td>Sits between the agent and the tools. Checks every tool call against the run token and the off-limits list, writes the audit log, and shows each coworker only its own tools.</td><td>ADR 0001, 0006</td></tr>
           <tr><td>MCP servers</td><td>One small service per system (Gitea, Redmine, BookStack, Mattermost). Each holds the only key for its system and uses it only to act as the person who asked. MCP is the standard protocol agents use to call tools.</td><td>ADR 0001</td></tr>
@@ -200,7 +201,7 @@ html { scroll-behavior: smooth; }
       <h2>A question, end to end</h2>
       <p>Lee asks the engineering coworker who owns api-gateway. The wiki's service catalog names a team that no longer exists. The right answer is in the repo's <code>CODEOWNERS</code> file.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/seq-question-light.svg" width="1463" height="2010" style="max-width: 1463px; min-width: 1244px" alt="Sequence: Lee's question goes through event intake, the job queue, the run token, the language model and a Gitea read done as Lee."><img class="d-dark" src="diagrams/seq-question-dark.svg" width="1463" height="2010" style="max-width: 1463px; min-width: 1244px" alt="Sequence: Lee's question goes through event intake, the job queue, the run token, the language model and a Gitea read done as Lee."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/seq-question-light.svg" width="1719" height="2159" style="max-width: 1719px; min-width: 1461px" alt="Sequence: Lee's question goes through event intake, the job queue, the run token, the language model and a Gitea read done as Lee."><img class="d-dark" src="diagrams/seq-question-dark.svg" width="1719" height="2159" style="max-width: 1719px; min-width: 1461px" alt="Sequence: Lee's question goes through event intake, the job queue, the run token, the language model and a Gitea read done as Lee."></div>
         <figcaption>The model never sees a password or key. Who asked comes from the post itself, never from what the model writes in a tool call.</figcaption>
       </figure>
       <h3>Which posts start a run</h3>
@@ -208,6 +209,35 @@ html { scroll-behavior: smooth; }
         <div class="scroll"><img class="d-light" src="diagrams/trigger-filter-light.svg" width="1558" height="325" style="max-width: 1558px; min-width: 1324px" alt="Flow: which new posts start a run."><img class="d-dark" src="diagrams/trigger-filter-dark.svg" width="1558" height="325" style="max-width: 1558px; min-width: 1324px" alt="Flow: which new posts start a run."></div>
         <figcaption>Edited posts are ignored. Posts from bots are ignored too, so coworkers can't keep triggering each other.</figcaption>
       </figure>
+    </section>
+
+    <section id="queue">
+      <h2>Jobs and outages</h2>
+      <p>Every request becomes a job in <strong>NATS JetStream</strong>, a small open-source message server (Go, Apache-2.0). Three separate services handle a job: the <strong>Mattermost connector</strong> brings it in and posts the reply, any free <strong>agent worker</strong> runs it, and the <strong>gateway</strong> handles tokens and tool calls. If one of them is down, the job waits. It is answered later, not lost and not answered twice.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/queue-light.svg" width="1541" height="1299" style="max-width: 1541px; min-width: 1310px" alt="Sequence: Mattermost sends the post to the connector, which publishes a job to the NATS stream RUNS and adds a reaction; any free worker takes the job, gets a run token and calls tools while saying it is still working; it publishes the reply to the REPLIES stream and acknowledges the job; the connector takes the reply, posts it in the thread and acknowledges it."><img class="d-dark" src="diagrams/queue-dark.svg" width="1541" height="1299" style="max-width: 1541px; min-width: 1310px" alt="Sequence: Mattermost sends the post to the connector, which publishes a job to the NATS stream RUNS and adds a reaction; any free worker takes the job, gets a run token and calls tools while saying it is still working; it publishes the reply to the REPLIES stream and acknowledges the job; the connector takes the reply, posts it in the thread and acknowledges it."></div>
+        <figcaption>A job leaves RUNS only when a worker says it is done (step 9). A reply leaves REPLIES only when it is posted (step 12).</figcaption>
+      </figure>
+      <h3>No partitions needed</h3>
+      <p>In Kafka, work is split into partitions, and the number of partitions limits how many workers can help. One slow message also blocks the ones behind it. JetStream works differently: all workers share one consumer and confirm each job on its own. Adding a worker helps at once, and a slow model call only holds up itself. To scale, start more workers: <code>docker compose up --scale agent-worker=4</code> now, scaling on queue length later. The real limit is how fast the model is, not the number of workers.</p>
+      <h3>When something is down</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Down</th><th>What happens</th><th>When it comes back</th></tr></thead>
+        <tbody>
+          <tr><td>One worker</td><td>It stops saying "still working", so after 60 seconds its job goes to another worker.</td><td>Nothing to do.</td></tr>
+          <tr><td>All workers, or the gateway, or the model</td><td>Jobs wait in RUNS. A worker that can't reach the gateway stops taking jobs for a while instead of failing them. After 3 minutes the connector posts "I'm delayed" once.</td><td>Jobs run in order. Waiting doesn't count as a failure.</td></tr>
+          <tr><td>The connector</td><td>The standby takes over within about 20 seconds. Posts wait in Mattermost; replies wait in REPLIES.</td><td>It reads every post since its saved position and posts the waiting replies.</td></tr>
+          <tr><td>Mattermost</td><td>Nothing comes in; replies wait in REPLIES.</td><td>The connector posts them.</td></tr>
+          <tr><td>NATS</td><td>The connector stops and doesn't move its saved position.</td><td>It catches up from the saved position, so nothing is skipped.</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Never twice</h3>
+      <ul>
+        <li><strong>One job per post.</strong> The connector sends each job with the id <code>post:coworker</code>, and JetStream drops a repeat.</li>
+        <li><strong>One reply per job.</strong> The reply carries the job id, so a reply is never posted twice.</li>
+        <li><strong>One finished run per post.</strong> The run token service records each post it issued a token for. A post can get a new token while its job is still running (after an outage, or if a run takes more than 15 minutes), but never after the job is done. Posts older than 24 hours get no token, and the job ends with "Sorry, I couldn't get to this. Please ask again."</li>
+      </ul>
+      <p>We chose JetStream over a Postgres table (more of the queue logic would be ours), Kafka (built as a log, not a job queue), Redis or Valkey (duplicates, retries and keeping a long job are all hand-written, and data can be lost on a crash) and RabbitMQ (heavier to run, and no built-in key-value store). Details in ADR 0009.</p>
     </section>
 
     <section id="access">
@@ -295,11 +325,11 @@ html { scroll-behavior: smooth; }
       <p><strong>The agent never says who asked. The run token service finds out from Mattermost itself.</strong></p>
       <p>Mattermost already checked Lee's login when the message was posted. The agent only passes on the post's id. The token service fetches that post with its own Mattermost key and reads the author and channel from Mattermost's record. Anything the agent might claim about a person is simply never read. So a broken or hacked agent can't get a token for someone else.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/verify-post-light.svg" width="1636" height="1508" style="max-width: 1636px; min-width: 1391px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."><img class="d-dark" src="diagrams/verify-post-dark.svg" width="1636" height="1508" style="max-width: 1636px; min-width: 1391px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/verify-post-light.svg" width="1796" height="1610" style="max-width: 1796px; min-width: 1527px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."><img class="d-dark" src="diagrams/verify-post-dark.svg" width="1796" height="1610" style="max-width: 1796px; min-width: 1527px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."></div>
         <figcaption>Step 6 names no person at all. The person in the run token (step 12) comes from step 9: Mattermost's own record of the post.</figcaption>
       </figure>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/verify-checks-light.svg" width="1048" height="1819" style="max-width: 1048px; min-width: 891px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."><img class="d-dark" src="diagrams/verify-checks-dark.svg" width="1048" height="1819" style="max-width: 1048px; min-width: 891px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/verify-checks-light.svg" width="1067" height="1819" style="max-width: 1067px; min-width: 907px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."><img class="d-dark" src="diagrams/verify-checks-dark.svg" width="1067" height="1819" style="max-width: 1067px; min-width: 907px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."></div>
         <figcaption>All checks happen before any tool call is possible. Every refusal goes into the audit log with the coworker and the post id.</figcaption>
       </figure>
       <div class="table-wrap"><table>
@@ -307,7 +337,7 @@ html { scroll-behavior: smooth; }
         <tbody>
           <tr><td>A broken or hacked agent asks for a token "for chloe.yamamoto"</td><td>The request has no field for a person. The author always comes from Mattermost.</td></tr>
           <tr><td>The agent sends someone else's post id to borrow their access</td><td>The post must be addressed to <em>this</em> coworker (a mention, a direct message to its bot, or a reply in its thread). Someone's unrelated post is refused.</td></tr>
-          <tr><td>The same post is sent again for a second run</td><td>Each post is marked as used when its token is issued, so a second request is refused (409). Posts older than a few minutes are refused too.</td></tr>
+          <tr><td>The same post is sent again for a second run</td><td>Each post is recorded when its first token is issued. More tokens are only possible while that job is still running; once it is done, the request is refused (409). Posts older than 24 hours are refused too.</td></tr>
           <tr><td>Something outside the platform calls the token service</td><td>Without a valid Keycloak token for a coworker, it is refused (401). In production, mutual TLS also limits who can connect at all.</td></tr>
           <tr><td>A post in an off-limits channel, or a channel the coworker doesn't serve</td><td>Refused (403) before any token exists. The gateway applies the same rule to every tool call (ADR 0006).</td></tr>
           <tr><td>A bot or system message tries to start a run</td><td>Bots and system messages never get a token, so coworkers can't trigger each other.</td></tr>
@@ -320,7 +350,7 @@ html { scroll-behavior: smooth; }
         <thead><tr><th>Token or key</th><th>Made by</th><th>Kept by</th><th>Sent to</th><th>Valid for</th><th>Contains</th><th>Status</th></tr></thead>
         <tbody>
           <tr><td>Lee's Mattermost session</td><td>Mattermost</td><td>Lee's app</td><td>Mattermost only</td><td>the session</td><td>who Lee is</td><td><span class="pill v1">built</span> (seed)</td></tr>
-          <tr><td>Bot token</td><td>Mattermost, during setup</td><td>Agent</td><td>Mattermost: listening and replying</td><td>until revoked</td><td>the coworker's bot account</td><td><span class="pill later">P3-01</span></td></tr>
+          <tr><td>Bot token</td><td>Mattermost, during setup</td><td>Mattermost connector only</td><td>Mattermost: listening and replying</td><td>until revoked</td><td>the coworker's bot account</td><td><span class="pill later">P3-01</span></td></tr>
           <tr><td>Coworker's Keycloak secret</td><td>Keycloak, during setup</td><td>Agent (secrets store)</td><td>Keycloak</td><td>rotated</td><td>the login <code>coworker-&lt;id&gt;</code></td><td><span class="pill later">P4-03</span></td></tr>
           <tr><td>Keycloak token</td><td>Keycloak</td><td>Agent</td><td>Run token service</td><td>5 min</td><td>which coworker is calling, and that it is meant for the run token service</td><td><span class="pill later">P4-03</span></td></tr>
           <tr><td>Signed eval context</td><td>promptfoo, with <code>EVAL_CONTEXT_KEY</code></td><td>eval setup only</td><td>Agent, then gateway</td><td>one request</td><td>coworker, asker, channel, plus a signature over them</td><td><span class="pill v1">built</span></td></tr>
@@ -389,7 +419,7 @@ html { scroll-behavior: smooth; }
       <h2>Evaluation</h2>
       <p>The test set is the questions people actually ask in Foo's chat. Each case has a person asking, a channel, and an answer we checked by hand against the seed data. There are 24 cases today. promptfoo runs each case 5 times through the same agent, gateway and MCP servers that production uses.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/evals-light.svg" width="658" height="1570" style="max-width: 658px; min-width: 559px" alt="Eval setup: promptfoo calls the agent, which runs the production code against the seeded systems; results and traces go to the graders, the run history and Langfuse."><img class="d-dark" src="diagrams/evals-dark.svg" width="658" height="1570" style="max-width: 658px; min-width: 559px" alt="Eval setup: promptfoo calls the agent, which runs the production code against the seeded systems; results and traces go to the graders, the run history and Langfuse."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/evals-light.svg" width="665" height="1520" style="max-width: 665px; min-width: 565px" alt="Eval setup: promptfoo calls the agent, which runs the production code against the seeded systems; results and traces go to the graders, the run history and Langfuse."><img class="d-dark" src="diagrams/evals-dark.svg" width="665" height="1520" style="max-width: 665px; min-width: 565px" alt="Eval setup: promptfoo calls the agent, which runs the production code against the seeded systems; results and traces go to the graders, the run history and Langfuse."></div>
         <figcaption>Changes are only ever suggested in evals, so a run never changes the seed data. Dashed: traces read by the graders, and links from our viewer into Langfuse.</figcaption>
       </figure>
 
@@ -446,9 +476,9 @@ html { scroll-behavior: smooth; }
 
     <section id="deploy">
       <h2>Deployment</h2>
-      <p>v1 runs next to the existing systems in the same Docker Compose project and reuses their Postgres. Langfuse, the Collector and promptfoo are optional, in their own Compose profiles, because Langfuse and its databases need several GB of memory on top of the ~2 GB Foo stack. The language model runs on the host with Ollama.</p>
+      <p>v1 runs next to the existing systems in the same Docker Compose project and reuses their Postgres. NATS (one small container) holds the jobs and replies. Langfuse, the Collector and promptfoo are optional, in their own Compose profiles, because Langfuse and its databases need several GB of memory on top of the ~2 GB Foo stack. The language model runs on the host with Ollama.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/deploy-light.svg" width="1200" height="1672" style="max-width: 1200px; min-width: 1020px" alt="Deployment: the coworker platform next to the existing Foo systems in Docker Compose."><img class="d-dark" src="diagrams/deploy-dark.svg" width="1200" height="1672" style="max-width: 1200px; min-width: 1020px" alt="Deployment: the coworker platform next to the existing Foo systems in Docker Compose."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/deploy-light.svg" width="1337" height="1801" style="max-width: 1337px; min-width: 1136px" alt="Deployment: the coworker platform next to the existing Foo systems in Docker Compose."><img class="d-dark" src="diagrams/deploy-dark.svg" width="1337" height="1801" style="max-width: 1337px; min-width: 1136px" alt="Deployment: the coworker platform next to the existing Foo systems in Docker Compose."></div>
         <figcaption>Dashed: traces, sent only when the observability profile runs. In production the keys move to a secrets manager, each MCP server gets its own network segment, and Langfuse and the Collector run as managed services.</figcaption>
       </figure>
     </section>
@@ -463,6 +493,7 @@ html { scroll-behavior: smooth; }
           <tr><td>Approvals</td><td><span class="pill v1">v1</span> Every change approved</td><td><span class="pill later">later</span> Owners may skip approval for a short platform list of low-risk changes</td></tr>
           <tr><td>Search</td><td><span class="pill v1">v1</span> Keyword search over 45 wiki pages and 40 repos</td><td><span class="pill later">later</span> A search index that respects permissions (RAG), if evals show gaps</td></tr>
           <tr><td>Keys</td><td><span class="pill v1">v1</span> One admin key per MCP server, in <code>.env</code></td><td><span class="pill later">later</span> Secrets manager, rotation, per-user login where a system supports it</td></tr>
+          <tr><td>Job queue</td><td><span class="pill v1">v1</span> One NATS server, one connector, a few workers</td><td><span class="pill later">later</span> Three NATS servers with replicated streams, workers scaled on queue length</td></tr>
           <tr><td>Mattermost connection</td><td><span class="pill v1">v1</span> One WebSocket per bot, no plugin</td><td><span class="pill later">later</span> A small Mattermost plugin, if coworkers grow far past a few hundred</td></tr>
           <tr><td>People directory</td><td><span class="pill v1">v1</span> Imported from Mattermost by email</td><td><span class="pill later">later</span> Keycloak synced with the company directory</td></tr>
           <tr><td>Model</td><td><span class="pill v1">v1</span> qwen3:14b (Apache-2.0) on the host via Ollama</td><td><span class="pill later">later</span> A larger open model on a GPU server, picked by the same evals</td></tr>
@@ -490,6 +521,7 @@ html { scroll-behavior: smooth; }
           <tr><td><a href="adr/0006-platform-off-limits-list.md">0006</a></td><td>One off-limits list for the whole platform that no coworker may read, even for members.</td></tr>
           <tr><td><a href="adr/0007-versioned-coworker-config.md">0007</a></td><td>Each coworker is a versioned config (template, scope, instructions), not a free-form system prompt. Every change is a new version.</td></tr>
           <tr><td><a href="adr/0008-guardrails.md">0008</a></td><td>Guardrails check content at six points, using small open classifiers. Access control stays in the architecture, not in the guardrails.</td></tr>
+          <tr><td><a href="adr/0009-job-queue-on-nats-jetstream.md">0009</a></td><td>Jobs go through NATS JetStream. The Mattermost connector and the agent workers are separate services; workers are stateless, so any worker can take any job, and outages delay answers without losing them.</td></tr>
         </tbody>
       </table></div>
       <p>Supporting documents: <a href="chat-findings.md">chat-findings.md</a> (what people ask and what coworkers should answer first), <a href="use-cases.md">use-cases.md</a> (the use cases behind the eval cases), <a href="../GLOSSARY.md">GLOSSARY.md</a> (terms).</p>

@@ -2,8 +2,9 @@ shape: sequence_diagram
 
 lee: "Lee\n(requester)" {class: person}
 mm: "Mattermost" {class: ext}
-in: "Event intake\n+ job queue" {class: core}
-rt: "Agent runtime" {class: core}
+in: "Mattermost\nconnector" {class: core}
+q: "NATS\nJetStream" {class: core}
+rt: "Agent worker" {class: core}
 ts: "Run token\nservice" {class: core}
 llm: "LLM" {class: ext}
 gw: "MCP gateway" {class: core}
@@ -12,10 +13,10 @@ g: "Gitea MCP" {class: core}
 lee -> mm: "1  @eng-bot who owns api-gateway?"
 mm -> in: "2  posted event" {class: reply}
 in -> in: "3  not a bot, mentions it,\nnot off limits"
-in -> in: "4  enqueue post + coworker"
-in -> mm: "5  eyes reaction"
+in -> q: "4  publish job (post + coworker)"
+in -> mm: "5  ⏳ reaction"
 
-in -> rt: "6  next job"
+q -> rt: "6  next job (any worker)"
 rt -> ts: "7  token for this post"
 ts -> mm: "8  fetch post: author, channel"
 ts -> rt: "9  signed token, 15 min" {class: reply}
@@ -29,4 +30,6 @@ g -> gw: "15  team-eng-api-gateway\n(was team-atlas)" {class: reply}
 gw -> rt: "16  result + source + date" {class: reply}
 rt -> llm: "17  tool result"
 llm -> rt: "18  answer with links" {class: reply}
-rt -> mm: "19  reply in thread"
+rt -> q: "19  publish reply"
+q -> in: "20  next reply"
+in -> mm: "21  reply in thread"

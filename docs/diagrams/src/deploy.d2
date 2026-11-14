@@ -5,8 +5,10 @@ compose: "Docker Compose, bound to 127.0.0.1" {
 
   new: "Coworker platform (new)" {
     class: inner
-    agent: "agent service\nintake, runtime, token service,\nsetup, scheduler" {class: core}
-    mcp: "MCP gateway\n+ 4 MCP servers" {class: core}
+    conn: "connector\nWebSockets, replies,\nscheduler" {class: core}
+    agent: "agent workers 1..N\n+ eval endpoint" {class: core}
+    nats: "NATS 2.11\nJetStream: jobs, replies, KV" {class: store}
+    mcp: "Gateway + token service\n+ 4 MCP servers" {class: core}
     kc: "Keycloak" {class: core}
   }
 
@@ -30,10 +32,12 @@ compose: "Docker Compose, bound to 127.0.0.1" {
 
 llm: "LLM provider\n(outside)" {class: ext}
 
-compose.new.agent -> compose.existing.mm: "WebSockets, REST"
+compose.new.conn -> compose.existing.mm: "WebSockets, REST"
+compose.new.conn -> compose.new.nats
+compose.new.agent -> compose.new.nats: "jobs, replies"
 compose.new.agent -> compose.new.mcp
 compose.new.agent -> compose.new.kc
-compose.new.agent -> compose.existing.pg: "queue, config, audit"
+compose.new.mcp -> compose.existing.pg: "config, audit"
 compose.new.mcp -> compose.existing.gitea
 compose.new.mcp -> compose.existing.bs
 compose.new.mcp -> compose.existing.rm

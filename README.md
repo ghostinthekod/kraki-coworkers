@@ -47,8 +47,8 @@ The design is in [docs/architecture.html](docs/architecture.html) and [docs/adr/
 
 ```sh
 cargo xtask up --observability   # Foo stack + agent + OTel Collector + Langfuse (drop the flag to skip Langfuse)
-cargo xtask eval                 # one eval run of evals/promptfooconfig.yaml; exit code = every trial passed
-cargo xtask view                 # eval viewer on http://localhost:15600 over eval-results/runs
+cargo xtask eval                 # one eval run of evaluation/eval-harness/promptfooconfig.yaml; exit code = every trial passed
+cargo xtask view                 # eval viewer on http://localhost:15600 over evaluation/eval-results/runs
 cargo xtask down                 # stop everything (--volumes also resets the seed and Langfuse)
 ```
 

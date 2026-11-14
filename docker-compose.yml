@@ -185,9 +185,9 @@ services:
   # ---------------------------------------------------------------------------
   agent:
     profiles: [platform]
-    build:
+    build: &build
       context: .
-      dockerfile: crates/agent/Dockerfile
+      args: { PACKAGE: coworker-agent, BIN: coworker-agent }
     image: foo/coworker-agent:dev
     restart: unless-stopped
     ports:
@@ -201,17 +201,97 @@ services:
       LLM_MODEL: ${LLM_MODEL:-qwen3:14b}
       # Eval-only: lets promptfoo say who is asking (ADR 0005). Never set in production.
       EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
+      GATEWAY_URL: http://gateway:8080
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: coworker-agent
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
       OTEL_BSP_SCHEDULE_DELAY: "200"
       OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"
       RUST_LOG: info
-    healthcheck:
+    healthcheck: &healthcheck
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]   # the image has no curl
       interval: 5s
       timeout: 3s
       retries: 20
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+  # Run token service + MCP gateway (ADR 0001, 0006). Holds no system credentials.
+  gateway:
+    profiles: [platform]
+    build:
+      <<: *build
+      args: { PACKAGE: coworker-gateway, BIN: coworker-gateway }
+    image: foo/coworker-gateway:dev
+    restart: unless-stopped
+    environment:
+      PLATFORM_ENV: eval
+      RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+      EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
+      RUST_LOG: info
+    healthcheck: *healthcheck
+    depends_on:
+      mcp-gitea: { condition: service_healthy }
+      mcp-redmine: { condition: service_healthy }
+      mcp-bookstack: { condition: service_healthy }
+      mcp-mattermost: { condition: service_healthy }
+
+  # One MCP server per system, each with only its own system's credential (ADR 0001).
+  # Credentials come from `cargo xtask bootstrap` (.env).
+  mcp-gitea:
+    profiles: [platform]
+    build: &mcp-build
+      <<: *build
+      args: { PACKAGE: coworker-mcp-servers, BIN: coworker-mcp-servers }
+    image: foo/coworker-mcp-servers:dev
+    restart: unless-stopped
+    environment:
+      SYSTEM: gitea
+      GITEA_URL: http://gitea:3000
+      GITEA_TOKEN: ${GITEA_TOKEN:-}
+      RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+    healthcheck: *healthcheck
+
+  mcp-redmine:
+    profiles: [platform]
+    image: foo/coworker-mcp-servers:dev
+    restart: unless-stopped
+    environment:
+      SYSTEM: redmine
+      REDMINE_URL: http://redmine:3000
+      REDMINE_API_KEY: ${REDMINE_API_KEY:-}
+      RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+    healthcheck: *healthcheck
+    depends_on:
+      mcp-gitea: { condition: service_started }   # same image, built once by mcp-gitea
+
+  mcp-bookstack:
+    profiles: [platform]
+    image: foo/coworker-mcp-servers:dev
+    restart: unless-stopped
+    environment:
+      SYSTEM: bookstack
+      BOOKSTACK_URL: http://wiki
+      BOOKSTACK_TOKEN_ID: ${BOOKSTACK_TOKEN_ID:-}
+      BOOKSTACK_TOKEN_SECRET: ${BOOKSTACK_TOKEN_SECRET:-}
+      RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+    healthcheck: *healthcheck
+    depends_on:
+      mcp-gitea: { condition: service_started }
+
+  mcp-mattermost:
+    profiles: [platform]
+    image: foo/coworker-mcp-servers:dev
+    restart: unless-stopped
+    environment:
+      SYSTEM: mattermost
+      MATTERMOST_URL: http://mattermost:8065
+      MATTERMOST_TOKEN: ${MATTERMOST_TOKEN:-}
+      RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+    healthcheck: *healthcheck
+    depends_on:
+      mcp-gitea: { condition: service_started }
 
   # ---------------------------------------------------------------------------
   # Observability (profile: observability, ADR 0005): OTel Collector + Langfuse.
@@ -234,18 +314,20 @@ services:
         condition: service_started
 
   # One eval run (profile: eval): docker compose -p kraki --profile eval run --rm --use-aliases promptfoo
-  # `cargo xtask eval` wraps it. Results land in ./eval-results (gitignored).
+  # `cargo xtask eval` wraps it. Results land in ./evaluation/eval-results (gitignored).
   promptfoo:
     profiles: [eval]
     image: ghcr.io/promptfoo/promptfoo:0.125.1
     working_dir: /evals
     entrypoint: ["sh", "/evals/run.sh"]
     volumes:
-      - ./evals:/evals:ro
-      - ./eval-results:/out
+      - ./evaluation/eval-harness:/evals:ro
+      - ./evaluation/eval-results:/out
     environment:
       RUN_NAME: ${RUN_NAME:-}
       RUN_KIND: ${RUN_KIND:-eval}
+      REPEAT: ${REPEAT:-}
+      FILTER: ${FILTER:-}
       EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
       PROMPTFOO_CONFIG_DIR: /out/.promptfoo
       PROMPTFOO_DISABLE_TELEMETRY: "1"

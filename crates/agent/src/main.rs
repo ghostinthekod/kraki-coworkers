@@ -9,9 +9,8 @@
 
 mod agent;
 mod api;
-mod config;
-mod context;
-mod eval;
+
+mod reply;
 mod genai;
 mod llm;
 mod telemetry;
@@ -21,7 +20,7 @@ mod tools;
 async fn main() -> anyhow::Result<()> {
     let provider = telemetry::init()?;
 
-    let eval_key = eval::EvalKey::from_env()?;
+    let eval_key = coworker_core::eval::EvalKey::from_env()?;
     let llm = llm::Llm::from_env()?;
     tracing::info!(provider = llm.provider_name(), model = %llm.model(), "LLM backend configured");
 

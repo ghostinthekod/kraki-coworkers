@@ -1,0 +1,19 @@
+shape: sequence_diagram
+
+pf: "promptfoo" {class: core}
+rt: "Agent" {class: core}
+gw: "Gateway\n(run token service)" {class: core}
+mmm: "Mattermost MCP\nserver" {class: core}
+mcp: "Gitea MCP\nserver" {class: core}
+gitea: "Gitea" {class: ext}
+
+pf -> rt: "1  question + X-Eval-Context (base64url JSON: coworker, requester, channel)\n+ X-Eval-Context-Signature (HMAC-SHA256 with EVAL_CONTEXT_KEY)"
+rt -> rt: "2  verify the HMAC (refused without the key; no key may exist in production)"
+rt -> gw: "3  POST /tokens with the same two headers"
+gw -> gw: "4  verify the HMAC again"
+gw -> mmm: "5  whois, channel_info\n(internal token: act gateway, 60 s)"
+mmm -> gw: "6  Lee's email, channel type" {class: reply}
+gw -> rt: "7  run token: HS256 with RUN_TOKEN_KEY, 15 min" {class: reply}
+rt -> gw: "8  tools/list, tools/call + Bearer run token"
+gw -> mcp: "9  same run token"
+mcp -> gitea: "10  GITEA_TOKEN + Sudo: lee.kowalski"

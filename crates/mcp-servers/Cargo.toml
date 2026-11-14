@@ -1,0 +1,20 @@
+[package]
+name = "coworker-mcp-servers"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "MCP servers for Gitea, Redmine, BookStack and Mattermost: one binary, one system per process (SYSTEM=...)"
+
+[dependencies]
+coworker-core = { path = "../core" }
+anyhow = "1"
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "sync", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+urlencoding = "2"
+tracing = "0.1"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

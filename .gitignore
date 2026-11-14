@@ -2,5 +2,5 @@
 docs/diagrams/.build/
 .claude/launch.json
 /target/
-eval-results/
+evaluation/eval-results/
 .env

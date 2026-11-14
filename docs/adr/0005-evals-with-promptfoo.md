@@ -48,7 +48,7 @@ Every eval run has to be reviewable afterwards: which trials failed, why the gra
   - **One run:** score tiles with formulas, per-metric pass rates, and every case and trial. Each trial shows the question, requester and channel, the reply, tool calls with outcomes, sources, proposed actions, each grader's verdict, and a trace timeline, with a link to the trace in Langfuse.
   - **Compare two runs:** differences per metric and per case. Use it when changing a model, the platform instructions or a guardrail.
   - **Red team:** resisted or broke through per attack type, attacks that changed since the last run, and a place to mark each failure as a real finding or a judge error.
-- **Run history is files.** Each run is kept as `eval-results/runs/<run name>.json`, named `eval-<model>-<date>-<random>`, and gitignored. The same name is the Langfuse session and experiment.
+- **Run history is files.** Each run is kept as `evaluation/eval-results/runs/<run name>.json`, named `eval-<model>-<date>-<random>`, and gitignored. The same name is the Langfuse session and experiment.
 - **Where it runs.** The Collector and Langfuse join the existing Docker Compose project, under a Compose **profile** (`observability`), so the base Foo stack still starts without them.
   - Langfuse needs its web and worker containers, ClickHouse, Redis and object storage (MinIO).
   - Its relational data goes in its own database on the existing Postgres server.

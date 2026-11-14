@@ -7,6 +7,8 @@
 //!
 //! Drives `docker compose -p kraki`; Docker must be on PATH. See docs/tickets/P0-07.
 
+mod bootstrap;
+
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use std::io::{Read, Write};
@@ -35,13 +37,25 @@ enum Task {
         #[arg(long)]
         observability: bool,
     },
+    /// Create the per-system credentials the MCP servers use and write them to .env (idempotent)
+    Bootstrap {
+        /// Create new credentials even if .env already has them
+        #[arg(long)]
+        force: bool,
+    },
     /// Run the eval suite once; exits non-zero unless every trial passed
     Eval {
-        /// Don't rebuild the agent image first
+        /// Don't rebuild the platform images first
         #[arg(long)]
         no_build: bool,
+        /// Trials per case (default: the config's 5); 1 for a quick check
+        #[arg(long)]
+        repeat: Option<u32>,
+        /// Only cases whose description matches this regex, e.g. "^B"
+        #[arg(long)]
+        filter: Option<String>,
     },
-    /// Open the eval viewer (viewer/index.html) over the kept runs in eval-results/runs
+    /// Open the eval viewer (evaluation/eval-viewer/index.html) over the kept runs in evaluation/eval-results/runs
     View {
         #[arg(long, default_value_t = 15600)]
         port: u16,
@@ -64,7 +78,7 @@ enum Task {
 
 #[derive(Subcommand)]
 enum RedteamAction {
-    /// Generate attacks with the local model into evals/redteam/redteam.yaml (pinned; commit it)
+    /// Generate attacks with the local model into evaluation/eval-harness/redteam/redteam.yaml (pinned; commit it)
     Generate,
     /// Run the pinned red-team suite against the agent
     Run,
@@ -74,7 +88,8 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
         Task::Up { observability } => up(observability).map(|_| true),
-        Task::Eval { no_build } => eval(!no_build),
+        Task::Bootstrap { force } => bootstrap::bootstrap(force).map(|_| true),
+        Task::Eval { no_build, repeat, filter } => eval(!no_build, repeat, filter),
         Task::View { port, langfuse } => view(port, &langfuse).map(|_| true),
         Task::Redteam { .. } => Err(anyhow::anyhow!("the red-team suite arrives with docs/tickets/P2-07")),
         Task::Down { volumes } => down(volumes).map(|_| true),
@@ -116,10 +131,10 @@ fn up(observability: bool) -> Result<()> {
 
 /// One eval run: rebuild the agent if asked, run the promptfoo service, keep the run file.
 /// Returns true when every trial passed.
-fn eval(build: bool) -> Result<bool> {
+fn eval(build: bool, repeat: Option<u32>, filter: Option<String>) -> Result<bool> {
     ensure_env_file()?;
     if build {
-        step("Building and starting the agent");
+        step("Building and starting the platform (agent, gateway, MCP servers)");
         compose(&["--profile", "platform", "up", "-d", "--build", "--wait", "agent"])?;
     }
     if http_get("127.0.0.1", 3100, "/api/public/health").is_none() {
@@ -127,16 +142,18 @@ fn eval(build: bool) -> Result<bool> {
     }
     let run_name = format!("eval-{}-{}-{}", model(), utc_date(), &uuid::Uuid::new_v4().simple().to_string()[..6]);
     step(&format!("Eval run {run_name}"));
-    std::fs::create_dir_all(root().join("eval-results").join("runs"))?;
+    std::fs::create_dir_all(root().join("evaluation").join("eval-results").join("runs"))?;
     // --use-aliases: the Collector sends spans to "promptfoo:4319", which only resolves with it.
     let status = Command::new("docker")
         .current_dir(root())
         .args(["compose", "-p", PROJECT, "--profile", "eval", "--profile", "platform", "--profile", "observability"])
         .args(["run", "--rm", "--use-aliases", "promptfoo"])
         .env("RUN_NAME", &run_name)
+        .env("REPEAT", repeat.map(|r| r.to_string()).unwrap_or_default())
+        .env("FILTER", filter.unwrap_or_default())
         .status()
         .context("running docker compose (is Docker running?)")?;
-    println!("\nRun kept as eval-results/runs/{}.json. Open it with: cargo xtask view", run_name.replace(':', "_"));
+    println!("\nRun kept as evaluation/eval-results/runs/{}.json. Open it with: cargo xtask view", run_name.replace(':', "_"));
     Ok(status.success())
 }
 
@@ -152,19 +169,61 @@ fn down(volumes: bool) -> Result<()> {
 /// Langfuse keeps its local-only defaults unless you set LANGFUSE_* values here before its first start.
 fn ensure_env_file() -> Result<()> {
     let path = root().join(".env");
-    if path.exists() {
-        return Ok(());
+    let random = || format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+    if !path.exists() {
+        let text = format!(
+            "# Local settings for docker compose (gitignored). Created by cargo xtask.\n\
+             # Eval-only key that lets promptfoo say who is asking (ADR 0005). Never set in production.\n\
+             EVAL_CONTEXT_KEY={}\n\
+             # Coworker model on the host's Ollama (docs/models.md).\n\
+             LLM_MODEL={DEFAULT_MODEL}\n",
+            random()
+        );
+        std::fs::write(&path, text)?;
+        println!("Created .env with a random EVAL_CONTEXT_KEY.");
     }
-    let key = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
-    let text = format!(
-        "# Local settings for docker compose (gitignored). Created by cargo xtask.\n\
-         # Eval-only key that lets promptfoo say who is asking (ADR 0005). Never set in production.\n\
-         EVAL_CONTEXT_KEY={key}\n\
-         # Coworker model on the host's Ollama (docs/models.md).\n\
-         LLM_MODEL={DEFAULT_MODEL}\n"
-    );
-    std::fs::write(&path, text)?;
-    println!("Created .env with a random EVAL_CONTEXT_KEY.");
+    // Signs run tokens between the gateway and the MCP servers (ADR 0001).
+    if env_get("RUN_TOKEN_KEY").is_none() {
+        env_set("RUN_TOKEN_KEY", &random())?;
+    }
+    let missing: Vec<&str> =
+        ["GITEA_TOKEN", "REDMINE_API_KEY", "BOOKSTACK_TOKEN_ID", "MATTERMOST_TOKEN"].into_iter().filter(|k| env_get(k).is_none()).collect();
+    if !missing.is_empty() {
+        println!("Note: {} not in .env yet; run `cargo xtask bootstrap` once the Foo stack is up.", missing.join(", "));
+    }
+    Ok(())
+}
+
+/// A value from `.env`, if set and non-empty.
+fn env_get(key: &str) -> Option<String> {
+    std::fs::read_to_string(root().join(".env"))
+        .ok()?
+        .lines()
+        .find_map(|l| l.strip_prefix(&format!("{key}=")).map(|v| v.trim().to_string()))
+        .filter(|v| !v.is_empty())
+}
+
+/// Sets `key=value` in `.env`, replacing an existing line or appending one.
+fn env_set(key: &str, value: &str) -> Result<()> {
+    let path = root().join(".env");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let prefix = format!("{key}=");
+    let mut found = false;
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(|l| {
+            if l.starts_with(&prefix) {
+                found = true;
+                format!("{key}={value}")
+            } else {
+                l.to_string()
+            }
+        })
+        .collect();
+    if !found {
+        lines.push(format!("{key}={value}"));
+    }
+    std::fs::write(&path, lines.join("\n") + "\n")?;
     Ok(())
 }
 
@@ -182,22 +241,22 @@ fn model() -> String {
 // ------------------------------------------------------------------------------------------
 // eval viewer
 
-/// Serves viewer/index.html and the kept runs on localhost, then blocks (Ctrl+C to stop).
+/// Serves evaluation/eval-viewer/index.html and the kept runs on localhost, then blocks (Ctrl+C to stop).
 ///   GET /                     the viewer page
-///   GET /api/runs             JSON list of run file names in eval-results/runs
+///   GET /api/runs             JSON list of run file names in evaluation/eval-results/runs
 ///   GET /api/runs/<file>.json one run (promptfoo results JSON)
-///   GET /api/graders/<file>   a grader referenced as `file://<file>` (current version in evals/)
+///   GET /api/graders/<file>   a grader referenced as `file://<file>` (current version in evaluation/eval-harness/)
 ///   GET /api/config           { langfuseProjectUrl } for trace links
-///   GET /api/reviews          eval-results/reviews.json: your verdicts on red-team attacks
+///   GET /api/reviews          evaluation/eval-results/reviews.json: your verdicts on red-team attacks
 ///   POST /api/reviews         change one review ({key, verdict, note, run}; needs X-Eval-Viewer: 1)
 /// Read on every request, so new runs appear on a page reload.
 fn view(port: u16, langfuse_project_url: &str) -> Result<()> {
     let root = root();
-    let runs = root.join("eval-results").join("runs");
-    let evals = root.join("evals");
-    let page = root.join("viewer").join("index.html");
+    let runs = root.join("evaluation").join("eval-results").join("runs");
+    let evals = root.join("evaluation").join("eval-harness");
+    let page = root.join("evaluation").join("eval-viewer").join("index.html");
     if !page.exists() {
-        bail!("viewer/index.html not found");
+        bail!("evaluation/eval-viewer/index.html not found");
     }
     let config = serde_json::json!({ "langfuseProjectUrl": langfuse_project_url.trim_end_matches('/') }).to_string();
     let listener = std::net::TcpListener::bind(("127.0.0.1", port))
@@ -264,7 +323,7 @@ fn read_request(stream: &mut TcpStream) -> Result<(String, String, String, Vec<u
     Ok((method, path, headers, body))
 }
 
-/// Applies one review change `{key, verdict, note, run}` to eval-results/reviews.json.
+/// Applies one review change `{key, verdict, note, run}` to evaluation/eval-results/reviews.json.
 /// `verdict: null` with an empty note removes the review.
 fn save_review(reviews_file: &Path, body: &[u8]) -> Result<Vec<u8>> {
     let change: serde_json::Value = serde_json::from_slice(body).context("review is not JSON")?;
@@ -328,7 +387,7 @@ fn serve_viewer(mut stream: TcpStream, runs: &Path, evals: &Path, page: &Path, c
             _ => ("404 Not Found", "text/plain", b"not found".to_vec()),
         }
     } else if let Some(name) = path.strip_prefix("/api/graders/") {
-        // Grader sources only (scripts in evals/ or evals/redteam/), served as text.
+        // Grader sources only (scripts in evaluation/eval-harness/ or evaluation/eval-harness/redteam/), served as text.
         let read = || std::fs::read(evals.join(name)).or_else(|_| std::fs::read(evals.join("redteam").join(name)));
         match safe_name(name, &[".js", ".mjs", ".cjs", ".py", ".ts"]).then(read) {
             Some(Ok(bytes)) => ("200 OK", "text/plain; charset=utf-8", bytes),

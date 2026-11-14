@@ -1,0 +1,17 @@
+//! Shared by the coworker agent, the gateway and the MCP servers.
+//!
+//! * [`config`]: coworker configs (ADR 0007), including each coworker's scope.
+//! * [`context`]: who a run is for.
+//! * [`eval`]: the eval-only signed context (ADR 0005).
+//! * [`token`]: run tokens (ADR 0001): who asks, for which coworker, with what scope and audience.
+//! * [`mcp`]: the subset of MCP (JSON-RPC over HTTP) the gateway and servers speak.
+//! * [`source`]: source records every tool result carries (ADR 0005, 0008).
+//! * [`offlimits`]: the platform-wide off-limits list (ADR 0006).
+
+pub mod config;
+pub mod context;
+pub mod eval;
+pub mod mcp;
+pub mod offlimits;
+pub mod source;
+pub mod token;

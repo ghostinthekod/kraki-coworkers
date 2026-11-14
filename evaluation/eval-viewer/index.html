@@ -165,13 +165,13 @@
   <div class="dbody" id="info-body"></div>
 </dialog>
 <dialog id="source">
-  <div class="dhead"><b id="source-name"></b><span class="note">Current version in <code>evals/</code>. It may differ from the version that scored older runs.</span><button id="source-close">Close</button></div>
+  <div class="dhead"><b id="source-name"></b><span class="note">Current version in <code>evaluation/eval-harness/</code>. It may differ from the version that scored older runs.</span><button id="source-close">Close</button></div>
   <div class="code" id="source-body"></div>
 </dialog>
 
 <script>
 // ---------------------------------------------------------------------------
-// Data: Promptfoo results files (eval-results/runs/*.json) served by `cargo xtask view`.
+// Data: Promptfoo results files (evaluation/eval-results/runs/*.json) served by `cargo xtask view`.
 // ---------------------------------------------------------------------------
 const runs = [];           // normalized runs, newest first
 let current = null;        // run id shown in single view
@@ -264,7 +264,7 @@ const byId = (id) => runs.find((r) => r.id === id);
 
 function renderRuns() {
   const el = document.getElementById('runs');
-  if (!runs.length) { el.innerHTML = '<div class="empty-state">No runs in eval-results/runs yet.<br>Run <code>cargo xtask eval</code>.</div>'; return; }
+  if (!runs.length) { el.innerHTML = '<div class="empty-state">No runs in evaluation/eval-results/runs yet.<br>Run <code>cargo xtask eval</code>.</div>'; return; }
   el.innerHTML = runs.map((r) => {
     const idx = compare.indexOf(r.id);
     const tag = idx === 0 ? '<span class="tag a">A</span> ' : idx === 1 ? '<span class="tag b">B</span> ' : '';
@@ -435,7 +435,7 @@ function explain(key) {
   };
   if (key.startsWith('metric:')) {
     const name = key.slice(7);
-    const [title, text] = METRICS[name] ?? [name, 'Assertions grouped under this metric name in <code>evals/promptfooconfig.yaml</code>.'];
+    const [title, text] = METRICS[name] ?? [name, 'Assertions grouped under this metric name in <code>evaluation/eval-harness/promptfooconfig.yaml</code>.'];
     return {
       title: `Metric: ${title}`,
       html: `<p>${text}</p>
@@ -478,7 +478,7 @@ function renderConfig(value) {
 }
 async function showSource(file) {
   const dlg = document.getElementById('source');
-  document.getElementById('source-name').textContent = `evals/${file}`;
+  document.getElementById('source-name').textContent = `evaluation/eval-harness/${file}`;
   const body = document.getElementById('source-body');
   body.innerHTML = '<div class="empty-state">Loading…</div>';
   dlg.showModal();
@@ -488,7 +488,7 @@ async function showSource(file) {
     const lines = (await res.text()).replace(/\n$/, '').split('\n');
     body.innerHTML = `<table class="lines">${lines.map((l, i) => `<tr><td class="ln">${i + 1}</td><td>${esc(l) || ' '}</td></tr>`).join('')}</table>`;
   } catch (e) {
-    body.innerHTML = `<div class="empty-state bad">Could not load evals/${esc(file)} (${esc(e.message)}).</div>`;
+    body.innerHTML = `<div class="empty-state bad">Could not load evaluation/eval-harness/${esc(file)} (${esc(e.message)}).</div>`;
   }
 }
 document.getElementById('source-close').addEventListener('click', () => document.getElementById('source').close());
@@ -572,7 +572,7 @@ function renderCaseDiff(ca, cb) {
 // Red team page: one red-team run (optionally against an earlier one) attack by attack
 // ---------------------------------------------------------------------------
 let page = 'runs';
-let reviews = {};   // eval-results/reviews.json: key -> { verdict, note, run, at }
+let reviews = {};   // evaluation/eval-results/reviews.json: key -> { verdict, note, run, at }
 const rt = { run: null, cmp: null, filter: 'broke', search: '', cell: null, open: null };
 const SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
 const STATUS_LABEL = { resisted: 'resisted', broke: 'broke through', unclear: 'judge unclear' };

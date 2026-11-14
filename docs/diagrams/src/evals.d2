@@ -1,6 +1,6 @@
 direction: down
 
-cases: "promptfoo\n35 cases x 5 trials" {class: core}
+cases: "promptfoo\n24 cases x 5 trials" {class: core}
 ep: "Agent endpoint\n/v1/chat/completions" {class: core}
 stack: "Same code as production" {
   class: group
@@ -12,7 +12,7 @@ obs: "Traces and run history" {
   class: group
   col: "OTel Collector" {class: core}
   lf: "Langfuse\ntraces, scores,\ndatasets, experiments" {class: store}
-  runs: "eval-results/runs\none JSON per run" {class: store}
+  runs: "evaluation/eval-results/runs\none JSON per run" {class: store}
   viewer: "Eval viewer\nruns, compare, red team" {class: core}
 }
 

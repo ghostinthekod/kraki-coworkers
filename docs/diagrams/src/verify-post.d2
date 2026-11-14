@@ -1,0 +1,30 @@
+shape: sequence_diagram
+
+lee: "Lee" {class: person}
+mm: "Mattermost" {class: ext}
+rt: "Agent runtime" {class: core}
+kc: "Keycloak" {class: ext}
+ts: "Run token\nservice" {class: core}
+db: "Job queue\n(Postgres)" {class: core}
+
+lee -> mm: "1  signs in (Lee's own password / SSO)\nand posts: @eng-bot who owns api-gateway?"
+mm -> rt: "2  posted event on the bot's WebSocket\n(post id p123, channel, user id, text)" {class: reply}
+rt -> db: "3  enqueue job (post p123, coworker eng-api-gateway);\nduplicate post ids are ignored"
+
+ask: "The agent asks for a token, but names no person" {
+  class: group
+  rt -> kc: "4  client_credentials (coworker-eng-api-gateway)"
+  kc -> rt: "5  Keycloak access token" {class: reply}
+  rt -> ts: "6  POST /tokens: Bearer Keycloak token + post id p123 only"
+}
+
+check: "The token service finds out who asked, from Mattermost" {
+  class: group
+  ts -> ts: "7  verify the Keycloak token:\nwhich coworker is asking"
+  ts -> mm: "8  GET /api/v4/posts/p123\n(token service's own Mattermost credential)"
+  mm -> ts: "9  author = Lee's user id, channel = #eng-all,\nmessage, created_at" {class: reply}
+  ts -> ts: "10  checks: coworker addressed, channel allowed,\npost recent, post not used before"
+  ts -> db: "11  record: post p123 used by eng-api-gateway"
+}
+
+ts -> rt: "12  run token: sub lee.kowalski (from step 9), 15 min" {class: reply}

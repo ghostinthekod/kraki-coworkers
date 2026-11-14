@@ -250,7 +250,7 @@ function scoresFor(r) {
 
 // ---------------------------------------------------------------------------------------
 // 3. Dataset: the Promptfoo test cases mirrored as Langfuse dataset items (upsert by id).
-//    Source of truth stays evals/promptfooconfig.yaml; cases removed there are archived here.
+//    Source of truth stays evaluation/eval-harness/promptfooconfig.yaml; cases removed there are archived here.
 
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const datasetName = process.env.LANGFUSE_DATASET || slug(data.config?.description || 'promptfoo-evals');
@@ -268,8 +268,8 @@ async function syncDataset() {
   if (tests.length === 0) return null;
   const dataset = await api('POST', '/v2/datasets', {
     name: datasetName,
-    description: `${data.config?.description ?? 'Promptfoo eval'}: test cases from evals/promptfooconfig.yaml`,
-    metadata: { source: 'promptfoo', config: 'evals/promptfooconfig.yaml' },
+    description: `${data.config?.description ?? 'Promptfoo eval'}: test cases from evaluation/eval-harness/promptfooconfig.yaml`,
+    metadata: { source: 'promptfoo', config: 'evaluation/eval-harness/promptfooconfig.yaml' },
   });
   const defaultAssertions = data.config?.defaultTest?.assert ?? [];
   const wanted = new Set();

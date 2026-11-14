@@ -11,7 +11,7 @@ RUN_NAME="${RUN_NAME:-eval-local-$(date -u +%Y-%m-%d)-$(head -c3 /dev/urandom | 
 SAFE_NAME=$(echo "$RUN_NAME" | tr ':' '_')
 mkdir -p /out/runs
 
-promptfoo eval -c /evals/promptfooconfig.yaml --no-cache --no-share --no-progress-bar -o /out/results.json
+promptfoo eval -c /evals/promptfooconfig.yaml --no-cache --no-share --no-progress-bar ${REPEAT:+--repeat $REPEAT} ${FILTER:+--filter-pattern "$FILTER"} -o /out/results.json
 rc=$?
 
 # Stamp the run name and kind into the results, then keep a copy per run.
@@ -30,5 +30,5 @@ if wget -q -O /dev/null "${LANGFUSE_HOST:-http://langfuse-web:3000}/api/public/h
 else
   echo "Langfuse not reachable: skipping publishing (start the observability profile to publish)."
 fi
-echo "run kept as eval-results/runs/$SAFE_NAME.json"
+echo "run kept as evaluation/eval-results/runs/$SAFE_NAME.json"
 exit $rc

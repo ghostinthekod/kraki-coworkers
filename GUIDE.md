@@ -1,0 +1,117 @@
+# Guide
+
+This page tells you what we added to the Foo stack, where each part runs, and how to reach it. The design itself is in [docs/architecture.html](docs/architecture.html).
+
+## 1. The extra tools
+
+Besides the four Foo systems (Mattermost, Gitea, BookStack, Redmine), we use three tools to test and observe the coworkers. All three are open source and run locally in Docker or from this repo. Nothing is sent to an outside service.
+
+| Tool | What we use it for | Where it runs | How to reach it |
+|---|---|---|---|
+| **promptfoo** 0.125.1 | Runs the eval suite: sends each test question to the agent, 5 times, and grades the replies. | A short-lived Docker container (Compose profile `eval`). It starts for one run and then exits. | No web page. Start it with `cargo xtask eval`. Results are saved to `evaluation/eval-results/runs/*.json`. |
+| **Our eval viewer** | Shows the saved runs: each case's 5 tries side by side, the tools the agent called, the sources it cited, the grader verdicts, and two runs compared case by case. | A small local web server started by `cargo xtask`. The page is `evaluation/eval-viewer/index.html`. | http://localhost:15600 after `cargo xtask view` |
+| **Langfuse** 4.77.0 | Stores the traces: every step of every try (model calls, tool calls, gateway checks), plus promptfoo's scores. | Docker (Compose profile `observability`), with ClickHouse, Redis (Valkey) and MinIO as its storage. It uses the existing Postgres. | http://localhost:3100. Sign in as `admin@foo.example` / `Foo-Admin-2026!`. Project: `foo-coworkers`. |
+| **OpenTelemetry Collector** 0.115.0 | Collects traces from the agent, gateway and MCP servers and forwards them to Langfuse and to promptfoo. | Docker (profile `observability`) | Nothing to open. It listens on http://localhost:14318 (OTLP/HTTP). |
+
+Why we built our own viewer: neither promptfoo's nor Langfuse's screens show one case's 5 tries next to what the agent did, or compare two runs case by case. The viewer links into Langfuse when you want the full trace.
+
+We don't run promptfoo's own web UI. Our viewer reads the same result files.
+
+## 2. Everything that runs, and where
+
+All ports listen on `127.0.0.1` only.
+
+| Part | Compose profile | URL | Login |
+|---|---|---|---|
+| Mattermost | (always) | http://localhost:8065 | `admin` / `Foo-Admin-2026!` |
+| Gitea | (always) | http://localhost:3000 | `foo-admin` / `Foo-Admin-2026!` |
+| BookStack | (always) | http://localhost:6875 | `admin@foo.example` / `Foo-Admin-2026!` |
+| Redmine | (always) | http://localhost:3080 | `admin` / `Foo-Admin-2026!` |
+| Agent (the coworker API) | `platform` | http://localhost:8090/v1/chat/completions | Needs a signed eval context (see below) |
+| Gateway and 4 MCP servers | `platform` | Not exposed. Only reachable inside Docker. | – |
+| Langfuse | `observability` | http://localhost:3100 | `admin@foo.example` / `Foo-Admin-2026!` |
+| OTel Collector | `observability` | http://localhost:14318 | – |
+| promptfoo | `eval` | – (runs once, then exits) | – |
+| Eval viewer | not in Docker | http://localhost:15600 | – |
+| Language model | not in Docker | Ollama on your machine, http://localhost:11434 | – |
+
+Every employee also has an account, for example `lee.kowalski` / `Foo-User-2026!`.
+
+## 3. Getting it running
+
+You need Docker with Compose v2, Rust (stable) and [Ollama](https://ollama.com). The model is `qwen3:14b` (Apache-2.0). See [docs/models.md](docs/models.md).
+
+```sh
+ollama pull qwen3:14b
+```
+
+```sh
+cargo xtask up --observability
+```
+
+```sh
+cargo xtask bootstrap
+```
+
+```sh
+cargo xtask eval
+```
+
+```sh
+cargo xtask view
+```
+
+What each step does:
+
+1. `ollama pull` downloads the model once.
+2. `cargo xtask up --observability` starts the Foo stack, the coworker platform and Langfuse. Leave out `--observability` to skip Langfuse, which needs several GB of memory. The first start restores the seed data, which takes under a minute. It also creates a gitignored `.env` with fresh local keys.
+3. `cargo xtask bootstrap` creates the keys the MCP servers use for Gitea, Redmine, BookStack and Mattermost and writes them to `.env`. Run it once, after the first `up`.
+4. `cargo xtask eval` runs the full suite: 24 cases × 5 tries, which takes a while on a local model. For a quick check, use `--repeat 1`. To run some cases only, use `--filter "^P"`, which runs only the permission cases.
+5. `cargo xtask view` opens the viewer on the saved runs.
+
+To stop everything, run `cargo xtask down`. Add `--volumes` to also reset the seed data and Langfuse.
+
+## 4. Where to look after an eval run
+
+- **Summary in the terminal:** pass^5 for each case, meaning how many of its 5 tries passed. The exit code is 0 only if every try passed.
+- **Eval viewer** (http://localhost:15600): pick the run, then a case. You'll see each try's reply, tool calls, sources and which grader failed and why.
+- **Langfuse** (http://localhost:3100, project `foo-coworkers`):
+  - *Traces* has one trace per try, showing the agent's model and tool calls and the MCP servers' calls to Gitea, Redmine and the others.
+  - *Datasets* has the cases.
+  - *Experiments* has one entry per run.
+
+  The run name is the same in Langfuse, the viewer and the result file, for example `eval-qwen3_14b-2026-11-14-6fc1f7`.
+- **Raw results:** `evaluation/eval-results/runs/<run name>.json`, promptfoo's full output.
+
+## 5. How evals work without a Mattermost client
+
+There is no person and no Mattermost app in an eval. promptfoo plays the person. Each test case says which coworker is asked, who asks and in which channel. promptfoo sends that information in a header, signed with a local key (`EVAL_CONTEXT_KEY`).
+
+The agent and the gateway both check the signature. The gateway then looks the person up in the real Mattermost and issues the same kind of run token that production would. From there on, nothing is faked: tool calls go through the real gateway and MCP servers to the seeded systems, acting as that person.
+
+Changes such as new tickets are only ever suggested in evals, so the seed data never changes. Every service refuses to start in production mode if the eval key is set.
+
+The architecture page has a diagram of this: [Testing without Mattermost](docs/architecture.html#no-client).
+
+## 6. Calling the agent yourself
+
+The agent API is OpenAI-compatible. The `model` field is the coworker id, for example `eng-api-gateway` or `it-helpdesk`. Every request needs the signed eval context, so the easiest way to try a single question is a filtered eval:
+
+```sh
+cargo xtask eval --no-build --repeat 1 --filter "^B1 "
+```
+
+## 7. Where things are in the repo
+
+| Path | What |
+|---|---|
+| [docs/architecture.html](docs/architecture.html) | The design, with diagrams |
+| [docs/adr/](docs/adr/) | Architecture decisions 0001–0008 |
+| [docs/plan.md](docs/plan.md), [docs/tickets/](docs/tickets/README.md) | Phases and tickets |
+| `crates/agent` | The agent (model loop, reply format) |
+| `crates/gateway` | Run token service and tool gateway |
+| `crates/mcp-servers` | One MCP server per system |
+| `crates/core` | Shared code: coworker configs, tokens, off-limits list |
+| `evaluation/eval-harness/` | promptfoo config and graders |
+| `evaluation/eval-viewer/` | The eval viewer |
+| `xtask/` | The `cargo xtask` commands |

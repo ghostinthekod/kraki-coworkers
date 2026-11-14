@@ -30,7 +30,7 @@ pub enum EvalError {
 }
 
 // `new`, `sign` and `encode_context` are the signing side: used by tests here, and mirrored in
-// the promptfoo provider (evals/) that signs real eval requests.
+// the promptfoo provider (evaluation/eval-harness/) that signs real eval requests.
 #[allow(dead_code)]
 impl EvalKey {
     pub fn new(key: impl Into<Vec<u8>>) -> Self {

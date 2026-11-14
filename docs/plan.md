@@ -36,7 +36,7 @@ How we build the coworker platform described in [architecture.html](architecture
 - **Task runner (`cargo xtask`):** `up`, `down`, `eval`, `view`, `redteam generate|run`.
 - **Compose profile `observability`:** OTel Collector, Langfuse (web, worker, ClickHouse, Redis, MinIO; its database on the existing Postgres), promptfoo as a one-off service (ADR 0005).
 - **Eval endpoint** with `x_context {requester, channel, coworker}`, accepted only with the eval signing key. Returns `x_agent {tool_calls, sources, proposed_actions, guardrails, trace_id}`, empty for now.
-- **promptfoo config** with grader levels and `repeat: 5`. The Langfuse publishing script and run files go in `eval-results/runs/`.
+- **promptfoo config** with grader levels and `repeat: 5`. The Langfuse publishing script and run files go in `evaluation/eval-results/runs/`.
 - **Eval viewer:** runs list, one run, comparison, red-team view.
 - **A local model on Ollama** that meets the licence rule, e.g. Qwen3 (Apache-2.0).
 

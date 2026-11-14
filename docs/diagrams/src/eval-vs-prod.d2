@@ -1,0 +1,47 @@
+direction: down
+
+prod: "In production: a real person in Mattermost" {
+  class: group
+  lee: "Lee posts in a channel:\n@eng-bot who owns api-gateway?" {class: ext}
+  mm: "Mattermost\n(Lee signed in himself)" {class: ext}
+  intake: "Event intake + job queue\n(WebSocket, one job per post)" {class: later}
+  ask: "Agent asks for a token\nwith the post id only" {class: later}
+  check: "Token service reads the post\nfrom Mattermost: author, channel" {class: later}
+  lee -> mm
+  mm -> intake: "posted event"
+  intake -> ask
+  ask -> check
+}
+
+eval: "In evals: no Mattermost client, promptfoo plays the person" {
+  class: group
+  pf: "promptfoo test case\nquestion + who asks + where" {class: core}
+  sign: "Signed eval context\nHMAC with EVAL_CONTEXT_KEY" {class: core}
+  verify: "Agent and gateway both\ncheck the signature" {class: decision}
+  look: "Gateway looks up the person's\nemail and the channel in Mattermost" {class: core}
+  pf -> sign
+  sign -> verify: "HTTP request"
+  verify -> look: "valid"
+}
+
+token: "The same run token\nwho asked, which coworker, scope, audience, 15 min" {class: allow}
+
+same: "From here on, eval and production are the same code" {
+  class: group
+  gw: "Gateway: checks every tool call" {class: core}
+  mcp: "MCP servers: act as the person" {class: core}
+  sys: "Real seeded Gitea, Redmine,\nBookStack, Mattermost" {class: store}
+  gw -> mcp -> sys
+}
+
+
+prod.check -> token
+eval.look -> token
+token -> same.gw
+out: "Where the reply goes" {
+  class: group
+  thread: "Production: posted in\nLee's thread" {class: later}
+  graded: "Evals: returned to promptfoo\nand graded" {class: core}
+}
+same.sys -> out.thread
+same.sys -> out.graded

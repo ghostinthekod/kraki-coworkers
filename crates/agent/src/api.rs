@@ -9,11 +9,11 @@
 //!   { tool_calls, sources, proposed_actions, guardrails, coworker, config_version,
 //!     platform_instructions, requester, channel, trace_id }.
 
-use crate::config::{self, CoworkerConfig};
-use crate::context::RunContext;
-use crate::eval::{self, EvalError, EvalKey};
-use crate::tools::Registry;
+use crate::tools::{Gateway, Registry, gateway_registry};
 use crate::{agent, llm::Llm, llm::Message};
+use coworker_core::config;
+use coworker_core::context::RunContext;
+use coworker_core::eval::{self, EvalError, EvalKey};
 use axum::{
     Json, Router,
     extract::State,
@@ -33,6 +33,9 @@ use tokio::sync::Semaphore;
 pub struct AppState {
     llm: Arc<Llm>,
     eval_key: Option<EvalKey>,
+    /// The gateway (GATEWAY_URL): run tokens and every tool call. Without it, runs have no tools.
+    gateway: Option<String>,
+    http: reqwest::Client,
     /// One permit per chat that may run at once. The model is the bottleneck: more parallel
     /// chats only queue inside it and slow every answer down.
     chats: Arc<Semaphore>,
@@ -50,7 +53,9 @@ impl AppState {
     }
 
     pub fn with_limits(llm: Llm, eval_key: Option<EvalKey>, max_concurrent_chats: usize, queue_wait: Duration) -> Self {
-        AppState { llm: Arc::new(llm), eval_key, chats: Arc::new(Semaphore::new(max_concurrent_chats)), queue_wait }
+        let gateway = std::env::var("GATEWAY_URL").ok().filter(|g| !g.is_empty()).map(|g| g.trim_end_matches('/').to_string());
+        let http = reqwest::Client::builder().timeout(Duration::from_secs(90)).build().expect("HTTP client");
+        AppState { llm: Arc::new(llm), eval_key, gateway, http, chats: Arc::new(Semaphore::new(max_concurrent_chats)), queue_wait }
     }
 }
 
@@ -71,9 +76,28 @@ struct ChatRequest {
     stream: bool,
 }
 
-/// The tools a coworker may use. Phase 0 has none; phase 1 derives them from scope (ADR 0007).
-fn tools_for(_config: &CoworkerConfig) -> Registry {
-    Registry::default()
+/// Gets a run token from the gateway for this signed eval context (ADR 0001, 0005), then the
+/// tools that token allows. Runs without an eval context (or without a gateway) get no tools.
+async fn tools_for(state: &AppState, eval_headers: Option<(String, String)>, traceparent: Option<String>) -> Result<Registry, String> {
+    let (Some(gateway), Some((context, signature))) = (&state.gateway, eval_headers) else {
+        return Ok(Registry::default());
+    };
+    let resp = state
+        .http
+        .post(format!("{gateway}/tokens"))
+        .header(eval::CONTEXT_HEADER, context)
+        .header(eval::SIGNATURE_HEADER, signature)
+        .send()
+        .await
+        .map_err(|e| format!("gateway unreachable: {e}"))?;
+    let status = resp.status();
+    let body: serde_json::Value = resp.json().await.map_err(|e| format!("gateway answered no JSON: {e}"))?;
+    let Some(token) = body["token"].as_str().filter(|_| status.is_success()) else {
+        return Err(format!("gateway refused a run token: {}", body["error"].as_str().unwrap_or("unknown")));
+    };
+    gateway_registry(Gateway { http: state.http.clone(), url: format!("{gateway}/mcp"), token: token.to_string(), traceparent })
+        .await
+        .map_err(|e| e.to_string())
 }
 
 async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Json(req): Json<ChatRequest>) -> Response {
@@ -90,10 +114,10 @@ async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Jso
     let eval_mode = header("x-eval").as_deref() == Some("1");
 
     // Who is asking: a signed eval context, or nobody (plain chat).
-    let ctx = match header(eval::CONTEXT_HEADER) {
-        Some(context) => {
-            let signature = header(eval::SIGNATURE_HEADER).unwrap_or_default();
-            match eval::verify_context(state.eval_key.as_ref(), &context, &signature) {
+    let eval_headers = header(eval::CONTEXT_HEADER).map(|c| (c, header(eval::SIGNATURE_HEADER).unwrap_or_default()));
+    let ctx = match &eval_headers {
+        Some((context, signature)) => {
+            match eval::verify_context(state.eval_key.as_ref(), context, signature) {
                 Ok(ctx) => ctx,
                 Err(EvalError::Disabled) => return error(StatusCode::FORBIDDEN, "eval context is not accepted by this service"),
                 Err(EvalError::BadSignature) => return error(StatusCode::FORBIDDEN, "eval context signature is invalid"),
@@ -108,7 +132,10 @@ async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Jso
     let Some(cfg) = config::find(&ctx.coworker) else {
         return error(StatusCode::BAD_REQUEST, &format!("unknown coworker `{}`", ctx.coworker));
     };
-    let tools = tools_for(&cfg);
+    let tools = match tools_for(&state, eval_headers, header("traceparent")).await {
+        Ok(t) => t,
+        Err(e) => return error(StatusCode::BAD_GATEWAY, &e),
+    };
 
     // Wait for a free slot; held until this chat's agent run ends (also when the client hangs up).
     let _slot = match tokio::time::timeout(state.queue_wait, state.chats.clone().acquire_owned()).await {

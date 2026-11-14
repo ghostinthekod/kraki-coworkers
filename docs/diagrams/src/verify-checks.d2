@@ -1,0 +1,33 @@
+direction: down
+
+req: "POST /tokens\nKeycloak token + post id" {class: core}
+kc: "Keycloak token valid?\nsignature, issuer, audience,\nclient enabled" {class: decision}
+post: "Post exists in\nMattermost?" {class: decision}
+who: "Take author and channel\nfrom Mattermost's record" {class: core}
+addr: "Post addresses this coworker?\n@mention, DM to its bot,\nor its thread" {class: decision}
+chan: "Channel allowed?\nin its channels,\nnot off limits" {class: decision}
+fresh: "Recent and\nnot used before?" {class: decision}
+user: "Author is a person\nwith an email?" {class: decision}
+ok: "Issue the run token\nsub = the post's author" {class: allow}
+
+no1: "401: not a known coworker" {class: refuse}
+no2: "404: no such post" {class: refuse}
+no3: "403: not addressed to\nthis coworker" {class: refuse}
+no4: "403: channel not allowed" {class: refuse}
+no5: "409: replay or stale post" {class: refuse}
+no6: "403: bots and system\nposts get no token" {class: refuse}
+
+req -> kc
+kc -> post: "yes"
+post -> who: "yes"
+who -> addr
+addr -> chan: "yes"
+chan -> fresh: "yes"
+fresh -> user: "yes"
+user -> ok: "yes"
+kc -> no1: "no"
+post -> no2: "no"
+addr -> no3: "no"
+chan -> no4: "no"
+fresh -> no5: "no"
+user -> no6: "no"

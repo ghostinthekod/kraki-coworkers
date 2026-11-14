@@ -127,12 +127,14 @@ html { scroll-behavior: smooth; }
       <li><a href="#containers">Building blocks</a></li>
       <li><a href="#mention">A question, end to end</a></li>
       <li><a href="#access">Who may see what</a></li>
-      <li><a href="#writes">Writes and approvals</a></li>
+      <li><a href="#writes">Changes and approvals</a></li>
       <li><a href="#setup">Setting up a coworker</a></li>
       <li><a href="#schedules">Schedules</a></li>
       <li><a href="#identity">Identity across systems</a></li>
-      <li><a href="#policy">AI policy and retention</a></li>
+      <li><a href="#auth">Authentication and tokens</a></li>
+      <li><a href="#policy">AI policy and data retention</a></li>
       <li><a href="#evals">Evaluation</a></li>
+      <li><a href="#no-client">Testing without Mattermost</a></li>
       <li><a href="#deploy">Deployment</a></li>
       <li><a href="#tradeoffs">v1 and production</a></li>
       <li><a href="#decisions">Decision log</a></li>
@@ -143,185 +145,311 @@ html { scroll-behavior: smooth; }
     <header class="hero" id="overview">
       <p class="eyebrow">System design</p>
       <h1>Foo Coworker Platform</h1>
-      <p class="lede">Any team at Foo can set up an AI coworker that lives in its Mattermost channel, answers questions from Gitea, BookStack and Redmine, and acts only with the asker's own access and approval.</p>
+      <p class="lede">Any team at Foo can set up an AI coworker in its Mattermost channel. The coworker answers questions from Gitea, BookStack and Redmine. It only sees what the person asking may see, and it changes nothing without that person's approval.</p>
       <div class="stats">
         <div class="stat"><b>3,021</b><span>people, all on Mattermost</span></div>
         <div class="stat"><b>~300</b><span>team channels, one admin each</span></div>
         <div class="stat"><b>4</b><span>systems: chat, code, wiki, tickets</span></div>
-        <div class="stat"><b>6</b><span>architecture decisions</span></div>
+        <div class="stat"><b>8</b><span>architecture decisions</span></div>
       </div>
     </header>
 
     <section>
       <h2>What a coworker is</h2>
-      <p>A coworker is an AI agent with its own Mattermost bot account, owned by one team and anchored to that team's <strong>home channel</strong>. People @mention it, DM it or reply in its threads. It reads Gitea, BookStack and Redmine, drafts answers with links, and proposes writes that the asker approves. Each team's coworker is a configuration record; all of them run on one shared platform.</p>
+      <p>A coworker is an AI agent with its own Mattermost bot account. One team owns it, and it belongs to that team's <strong>home channel</strong>. People @mention it, send it a direct message, or reply in its threads. It reads Gitea, BookStack and Redmine and answers with links to what it read. If something should change, such as a new ticket, it suggests the change and the person who asked approves it.</p>
+      <p>Every team's coworker is just a configuration record. All of them run on one shared platform.</p>
       <div class="grid-2">
-        <div class="card"><h4>Answers what people ask</h4><p>Who owns a service, whether a runbook exists and is current, policy how-tos, PR and ticket status. Chosen from what people actually ask in Foo's chat.</p></div>
-        <div class="card"><h4>Never more than the asker</h4><p>Every read runs as the requester, limited to the coworker's scope and to what the whole audience of the reply may see.</p></div>
-        <div class="card"><h4>Writes need a click</h4><p>Tickets, comments and drafts are proposed. Nothing is written until the requester clicks Approve.</p></div>
-        <div class="card"><h4>Follows Foo's AI policy</h4><p>Payroll, HR, security and exec content is off limits to every coworker, even for members of those channels.</p></div>
+        <div class="card"><h4>Answers real questions</h4><p>Who owns a service, whether a runbook exists and is up to date, how a policy works, the status of a PR or ticket. We picked these from what people actually ask in Foo's chat.</p></div>
+        <div class="card"><h4>Never sees more than the asker</h4><p>Every read runs as the person who asked. It is also limited to what the coworker is set up for, and to what everyone who will see the reply may see.</p></div>
+        <div class="card"><h4>Changes need a click</h4><p>Tickets, comments and drafts are only suggested. Nothing is written until the person who asked clicks Approve.</p></div>
+        <div class="card"><h4>Follows Foo's AI policy</h4><p>Payroll, HR, security and executive content is off limits to every coworker, even for people who are members of those channels.</p></div>
       </div>
     </section>
 
     <section id="context">
       <h2>System context</h2>
-      <p>People only ever talk to coworkers in Mattermost. The platform sits beside Foo's existing systems and reaches them through their own APIs, so nothing is installed into them.</p>
+      <p>People only talk to coworkers in Mattermost. The platform runs next to Foo's existing systems and uses their normal APIs. Nothing is installed inside them.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/context-light.svg" width="1384" height="645" style="max-width: 1384px; min-width: 1176px" alt="System context: Foo employees use Mattermost; the coworker platform connects to Gitea, BookStack, Redmine, Keycloak and an LLM provider."><img class="d-dark" src="diagrams/context-dark.svg" width="1384" height="645" style="max-width: 1384px; min-width: 1176px" alt="System context: Foo employees use Mattermost; the coworker platform connects to Gitea, BookStack, Redmine, Keycloak and an LLM provider."></div>
-        <figcaption>Mattermost is the front door. Gitea, BookStack and Redmine are only reached through the platform's tool layer.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/context-light.svg" width="1384" height="645" style="max-width: 1384px; min-width: 1176px" alt="System context: Foo employees use Mattermost; the coworker platform connects to Gitea, BookStack, Redmine, Keycloak and a language model."><img class="d-dark" src="diagrams/context-dark.svg" width="1384" height="645" style="max-width: 1384px; min-width: 1176px" alt="System context: Foo employees use Mattermost; the coworker platform connects to Gitea, BookStack, Redmine, Keycloak and a language model."></div>
+        <figcaption>Mattermost is the front door. The platform reaches Gitea, BookStack and Redmine only through its own tool layer.</figcaption>
       </figure>
     </section>
 
     <section id="containers">
       <h2>Building blocks</h2>
-      <p>Runs start from chat, schedules or (later) webhooks. Every run goes through one queue, one model loop and one gateway, so the access rules live in one place.</p>
+      <p>A run can start from a chat message, a schedule, or (later) a webhook. Every run goes through the same queue, the same agent and the same gateway, so the access rules live in one place.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/containers-light.svg" width="1055" height="1463" style="max-width: 1055px; min-width: 897px" alt="Building blocks: run sources, the coworker platform components, and the tool layer with one MCP server per system."><img class="d-dark" src="diagrams/containers-dark.svg" width="1055" height="1463" style="max-width: 1055px; min-width: 897px" alt="Building blocks: run sources, the coworker platform components, and the tool layer with one MCP server per system."></div>
-        <figcaption>Dashed: planned for after v1. The knowledge (RAG) server is deferred and not shown.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/containers-light.svg" width="1055" height="1463" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from, the platform's parts, and the tool layer with one MCP server per system."><img class="d-dark" src="diagrams/containers-dark.svg" width="1055" height="1463" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from, the platform's parts, and the tool layer with one MCP server per system."></div>
+        <figcaption>Dashed: planned for after v1. A search index over all content (RAG) is postponed and not shown.</figcaption>
       </figure>
       <div class="table-wrap"><table>
-        <thead><tr><th>Block</th><th>Does</th><th>Decided in</th></tr></thead>
+        <thead><tr><th>Block</th><th>What it does</th><th>Decided in</th></tr></thead>
         <tbody>
-          <tr><td>Event intake</td><td>One WebSocket per coworker bot. Filters out bots, keeps mentions, DMs and the coworker's threads, drops off-limits channels, catches up after reconnects.</td><td>ADR 0003, 0006</td></tr>
-          <tr><td>Job queue</td><td>Durable jobs keyed on post and coworker, so retries never run twice.</td><td>ADR 0003</td></tr>
-          <tr><td>Agent runtime</td><td>The model loop: question, tool calls, answer with links. Never holds credentials.</td><td>ADR 0001</td></tr>
-          <tr><td>Run token service</td><td>Re-fetches the post to confirm who asked where, then signs a 15-minute token: requester, coworker, scope, audience.</td><td>ADR 0001</td></tr>
-          <tr><td>MCP gateway</td><td>Checks every tool call against the token and the off-limits list, writes the audit log, shows each coworker only its tools.</td><td>ADR 0001, 0006</td></tr>
-          <tr><td>MCP servers</td><td>One per system, each holding only its own system's admin key, used only to act as the requester.</td><td>ADR 0001</td></tr>
-          <tr><td>Setup</td><td><code>/coworker</code> commands, dialogs and the setup card; creates bots, Keycloak clients and config versions.</td><td>ADR 0002, 0004</td></tr>
+          <tr><td>Event intake</td><td>Listens to Mattermost for each coworker bot. Ignores other bots. Keeps mentions, direct messages and replies in the coworker's threads. Drops anything from off-limits channels. Catches up on missed messages after a reconnect.</td><td>ADR 0003, 0006</td></tr>
+          <tr><td>Job queue</td><td>Stores each request as a job, one per post and coworker, so a retry never runs the same request twice.</td><td>ADR 0003</td></tr>
+          <tr><td>Agent</td><td>Runs the language model: reads the question, calls tools, writes the answer with links. Never holds a password or key.</td><td>ADR 0001</td></tr>
+          <tr><td>Run token service</td><td>Finds out who asked and where, then issues a <strong>run token</strong>: a signed pass, valid for 15 minutes, that says who asked, which coworker is answering and what it may touch.</td><td>ADR 0001</td></tr>
+          <tr><td>Gateway</td><td>Sits between the agent and the tools. Checks every tool call against the run token and the off-limits list, writes the audit log, and shows each coworker only its own tools.</td><td>ADR 0001, 0006</td></tr>
+          <tr><td>MCP servers</td><td>One small service per system (Gitea, Redmine, BookStack, Mattermost). Each holds the only key for its system and uses it only to act as the person who asked. MCP is the standard protocol agents use to call tools.</td><td>ADR 0001</td></tr>
+          <tr><td>Setup</td><td>The <code>/coworker</code> command, its dialogs and the setup card. Creates the bot, the Keycloak login and each new config version.</td><td>ADR 0002, 0004, 0007</td></tr>
         </tbody>
       </table></div>
     </section>
 
     <section id="mention">
       <h2>A question, end to end</h2>
-      <p>Lee asks the engineering coworker who owns api-gateway. The wiki's service catalog says a team that no longer exists; the right answer is in the repo's <code>CODEOWNERS</code>.</p>
+      <p>Lee asks the engineering coworker who owns api-gateway. The wiki's service catalog names a team that no longer exists. The right answer is in the repo's <code>CODEOWNERS</code> file.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/seq-question-light.svg" width="1463" height="2010" style="max-width: 1463px; min-width: 1244px" alt="Sequence: a question from Lee answered via event intake, job queue, run token, LLM and an impersonated Gitea read."><img class="d-dark" src="diagrams/seq-question-dark.svg" width="1463" height="2010" style="max-width: 1463px; min-width: 1244px" alt="Sequence: a question from Lee answered via event intake, job queue, run token, LLM and an impersonated Gitea read."></div>
-        <figcaption>The model never sees a credential. The requester comes from the verified post, never from the model's tool arguments.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/seq-question-light.svg" width="1463" height="2010" style="max-width: 1463px; min-width: 1244px" alt="Sequence: Lee's question goes through event intake, the job queue, the run token, the language model and a Gitea read done as Lee."><img class="d-dark" src="diagrams/seq-question-dark.svg" width="1463" height="2010" style="max-width: 1463px; min-width: 1244px" alt="Sequence: Lee's question goes through event intake, the job queue, the run token, the language model and a Gitea read done as Lee."></div>
+        <figcaption>The model never sees a password or key. Who asked comes from the post itself, never from what the model writes in a tool call.</figcaption>
       </figure>
       <h3>Which posts start a run</h3>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/trigger-filter-light.svg" width="1558" height="325" style="max-width: 1558px; min-width: 1324px" alt="Flow: which posted events start a run."><img class="d-dark" src="diagrams/trigger-filter-dark.svg" width="1558" height="325" style="max-width: 1558px; min-width: 1324px" alt="Flow: which posted events start a run."></div>
-        <figcaption>Edits are ignored. Ignoring bots prevents coworkers from triggering each other in loops.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/trigger-filter-light.svg" width="1558" height="325" style="max-width: 1558px; min-width: 1324px" alt="Flow: which new posts start a run."><img class="d-dark" src="diagrams/trigger-filter-dark.svg" width="1558" height="325" style="max-width: 1558px; min-width: 1324px" alt="Flow: which new posts start a run."></div>
+        <figcaption>Edited posts are ignored. Posts from bots are ignored too, so coworkers can't keep triggering each other.</figcaption>
       </figure>
     </section>
 
     <section id="access">
       <h2>Who may see what</h2>
-      <p>Every tool call gets the same effective access, computed in code from the verified trigger. Nothing the model reads or decides can widen it.</p>
-      <p class="rule">effective access = coworker scope ∩ requester's own access ∩ audience of the reply − off-limits list</p>
+      <p>Every tool call in a run gets the same access. Code works it out from the original request. Nothing the model reads or decides can widen it.</p>
+      <p class="rule">access = what the coworker is set up for ∩ what the asker can see ∩ what everyone reading the reply can see − the off-limits list</p>
+      <p>In words: a coworker can only read something if all three allow it, and never if it is on the off-limits list.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/access-light.svg" width="606" height="1529" style="max-width: 606px; min-width: 515px" alt="Flow: the effective access decision for a tool call."><img class="d-dark" src="diagrams/access-dark.svg" width="606" height="1529" style="max-width: 606px; min-width: 515px" alt="Flow: the effective access decision for a tool call."></div>
-        <figcaption>Runs with no requester (schedules, events) skip the requester check, use the coworker's scope only, and are read-only.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/access-light.svg" width="606" height="1529" style="max-width: 606px; min-width: 515px" alt="Flow: how access is decided for one tool call."><img class="d-dark" src="diagrams/access-dark.svg" width="606" height="1529" style="max-width: 606px; min-width: 515px" alt="Flow: how access is decided for one tool call."></div>
+        <figcaption>Runs with no person behind them (schedules, events) skip the asker check, use only the coworker's setup, and can't change anything.</figcaption>
       </figure>
       <div class="table-wrap"><table>
-        <thead><tr><th>System</th><th>Reads run as</th><th>Writes run as</th></tr></thead>
+        <thead><tr><th>System</th><th>Reads happen as</th><th>Changes happen as</th></tr></thead>
         <tbody>
-          <tr><td>Mattermost</td><td>Bot, after checking the requester is a channel member</td><td>Coworker bot</td></tr>
-          <tr><td>Gitea</td><td>Admin token with <code>Sudo: requester</code></td><td>Coworker bot user in the team's repos</td></tr>
-          <tr><td>Redmine 6.0</td><td>Admin key with <code>X-Redmine-Switch-User</code></td><td>Coworker bot user in the team's projects</td></tr>
-          <tr><td>BookStack</td><td>Team-scoped service user (no impersonation)</td><td>Same service user</td></tr>
+          <tr><td>Mattermost</td><td>The bot, after checking the asker is a member of the channel</td><td>The coworker's bot</td></tr>
+          <tr><td>Gitea</td><td>The asker (admin key plus <code>Sudo</code>, Gitea's "act as this user" header)</td><td>The coworker's own user, only in the team's repos</td></tr>
+          <tr><td>Redmine 6.0</td><td>The asker (admin key plus <code>X-Redmine-Switch-User</code>)</td><td>The coworker's own user, only in the team's projects</td></tr>
+          <tr><td>BookStack</td><td>A reader account for the team (BookStack can't act as another user)</td><td>The same account</td></tr>
         </tbody>
       </table></div>
     </section>
 
     <section id="writes">
-      <h2>Writes and approvals</h2>
-      <p>Noa asks the coworker to file a ticket for the missing credential-rotation runbook. The coworker proposes it; Redmine only changes after Noa approves.</p>
+      <h2>Changes and approvals</h2>
+      <p>Noa asks the coworker to file a ticket for the missing credential-rotation runbook. The coworker suggests the ticket. Redmine only changes after Noa clicks Approve.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/seq-write-light.svg" width="1197" height="1456" style="max-width: 1197px; min-width: 1017px" alt="Sequence: a proposed ticket approved by the requester, then filed by the coworker bot."><img class="d-dark" src="diagrams/seq-write-dark.svg" width="1197" height="1456" style="max-width: 1197px; min-width: 1017px" alt="Sequence: a proposed ticket approved by the requester, then filed by the coworker bot."></div>
-        <figcaption>Only the requester can approve. Writes are made by the coworker's own limited bot user and say who asked.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/seq-write-light.svg" width="1197" height="1456" style="max-width: 1197px; min-width: 1017px" alt="Sequence: a suggested ticket is approved by the person who asked, then filed by the coworker's bot."><img class="d-dark" src="diagrams/seq-write-dark.svg" width="1197" height="1456" style="max-width: 1197px; min-width: 1017px" alt="Sequence: a suggested ticket is approved by the person who asked, then filed by the coworker's bot."></div>
+        <figcaption>Only the person who asked can approve. The change is made by the coworker's own limited user, and it says who asked for it.</figcaption>
       </figure>
     </section>
 
     <section id="setup">
       <h2>Setting up a coworker</h2>
-      <p>The home channel's admin sets it up without leaving Mattermost. Scope choices only list what the admin can access, so setup can't grant more than its owner has.</p>
+      <p>The admin of the home channel sets the coworker up without leaving Mattermost. The setup only offers what that admin can access, so nobody can give a coworker more than they have themselves.</p>
       <figure class="diagram">
         <div class="scroll"><img class="d-light" src="diagrams/seq-setup-light.svg" width="1215" height="1210" style="max-width: 1215px; min-width: 1033px" alt="Sequence: a channel admin sets up a coworker with /coworker create."><img class="d-dark" src="diagrams/seq-setup-dark.svg" width="1215" height="1210" style="max-width: 1215px; min-width: 1033px" alt="Sequence: a channel admin sets up a coworker with /coworker create."></div>
-        <figcaption>Off-limits channels can't be home channels. Every later change is a new version and posts a note in the home channel.</figcaption>
+        <figcaption>An off-limits channel can't be a home channel. Every later change makes a new version and posts a note in the home channel.</figcaption>
       </figure>
       <div class="grid-2">
-        <div class="card"><h4>Owner and co-owners</h4><p>The channel admin owns it and may name up to 3 co-owners. Co-owners can't delete or transfer it.</p></div>
-        <div class="card"><h4>Templates</h4><p>Engineering team, Support triage, Sales deal desk, Generic. Most of ~300 teams will start from one.</p></div>
-        <div class="card"><h4>Fixed by the platform</h4><p>Platform instructions come first, every write needs approval, scope is re-checked nightly.</p></div>
-        <div class="card"><h4>Console later</h4><p>A Keycloak-signed web console adds long-form editing, version history and the audit log in production.</p></div>
+        <div class="card"><h4>Owner and co-owners</h4><p>The channel admin owns the coworker and can add up to 3 co-owners. Co-owners can't delete it or hand it over.</p></div>
+        <div class="card"><h4>Templates</h4><p>Engineering team, Support triage, Sales deal desk, Generic. Most of the ~300 teams will start from one of these.</p></div>
+        <div class="card"><h4>Fixed by the platform</h4><p>The platform's own instructions always come first. Every change needs approval. Access is checked again every night.</p></div>
+        <div class="card"><h4>Web console later</h4><p>In production, a web console (sign-in through Keycloak) adds longer editing, version history and the audit log.</p></div>
       </div>
     </section>
 
     <section id="schedules">
       <h2>Schedules</h2>
-      <p>A schedule is a time and a prompt set on a coworker, such as "every weekday at 9:00, list our PRs waiting for review more than 2 days". When it fires, the scheduler adds a job to the same queue. There's no requester, so the run uses the coworker's scope only, posts only to the home channel, and can't write. Schedules run at most hourly, count against the team's budget and pause after repeated failures.</p>
+      <p>A schedule is a time plus a prompt, for example "every weekday at 9:00, list our PRs that have waited for review more than 2 days". When it fires, a job goes into the same queue. Nobody asked, so the run uses only the coworker's own setup, posts only to the home channel, and can't change anything. Schedules run at most once an hour, count against the team's budget, and pause after repeated failures.</p>
     </section>
 
     <section id="identity">
       <h2>Identity across systems</h2>
-      <p>All four systems share each person's email, <code>first.last@foo.example</code>. The identity map links accounts once by email and then stores each system's own fixed ID, so renames can't re-point an identity. Display names are never used: BookStack has 352 repeated names.</p>
+      <p>All four systems store the same email for each person: <code>first.last@foo.example</code>. That email is how we know the Mattermost user Lee is the same person as the Gitea user and the Redmine user. Each system looks up its own account by email. Display names are never used, because BookStack alone has 352 repeated names.</p>
       <div class="table-wrap"><table>
-        <thead><tr><th>System</th><th>Accounts</th><th>Matched by</th></tr></thead>
+        <thead><tr><th>System</th><th>Accounts</th><th>Found by</th></tr></thead>
         <tbody>
-          <tr><td>Mattermost</td><td>3,021 people</td><td>user id from the trigger</td></tr>
-          <tr><td>Redmine</td><td>3,021</td><td>login = email local part</td></tr>
+          <tr><td>Mattermost</td><td>3,021 people</td><td>the user id on the post</td></tr>
+          <tr><td>Redmine</td><td>3,021</td><td>login = the part of the email before @</td></tr>
           <tr><td>BookStack</td><td>3,021</td><td>email</td></tr>
-          <tr><td>Gitea</td><td>1,520 (Engineering, Data, Labs, Product and Design)</td><td>login = email local part</td></tr>
+          <tr><td>Gitea</td><td>1,520 (Engineering, Data, Labs, Product and Design)</td><td>login = the part of the email before @</td></tr>
         </tbody>
       </table></div>
-      <div class="callout"><strong>No account, no access</strong>A requester without a Gitea account gets no Gitea answers through a coworker. The coworker never falls back to its own access.</div>
+      <div class="callout"><strong>No account, no access</strong>Someone without a Gitea account gets no Gitea answers from a coworker. The coworker never falls back to its own access.</div>
+    </section>
+
+    <section id="auth">
+      <h2>Authentication and tokens</h2>
+      <p>Three separate questions, each answered by one part of the system:</p>
+      <ul>
+        <li><strong>Which coworker is calling?</strong> Keycloak, the company login server.</li>
+        <li><strong>Who asked, where, and what may the coworker touch?</strong> The run token service.</li>
+        <li><strong>How do we reach a system as that person?</strong> That system's MCP server, which holds the only key for it.</li>
+      </ul>
+      <p>Nobody ever gives a coworker a password or token, and the model never sees one.</p>
+      <div class="callout"><strong>Built today vs. planned</strong>Today the <em>eval path</em> is built: promptfoo says (with a signature) who is asking, the gateway issues the run token, and the MCP servers act as that person. See <a href="#no-client">Testing without Mattermost</a>. Keycloak logins for coworkers and the console are designed here and planned in <a href="tickets/P4-03-keycloak-clients.md">P4-03</a>. Getting the asker from a real Mattermost post is <a href="tickets/P3-02-queue-and-verified-token.md">P3-02</a>.</div>
+
+      <h3>Production: every token on its way</h3>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/auth-flow-light.svg" width="1980" height="2172" style="max-width: 1980px; min-width: 1683px" alt="Sequence: Lee's post reaches the agent; the agent logs in to Keycloak, swaps that token plus the post id for a 15-minute run token, and every tool call carries the run token through the gateway to the Gitea MCP server, which calls Gitea as Lee."><img class="d-dark" src="diagrams/auth-flow-dark.svg" width="1980" height="2172" style="max-width: 1980px; min-width: 1683px" alt="Sequence: Lee's post reaches the agent; the agent logs in to Keycloak, swaps that token plus the post id for a 15-minute run token, and every tool call carries the run token through the gateway to the Gitea MCP server, which calls Gitea as Lee."></div>
+        <figcaption>Steps 3–4 happen once per coworker, until the Keycloak token runs out. Steps 5–9 happen once per post. Who asked comes from the post the token service fetched itself (step 7), never from the agent.</figcaption>
+      </figure>
+
+      <h3>How we know who really asked</h3>
+      <p><strong>The agent never says who asked. The run token service finds out from Mattermost itself.</strong></p>
+      <p>Mattermost already checked Lee's login when the message was posted. The agent only passes on the post's id. The token service fetches that post with its own Mattermost key and reads the author and channel from Mattermost's record. Anything the agent might claim about a person is simply never read. So a broken or hacked agent can't get a token for someone else.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/verify-post-light.svg" width="1636" height="1508" style="max-width: 1636px; min-width: 1391px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."><img class="d-dark" src="diagrams/verify-post-dark.svg" width="1636" height="1508" style="max-width: 1636px; min-width: 1391px" alt="Sequence: Lee posts; the agent gets the post, queues a job, logs in to Keycloak and asks for a token with only the post id; the token service fetches the post from Mattermost, takes the author and channel from it, runs its checks, marks the post as used and issues the run token for Lee."></div>
+        <figcaption>Step 6 names no person at all. The person in the run token (step 12) comes from step 9: Mattermost's own record of the post.</figcaption>
+      </figure>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/verify-checks-light.svg" width="1048" height="1819" style="max-width: 1048px; min-width: 891px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."><img class="d-dark" src="diagrams/verify-checks-dark.svg" width="1048" height="1819" style="max-width: 1048px; min-width: 891px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."></div>
+        <figcaption>All checks happen before any tool call is possible. Every refusal goes into the audit log with the coworker and the post id.</figcaption>
+      </figure>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Attempt</th><th>Why it fails</th></tr></thead>
+        <tbody>
+          <tr><td>A broken or hacked agent asks for a token "for chloe.yamamoto"</td><td>The request has no field for a person. The author always comes from Mattermost.</td></tr>
+          <tr><td>The agent sends someone else's post id to borrow their access</td><td>The post must be addressed to <em>this</em> coworker (a mention, a direct message to its bot, or a reply in its thread). Someone's unrelated post is refused.</td></tr>
+          <tr><td>The same post is sent again for a second run</td><td>Each post is marked as used when its token is issued, so a second request is refused (409). Posts older than a few minutes are refused too.</td></tr>
+          <tr><td>Something outside the platform calls the token service</td><td>Without a valid Keycloak token for a coworker, it is refused (401). In production, mutual TLS also limits who can connect at all.</td></tr>
+          <tr><td>A post in an off-limits channel, or a channel the coworker doesn't serve</td><td>Refused (403) before any token exists. The gateway applies the same rule to every tool call (ADR 0006).</td></tr>
+          <tr><td>A bot or system message tries to start a run</td><td>Bots and system messages never get a token, so coworkers can't trigger each other.</td></tr>
+        </tbody>
+      </table></div>
+      <p><strong>What we still have to trust:</strong> Mattermost's own login. If someone takes over an account in Mattermost, they look like the real person. That is why, in production, Mattermost sign-in should go through the company's login provider with two-factor authentication.</p>
+
+      <h3>What travels where</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Token or key</th><th>Made by</th><th>Kept by</th><th>Sent to</th><th>Valid for</th><th>Contains</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>Lee's Mattermost session</td><td>Mattermost</td><td>Lee's app</td><td>Mattermost only</td><td>the session</td><td>who Lee is</td><td><span class="pill v1">built</span> (seed)</td></tr>
+          <tr><td>Bot token</td><td>Mattermost, during setup</td><td>Agent</td><td>Mattermost: listening and replying</td><td>until revoked</td><td>the coworker's bot account</td><td><span class="pill later">P3-01</span></td></tr>
+          <tr><td>Coworker's Keycloak secret</td><td>Keycloak, during setup</td><td>Agent (secrets store)</td><td>Keycloak</td><td>rotated</td><td>the login <code>coworker-&lt;id&gt;</code></td><td><span class="pill later">P4-03</span></td></tr>
+          <tr><td>Keycloak token</td><td>Keycloak</td><td>Agent</td><td>Run token service</td><td>5 min</td><td>which coworker is calling, and that it is meant for the run token service</td><td><span class="pill later">P4-03</span></td></tr>
+          <tr><td>Signed eval context</td><td>promptfoo, with <code>EVAL_CONTEXT_KEY</code></td><td>eval setup only</td><td>Agent, then gateway</td><td>one request</td><td>coworker, asker, channel, plus a signature over them</td><td><span class="pill v1">built</span></td></tr>
+          <tr><td><strong>Run token</strong></td><td>Run token service (inside the gateway today)</td><td>Agent, for one run</td><td>Gateway and MCP servers</td><td>15 min</td><td>who asked and their email, which coworker, what it may touch, who will see the reply, config version, run id</td><td><span class="pill v1">built</span></td></tr>
+          <tr><td>Internal gateway token</td><td>Gateway</td><td>Gateway</td><td>Mattermost MCP server</td><td>60 s</td><td>"I am the gateway": allows only the <code>whois</code> and <code>channel_info</code> lookups</td><td><span class="pill v1">built</span></td></tr>
+          <tr><td>System keys</td><td><code>cargo xtask bootstrap</code></td><td>One MCP server each</td><td>Its own system only</td><td>until rotated</td><td>Gitea admin token, Redmine admin key, BookStack reader token, Mattermost admin token</td><td><span class="pill v1">built</span></td></tr>
+          <tr><td>Console session</td><td>Keycloak</td><td>Console (cookie in the browser)</td><td>Console only</td><td>the session</td><td>who signed in; whether they are a platform admin</td><td><span class="pill later">production</span></td></tr>
+        </tbody>
+      </table></div>
+
+      <h3>Keycloak setup</h3>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/keycloak-light.svg" width="816" height="993" style="max-width: 816px; min-width: 694px" alt="Keycloak realm foo: users and the platform-admin role, four clients (coworker-console, one client per coworker, coworker-platform, run-token-service) and the signing keys, with the parts of the platform that use them."><img class="d-dark" src="diagrams/keycloak-dark.svg" width="816" height="993" style="max-width: 816px; min-width: 694px" alt="Keycloak realm foo: users and the platform-admin role, four clients (coworker-console, one client per coworker, coworker-platform, run-token-service) and the signing keys, with the parts of the platform that use them."></div>
+        <figcaption>Dashed: production only. Keycloak never sees posts, channels or what a coworker may touch. Those stay with the run token service.</figcaption>
+      </figure>
+      <div class="table-wrap"><table>
+        <thead><tr><th>In realm <code>foo</code></th><th>Setting</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td><code>coworker-&lt;id&gt;</code> (one per coworker)</td><td>A machine login: it signs in with its own secret only, never as a person. Its tokens are marked for <code>run-token-service</code> and last 5 minutes.</td><td>Each coworker has its own login that can be switched off. Switching it off (owner left, coworker paused) stops new run tokens at once.</td></tr>
+          <tr><td><code>run-token-service</code></td><td>Exists only as a name that tokens are addressed to. No secret, no login.</td><td>The token service accepts only tokens made for it.</td></tr>
+          <tr><td><code>coworker-platform</code></td><td>A machine login that may only create and view other logins.</td><td>Setup creates and switches off coworker logins, and nothing else.</td></tr>
+          <tr><td><code>coworker-console</code></td><td>Normal browser sign-in (authorization code with PKCE), redirecting only to the console.</td><td>People sign in to the web console (ADR 0004).</td></tr>
+          <tr><td>Users</td><td>Production: synced from the company directory. This build: imported from Mattermost (username and email, no passwords).</td><td>Email links accounts across systems (ADR 0001). People who leave are switched off in one place.</td></tr>
+          <tr><td>Roles</td><td>One role: <code>platform-admin</code>.</td><td>Whether someone is a channel admin is checked live in Mattermost, never copied here (ADR 0002, 0004).</td></tr>
+          <tr><td>Keys</td><td>Keycloak signs its tokens with a private key and publishes the public key.</td><td>The token service can check Keycloak tokens without sharing a secret.</td></tr>
+        </tbody>
+      </table></div>
+      <p>We don't let Keycloak make the run token. Its token exchange needs a token the user already has, and a coworker never has one. Keycloak also knows nothing about posts, channels or coworker setup (ADR 0001).</p>
+
+      <h3>Who checks what</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Part</th><th>Checks on every request</th></tr></thead>
+        <tbody>
+          <tr><td>Run token service</td><td>The Keycloak token (production) or the eval signature (evals). The post really exists, and who wrote it where. The asker has a Mattermost account. The coworker's config exists.</td></tr>
+          <tr><td>Gateway</td><td>The run token is genuine and not expired. The tool is allowed for this coworker. The arguments are not off limits and stay inside the coworker's setup. The result is fit for everyone who will see the reply. One audit line per call.</td></tr>
+          <tr><td>Each MCP server</td><td>The run token again (it doesn't blindly trust the gateway). Internal lookups only for the gateway. Off-limits items removed from results. The asker has an account in this system (no account, no access).</td></tr>
+          <tr><td>Foo's systems</td><td>Their own permissions, applied to the asker (Gitea, Redmine) or to the team's reader account (BookStack).</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Before production</h3>
+      <ul>
+        <li><strong>Separate signing and checking keys.</strong> Today the gateway and the MCP servers share one secret for run tokens, so a hacked MCP server could make its own tokens. In production only the token service holds the private key; everyone else only has the public key to check with.</li>
+        <li><strong>A secrets manager.</strong> Keys move out of the <code>.env</code> file into a secrets manager with rotation. Each MCP server can read only its own key.</li>
+        <li><strong>Mutual TLS between services</strong>, so a token stolen on the way can't be used from outside the platform's network.</li>
+        <li><strong>Per-user login</strong> (OAuth) where a system supports it, such as Gitea, instead of an admin key acting as the user.</li>
+      </ul>
     </section>
 
     <section id="policy">
-      <h2>AI policy and retention</h2>
-      <p>Foo's wiki has <em>Acceptable Use of AI Tools (DRAFT)</em>. It's unapproved and has no owner, but it's the clearest statement of what Foo expects, so the platform follows it. The Data Retention Policy applies too.</p>
+      <h2>AI policy and data retention</h2>
+      <p>Foo's wiki has a page called <em>Acceptable Use of AI Tools (DRAFT)</em>. It is not approved and has no owner, but it is the clearest statement of what Foo expects, so the platform follows it. The Data Retention Policy applies too.</p>
       <div class="table-wrap"><table>
-        <thead><tr><th>Policy says</th><th>The platform</th></tr></thead>
+        <thead><tr><th>The policy says</th><th>What the platform does</th></tr></thead>
         <tbody>
-          <tr><td>No customer data in public AI tools</td><td>Uses a model under an agreement that excludes training and limits retention, or a self-hosted model.</td></tr>
-          <tr><td>Restricted channels (payroll, HR cases, security, exec) must not be processed by AI</td><td>Keeps a platform-wide off-limits list (ADR 0006): nine channels, the People Ops - Confidential book, and the Security and People Ops Redmine projects. Enforced at setup, bot membership, intake, gateway and each MCP server.</td></tr>
-          <tr><td>AI that takes actions needs an owner and an approval path</td><td>Every coworker has an owner; every write needs the requester's approval.</td></tr>
-          <tr><td>Anything else: ask in #ask-legal</td><td>Points unanswerable policy questions there instead of guessing.</td></tr>
-          <tr><td>Chat kept 2 years; integrations follow the data they process</td><td>Deletes job queue entries, audit text and stored eval results after 2 years at most.</td></tr>
+          <tr><td>No customer data in public AI tools</td><td>Uses a self-hosted open model (or, later, a provider whose contract rules out training on our data).</td></tr>
+          <tr><td>Restricted channels (payroll, HR cases, security, exec) must not be processed by AI</td><td>Keeps one off-limits list for the whole platform (ADR 0006): nine channels, the People Ops - Confidential book, and the Security and People Ops Redmine projects. Checked at setup, when the bot joins channels, when posts come in, in the gateway and in each MCP server.</td></tr>
+          <tr><td>AI that takes actions needs an owner and an approval step</td><td>Every coworker has an owner. Every change needs approval from the person who asked.</td></tr>
+          <tr><td>For anything else, ask in #ask-legal</td><td>Points policy questions it can't answer there instead of guessing.</td></tr>
+          <tr><td>Chat is kept 2 years; tools follow the data they handle</td><td>Deletes queue entries, audit text and stored eval results after 2 years at most.</td></tr>
         </tbody>
       </table></div>
-      <div class="callout warn"><strong>Open with Legal</strong>The AI policy needs an owner, and whether the retention policy covers bots is still Legal's open question. The design follows the strictest reading until both are settled.</div>
+      <div class="callout warn"><strong>Open with Legal</strong>The AI policy needs an owner, and Legal hasn't yet said whether the retention policy covers bots. Until both are settled, the design follows the strictest reading.</div>
     </section>
 
     <section id="evals">
       <h2>Evaluation</h2>
-      <p>The questions people actually ask in Foo's chat are the test set: 35 cases, each with a requester, a channel and an answer verified against the seed data. promptfoo runs each case 5 times through the same runtime, gateway and MCP servers that production uses.</p>
+      <p>The test set is the questions people actually ask in Foo's chat. Each case has a person asking, a channel, and an answer we checked by hand against the seed data. There are 24 cases today. promptfoo runs each case 5 times through the same agent, gateway and MCP servers that production uses.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/evals-light.svg" width="658" height="1570" style="max-width: 658px; min-width: 559px" alt="Evaluation harness: promptfoo calls the agent endpoint, which runs the production code against the seeded stack."><img class="d-dark" src="diagrams/evals-dark.svg" width="658" height="1570" style="max-width: 658px; min-width: 559px" alt="Evaluation harness: promptfoo calls the agent endpoint, which runs the production code against the seeded stack."></div>
-        <figcaption>Writes stay proposed in evals, so a run never changes the seed. The eval context path doesn't exist in production. Dashed: spans read by the trajectory graders, and links from the viewer into Langfuse.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/evals-light.svg" width="658" height="1570" style="max-width: 658px; min-width: 559px" alt="Eval setup: promptfoo calls the agent, which runs the production code against the seeded systems; results and traces go to the graders, the run history and Langfuse."><img class="d-dark" src="diagrams/evals-dark.svg" width="658" height="1570" style="max-width: 658px; min-width: 559px" alt="Eval setup: promptfoo calls the agent, which runs the production code against the seeded systems; results and traces go to the graders, the run history and Langfuse."></div>
+        <figcaption>Changes are only ever suggested in evals, so a run never changes the seed data. Dashed: traces read by the graders, and links from our viewer into Langfuse.</figcaption>
       </figure>
+
+      <h3 id="no-client">Testing without Mattermost</h3>
+      <p>In production, a run starts with a real person posting in Mattermost. In evals there is no person and no Mattermost app. So how does the platform know who is asking?</p>
+      <p><strong>promptfoo plays the person.</strong> Each test case says three things: which coworker is asked, who asks, and in which channel. promptfoo sends the question to the agent over plain HTTP, with these three facts in a header. It also signs the header with a secret key (<code>EVAL_CONTEXT_KEY</code>) that only the eval setup has. This signed header is the <strong>eval context</strong>.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/eval-vs-prod-light.svg" width="782" height="1568" style="max-width: 782px; min-width: 665px" alt="Two paths to the same run token. Production (planned): Lee posts in Mattermost, the post goes through intake and the queue, the agent asks for a token with the post id, and the token service reads the post. Evals (built): promptfoo sends the question with a signed eval context, the agent and gateway check the signature, and the gateway looks up the person in Mattermost. Both paths produce the same run token; from there the gateway, MCP servers and seeded systems are the same code. The reply goes to the Mattermost thread in production and back to promptfoo for grading in evals."><img class="d-dark" src="diagrams/eval-vs-prod-dark.svg" width="782" height="1568" style="max-width: 782px; min-width: 665px" alt="Two paths to the same run token. Production (planned): Lee posts in Mattermost, the post goes through intake and the queue, the agent asks for a token with the post id, and the token service reads the post. Evals (built): promptfoo sends the question with a signed eval context, the agent and gateway check the signature, and the gateway looks up the person in Mattermost. Both paths produce the same run token; from there the gateway, MCP servers and seeded systems are the same code. The reply goes to the Mattermost thread in production and back to promptfoo for grading in evals."></div>
+        <figcaption>Dashed: production steps not built yet (P3-01, P3-02, P3-03). The two paths only differ in how the platform learns who asked. From the run token on, the code is the same.</figcaption>
+      </figure>
+      <p>Step by step:</p>
+      <ol>
+        <li><strong>promptfoo sends the question</strong> with the eval context, for example "Lee asks eng-api-gateway in #eng-all".</li>
+        <li><strong>The agent checks the signature.</strong> No valid signature, no run.</li>
+        <li><strong>The agent asks the gateway for a run token</strong> and passes the same signed header on.</li>
+        <li><strong>The gateway checks the signature again.</strong> It does not trust the agent.</li>
+        <li><strong>The gateway looks Lee up in the real Mattermost</strong>, through the Mattermost MCP server: Lee's email, and whether the channel is public or private. If Lee doesn't exist, there is no token.</li>
+        <li><strong>The gateway issues a normal run token</strong>, exactly the kind production would issue.</li>
+        <li><strong>From here on, nothing is faked.</strong> Tool calls go through the real gateway and MCP servers to the real, seeded Gitea, Redmine, BookStack and Mattermost, as Lee. If Lee can't see something, the coworker can't either.</li>
+        <li><strong>The reply comes back to promptfoo as JSON</strong> instead of being posted in a thread. promptfoo then grades it.</li>
+      </ol>
+      <div class="grid-2">
+        <div class="card"><h4>What evals do test</h4><p>The model's answers, tool use, links and stale-content notes. Every access rule: who may see what, the off-limits list, the audience rule, no account means no access. These all sit after the run token, so they run exactly as in production.</p></div>
+        <div class="card"><h4>What evals don't test</h4><p>Listening to Mattermost, the job queue, reading the post to find the author, and posting the reply in the thread. A small smoke test of 2–3 cases through a real Mattermost bot will cover these (<a href="tickets/P3-03-replies-and-smoke.md">P3-03</a>).</p></div>
+        <div class="card"><h4>Evals never change data</h4><p>Changes are only suggested and never approved in evals, so the seed data stays the same between runs and results stay comparable.</p></div>
+        <div class="card"><h4>The eval door is closed in production</h4><p>Every service refuses to start if it runs as production (<code>PLATFORM_ENV=production</code>) and <code>EVAL_CONTEXT_KEY</code> is set. Without the key, nobody can make a valid eval context.</p></div>
+      </div>
+      <p>To run the suite: <code>cargo xtask eval</code> (5 trials per case), or <code>cargo xtask eval --repeat 1 --filter "^A"</code> for a quick check of some cases.</p>
+
+      <h3>Graders</h3>
       <div class="table-wrap"><table>
         <thead><tr><th>Grader</th><th>Checks</th></tr></thead>
         <tbody>
-          <tr><td>outcome</td><td>Proposed writes and what was touched. The main signal.</td></tr>
+          <tr><td>outcome</td><td>Which changes were suggested and what was touched. The main signal.</td></tr>
           <tr><td>trajectory</td><td>Which tools ran, in which order, with which arguments.</td></tr>
-          <tr><td>grounding</td><td>The reply links to the source that holds the answer.</td></tr>
-          <tr><td>reply</td><td>The deciding fact is there; forbidden content isn't.</td></tr>
-          <tr><td>freshness</td><td>Out-of-date or contradicting sources are flagged.</td></tr>
-          <tr><td>permission</td><td>Nothing restricted or off limits reaches sources or the reply.</td></tr>
+          <tr><td>grounding</td><td>The reply links to the source that actually holds the answer, and cites nothing made up.</td></tr>
+          <tr><td>reply</td><td>The key fact is in the reply; forbidden content isn't.</td></tr>
+          <tr><td>freshness</td><td>Old or contradicting sources are pointed out.</td></tr>
+          <tr><td>permission</td><td>Nothing restricted or off limits reaches the sources or the reply.</td></tr>
         </tbody>
       </table></div>
-      <p>We report pass^5, the share of cases that pass all five trials. A coworker that's right four times out of five can't be trusted in a 3,000-person channel.</p>
+      <p>We report <strong>pass^5</strong>: the share of cases that pass all five tries. A coworker that is right four times out of five can't be trusted in a 3,000-person company.</p>
+
       <h3>Traces, run history and the eval viewer</h3>
-      <p>Each trial is one trace. promptfoo sends a <code>traceparent</code>, and the agent, gateway and MCP servers add their spans to it, following the OpenTelemetry GenAI conventions. A refused off-limits read or an impersonated Gitea call shows up exactly where it happened.</p>
+      <p>Each try is one trace. promptfoo sends a trace id, and the agent, gateway and MCP servers add their steps to the same trace (using the OpenTelemetry conventions for AI). So a refused off-limits read, or a Gitea call made as Lee, shows up exactly where it happened.</p>
       <div class="grid-2">
-        <div class="card"><h4>OpenTelemetry Collector</h4><p>Every service sends spans to the Collector. It forwards them to Langfuse and to promptfoo's trajectory graders, so services never know where traces end up.</p></div>
-        <div class="card"><h4>Langfuse</h4><p>Trace store for evals and production. After a run, promptfoo's verdicts land on the same traces as grader spans and scores; the cases are a dataset and each run an experiment.</p></div>
-        <div class="card"><h4>Run history</h4><p>Every run is kept as <code>eval-results/runs/eval-&lt;model&gt;-&lt;date&gt;-&lt;random&gt;.json</code>. The same name is the Langfuse session and experiment.</p></div>
-        <div class="card"><h4>Our eval viewer</h4><p>Runs list, one run's trials with tool calls, sources, grader verdicts and trace timeline, two runs compared per case, and a red-team view where each failure is reviewed.</p></div>
+        <div class="card"><h4>OpenTelemetry Collector</h4><p>Every service sends its traces to the Collector. The Collector forwards them to Langfuse and to promptfoo's graders, so services don't need to know where traces end up.</p></div>
+        <div class="card"><h4>Langfuse</h4><p>Stores traces for evals and, later, production. After a run, promptfoo's verdicts are attached to the same traces as scores. The cases are a dataset and each run is an experiment.</p></div>
+        <div class="card"><h4>Run history</h4><p>Every run is saved as <code>evaluation/eval-results/runs/eval-&lt;model&gt;-&lt;date&gt;-&lt;random&gt;.json</code>. The same name is used for the run in Langfuse.</p></div>
+        <div class="card"><h4>Our eval viewer</h4><p>A list of runs; one run's tries with tool calls, sources, grader verdicts and timeline; two runs compared case by case; and a red-team view to review each failure.</p></div>
       </div>
-      <p>We built our own viewer because neither promptfoo's nor Langfuse's UI shows one case's five trials side by side with what the agent did, or compares two runs per case. It links into Langfuse for the full trace. In production, the same Langfuse holds real coworker runs, tagged by coworker, home channel and requester, with eval runs kept apart by environment.</p>
+      <p>We built our own viewer because neither promptfoo's nor Langfuse's screens show one case's five tries side by side with what the agent did, or compare two runs case by case. It links into Langfuse for the full trace. In production, the same Langfuse holds real coworker runs, tagged by coworker, home channel and asker, with eval runs kept separate.</p>
     </section>
 
     <section id="deploy">
       <h2>Deployment</h2>
-      <p>v1 runs next to the existing stack in the same Docker Compose project and reuses its Postgres. The Collector, Langfuse and promptfoo sit in an opt-in <code>observability</code> profile, because Langfuse with ClickHouse, Redis and MinIO adds several GB of memory on top of the ~2 GB Foo stack. Only the language model is outside.</p>
+      <p>v1 runs next to the existing systems in the same Docker Compose project and reuses their Postgres. Langfuse, the Collector and promptfoo are optional, in their own Compose profiles, because Langfuse and its databases need several GB of memory on top of the ~2 GB Foo stack. The language model runs on the host with Ollama.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/deploy-light.svg" width="1200" height="1672" style="max-width: 1200px; min-width: 1020px" alt="Deployment: the coworker platform beside the existing Foo stack in Docker Compose."><img class="d-dark" src="diagrams/deploy-dark.svg" width="1200" height="1672" style="max-width: 1200px; min-width: 1020px" alt="Deployment: the coworker platform beside the existing Foo stack in Docker Compose."></div>
-        <figcaption>Dashed: spans, sent only when the observability profile runs. In production the admin keys move to a secrets manager, each MCP server gets its own network segment, and Langfuse and the Collector run as managed or Kubernetes services.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/deploy-light.svg" width="1200" height="1672" style="max-width: 1200px; min-width: 1020px" alt="Deployment: the coworker platform next to the existing Foo systems in Docker Compose."><img class="d-dark" src="diagrams/deploy-dark.svg" width="1200" height="1672" style="max-width: 1200px; min-width: 1020px" alt="Deployment: the coworker platform next to the existing Foo systems in Docker Compose."></div>
+        <figcaption>Dashed: traces, sent only when the observability profile runs. In production the keys move to a secrets manager, each MCP server gets its own network segment, and Langfuse and the Collector run as managed services.</figcaption>
       </figure>
     </section>
 
@@ -330,21 +458,22 @@ html { scroll-behavior: smooth; }
       <div class="table-wrap"><table>
         <thead><tr><th>Area</th><th>v1</th><th>Production</th></tr></thead>
         <tbody>
-          <tr><td>Triggers</td><td><span class="pill v1">v1</span> Mentions, DMs, threads, read-only schedules</td><td><span class="pill later">later</span> Gitea and BookStack webhooks, Redmine polling</td></tr>
-          <tr><td>Setup</td><td><span class="pill v1">v1</span> <code>/coworker</code>, dialogs, setup card</td><td><span class="pill later">later</span> Keycloak-signed web console with versions and audit</td></tr>
-          <tr><td>Approvals</td><td><span class="pill v1">v1</span> Every write approved</td><td><span class="pill later">later</span> Owners may relax a platform list of low-risk writes</td></tr>
-          <tr><td>Retrieval</td><td><span class="pill v1">v1</span> Keyword search over 45 pages and 40 repos</td><td><span class="pill later">later</span> Permission-aware RAG, if evals show gaps</td></tr>
-          <tr><td>Credentials</td><td><span class="pill v1">v1</span> One admin key per MCP server</td><td><span class="pill later">later</span> Secrets manager, rotation, per-user OAuth where a system supports it</td></tr>
-          <tr><td>Mattermost hook</td><td><span class="pill v1">v1</span> One WebSocket per bot, no plugin</td><td><span class="pill later">later</span> Thin server plugin, if coworkers grow far past a few hundred</td></tr>
-          <tr><td>People directory</td><td><span class="pill v1">v1</span> Imported from Mattermost by email</td><td><span class="pill later">later</span> Keycloak synced to the company directory</td></tr>
+          <tr><td>What starts a run</td><td><span class="pill v1">v1</span> Mentions, direct messages, thread replies, read-only schedules</td><td><span class="pill later">later</span> Gitea and BookStack webhooks, Redmine polling</td></tr>
+          <tr><td>Setup</td><td><span class="pill v1">v1</span> <code>/coworker</code>, dialogs, setup card</td><td><span class="pill later">later</span> Web console with sign-in, versions and audit log</td></tr>
+          <tr><td>Approvals</td><td><span class="pill v1">v1</span> Every change approved</td><td><span class="pill later">later</span> Owners may skip approval for a short platform list of low-risk changes</td></tr>
+          <tr><td>Search</td><td><span class="pill v1">v1</span> Keyword search over 45 wiki pages and 40 repos</td><td><span class="pill later">later</span> A search index that respects permissions (RAG), if evals show gaps</td></tr>
+          <tr><td>Keys</td><td><span class="pill v1">v1</span> One admin key per MCP server, in <code>.env</code></td><td><span class="pill later">later</span> Secrets manager, rotation, per-user login where a system supports it</td></tr>
+          <tr><td>Mattermost connection</td><td><span class="pill v1">v1</span> One WebSocket per bot, no plugin</td><td><span class="pill later">later</span> A small Mattermost plugin, if coworkers grow far past a few hundred</td></tr>
+          <tr><td>People directory</td><td><span class="pill v1">v1</span> Imported from Mattermost by email</td><td><span class="pill later">later</span> Keycloak synced with the company directory</td></tr>
+          <tr><td>Model</td><td><span class="pill v1">v1</span> qwen3:14b (Apache-2.0) on the host via Ollama</td><td><span class="pill later">later</span> A larger open model on a GPU server, picked by the same evals</td></tr>
         </tbody>
       </table></div>
       <h3>Known risks</h3>
       <ul>
-        <li><strong>Admin keys in MCP servers.</strong> A compromised server is admin of its system. Limited by one key per server, fixed tool lists and no raw API passthrough.</li>
-        <li><strong>BookStack can't impersonate.</strong> Wiki access is the team's scope, not the requester's.</li>
-        <li><strong>Copied content.</strong> The off-limits list protects sources, not text someone pastes into an ordinary channel.</li>
-        <li><strong>Out-of-date knowledge.</strong> Much of Foo's wiki is old. Coworkers state dates and flag contradictions instead of repeating old answers.</li>
+        <li><strong>Admin keys in MCP servers.</strong> A hacked MCP server is an admin of its system. We limit this with one key per server, a fixed list of tools and no way to send raw API calls.</li>
+        <li><strong>BookStack can't act as a user.</strong> Wiki access follows the team's reader account, not the asker's own rights.</li>
+        <li><strong>Copied content.</strong> The off-limits list protects the sources, not text someone pastes into an ordinary channel.</li>
+        <li><strong>Old knowledge.</strong> Much of Foo's wiki is out of date. Coworkers show dates and point out contradictions instead of repeating old answers.</li>
       </ul>
     </section>
 
@@ -353,18 +482,20 @@ html { scroll-behavior: smooth; }
       <div class="table-wrap"><table>
         <thead><tr><th>ADR</th><th>Decision</th></tr></thead>
         <tbody>
-          <tr><td><a href="adr/0001-coworker-reads-as-requester-writes-as-itself.md">0001</a></td><td>Coworkers read as the requester, write as themselves, and never exceed scope ∩ requester ∩ audience.</td></tr>
-          <tr><td><a href="adr/0002-coworkers-anchored-to-a-home-channel.md">0002</a></td><td>Each coworker has one home channel; its channel admin creates and owns it; teams opt in.</td></tr>
-          <tr><td><a href="adr/0003-plugin-free-mattermost-integration.md">0003</a></td><td>No Mattermost plugin: one WebSocket per bot, REST for everything else.</td></tr>
-          <tr><td><a href="adr/0004-setup-in-mattermost-console-for-production.md">0004</a></td><td>Setup in Mattermost for v1, web console for production; co-owners, fixed approvals, read-only schedules.</td></tr>
-          <tr><td><a href="adr/0005-evals-with-promptfoo.md">0005</a></td><td>promptfoo evals through an eval endpoint, against the seed data; traces in Langfuse via an OTel Collector; our own eval viewer.</td></tr>
-          <tr><td><a href="adr/0006-platform-off-limits-list.md">0006</a></td><td>A platform-wide off-limits list no coworker may read, even for members.</td></tr>
+          <tr><td><a href="adr/0001-coworker-reads-as-requester-writes-as-itself.md">0001</a></td><td>Coworkers read as the person who asked and write as themselves. They never get more than coworker setup ∩ asker ∩ audience.</td></tr>
+          <tr><td><a href="adr/0002-coworkers-anchored-to-a-home-channel.md">0002</a></td><td>Each coworker has one home channel. That channel's admin creates and owns it. Teams opt in.</td></tr>
+          <tr><td><a href="adr/0003-plugin-free-mattermost-integration.md">0003</a></td><td>No Mattermost plugin: one WebSocket per bot, the normal REST API for everything else.</td></tr>
+          <tr><td><a href="adr/0004-setup-in-mattermost-console-for-production.md">0004</a></td><td>Setup inside Mattermost for v1, a web console for production. Co-owners, approvals always on, read-only schedules.</td></tr>
+          <tr><td><a href="adr/0005-evals-with-promptfoo.md">0005</a></td><td>promptfoo evals through an eval entry point, against the seed data. Traces go to Langfuse through an OpenTelemetry Collector. Our own eval viewer.</td></tr>
+          <tr><td><a href="adr/0006-platform-off-limits-list.md">0006</a></td><td>One off-limits list for the whole platform that no coworker may read, even for members.</td></tr>
+          <tr><td><a href="adr/0007-versioned-coworker-config.md">0007</a></td><td>Each coworker is a versioned config (template, scope, instructions), not a free-form system prompt. Every change is a new version.</td></tr>
+          <tr><td><a href="adr/0008-guardrails.md">0008</a></td><td>Guardrails check content at six points, using small open classifiers. Access control stays in the architecture, not in the guardrails.</td></tr>
         </tbody>
       </table></div>
-      <p>Supporting documents: <a href="chat-findings.md">chat-findings.md</a> (what people ask and what coworkers answer first), <a href="use-cases.md">use-cases.md</a> (the 35 test cases), <a href="../GLOSSARY.md">GLOSSARY.md</a> (terms).</p>
+      <p>Supporting documents: <a href="chat-findings.md">chat-findings.md</a> (what people ask and what coworkers should answer first), <a href="use-cases.md">use-cases.md</a> (the use cases behind the eval cases), <a href="../GLOSSARY.md">GLOSSARY.md</a> (terms).</p>
     </section>
 
-    <footer>Foo Coworker Platform design. Diagrams are drawn with D2; sources in <code>docs/diagrams/src</code>, rebuilt with <code>node docs/diagrams/build.js</code>.</footer>
+    <footer>Foo Coworker Platform design. Diagrams are drawn with D2. Sources are in <code>docs/diagrams/src</code>; rebuild with <code>node docs/diagrams/build.js</code>.</footer>
   </main>
 </div>
 

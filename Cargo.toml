@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-# Phase 1 adds the gateway and MCP server crates (docs/plan.md).
-members = ["crates/agent", "xtask"]
+# core: shared types; agent: model loop; gateway: run tokens + MCP gateway; mcp-servers: one per system.
+members = ["crates/core", "crates/agent", "crates/gateway", "crates/mcp-servers", "xtask"]
 
 [profile.release]
 strip = true

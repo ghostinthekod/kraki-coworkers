@@ -50,6 +50,7 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 | [P3-02](P3-02-queue-and-verified-token.md) | Agent workers and the run token from the verified post | P3-01, P1-02 | done |
 | [P3-03](P3-03-replies-and-smoke.md) | Thread replies through the outbox and smoke suite | P3-02 | done |
 | [P3-04](P3-04-thread-context.md) | Thread context from Mattermost | P3-03 | done |
+| [P3-05](P3-05-audit-log.md) | Audit log and refused-attempt alerts | P3-03 | todo |
 
 ## Phase 4: Config and setup
 

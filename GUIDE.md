@@ -9,7 +9,7 @@ Besides the four Foo systems (Mattermost, Gitea, BookStack, Redmine), we use thr
 | Tool | What we use it for | Where it runs | How to reach it |
 |---|---|---|---|
 | **promptfoo** 0.125.1 | Runs the eval suite: sends each test question to the agent, 5 times, and grades the replies. | A short-lived Docker container (Compose profile `eval`). It starts for one run and then exits. | No web page. Start it with `cargo xtask eval`. Results are saved to `evaluation/eval-results/runs/*.json`. |
-| **Our eval viewer** | Shows the saved runs: each case's 5 tries side by side, the tools the agent called, the sources it cited, the grader verdicts, and two runs compared case by case. | A small local web server started by `cargo xtask`. The page is `evaluation/eval-viewer/index.html`. | http://localhost:15600 after `cargo xtask view` |
+| **Our eval viewer** | Shows the saved runs: each case's 5 tries side by side, the tools the agent called, the sources it cited, the grader verdicts, and two runs compared case by case. Its **Tests** page lists every test case: comment on a case, copy one and edit it, and save a set of cases for the next run. | A small local web server started by `cargo xtask`. The page is `evaluation/eval-viewer/index.html`. | http://localhost:15600 after `cargo xtask view` |
 | **Langfuse** 4.77.0 | Stores the traces: every step of every try (model calls, tool calls, gateway checks), plus promptfoo's scores. | Docker (Compose profile `observability`), with ClickHouse, Redis (Valkey) and MinIO as its storage. It uses the existing Postgres. | http://localhost:3100. Sign in as `admin@foo.example` / `Foo-Admin-2026!`. Project: `foo-coworkers`. |
 | **OpenTelemetry Collector** 0.115.0 | Collects traces from the agent, gateway and MCP servers and forwards them to Langfuse and to promptfoo. | Docker (profile `observability`) | Nothing to open. It listens on http://localhost:14318 (OTLP/HTTP). |
 
@@ -32,6 +32,8 @@ All ports listen on `127.0.0.1` only.
 | Mattermost connector (bot `@kraki`) | `platform` | Not exposed; talk to `@kraki` in Mattermost | – |
 | Agent workers | `platform` | Not exposed; scale with `--scale agent-worker=3` | – |
 | NATS JetStream (job queue, coworker configs) | `platform` | http://localhost:8222 (monitoring) | – |
+| Auditor: audit log and alerts page | `platform` | http://localhost:8096 | `admin` / `Foo-Admin-2026!` |
+| Audit database `coworker_audit` | `platform` | Not exposed; `cargo xtask audit` reads it | roles `audit_writer`, `audit_reader` |
 | Keycloak (worker pool login) | `platform` | http://localhost:8180 | `admin` / `Foo-Admin-2026!`, realm `foo` |
 | Setup service (`/kraki` in Mattermost) | `platform` | Not exposed; type `/kraki help` in Mattermost | – |
 | Langfuse | `observability` | http://localhost:3100 | `admin@foo.example` / `Foo-Admin-2026!` |
@@ -162,7 +164,21 @@ The agent API is OpenAI-compatible. The `model` field is the coworker id, for ex
 cargo xtask eval --no-build --repeat 1 --filter "^B1 "
 ```
 
-## 9. Where things are in the repo
+## 9. Reviewing and editing the test cases
+
+Open the viewer (`cargo xtask view`, http://localhost:15600) and go to **Tests**.
+
+- **Comment** on a case: open it, write the comment, and choose whether it is about the test itself or about one run's result. From a run, the 💬 button on a case jumps there. Comments are kept in `evaluation/eval-harness/comments.json`.
+- **Copy and edit** a case: the form starts from the original (question, coworker, who asks, channel, the checks) and saves the copy under a new id, e.g. `B3a`, in `evaluation/eval-harness/tests/custom/`. Hand-written cases in `tests/` are never changed from the viewer. **+ New test** starts from an empty form; **Edit the whole case as JSON** covers anything the form doesn't show.
+- **Save a set**: tick the cases (a saved set on the left ticks its own), give the set a name and press **Save set**. It is written to `evaluation/eval-harness/sets/<name>.yaml`, and the page shows the command to run it:
+
+```sh
+cargo xtask eval --set billing-checks
+```
+
+Plain `cargo xtask eval` runs the `default` set. A run records its set's name and a fingerprint of the cases' contents, so the viewer can tell "same tests, another model" from "other tests". The files are plain YAML: commit them to keep the set.
+
+## 10. Where things are in the repo
 
 | Path | What |
 |---|---|
@@ -174,6 +190,6 @@ cargo xtask eval --no-build --repeat 1 --filter "^B1 "
 | `crates/gateway` | Run token service and tool gateway |
 | `crates/mcp-servers` | One MCP server per system |
 | `crates/core` | Shared code: coworker configs, tokens, off-limits list |
-| `evaluation/eval-harness/` | promptfoo config and graders |
+| `evaluation/eval-harness/` | promptfoo config and graders; `tests/` one file per case (`custom/`: made in the viewer), `sets/` named test sets |
 | `evaluation/eval-viewer/` | The eval viewer |
 | `xtask/` | The `cargo xtask` commands |

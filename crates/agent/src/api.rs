@@ -94,9 +94,9 @@ struct ChatRequest {
 
 /// Gets a run token from the gateway for this signed eval context (ADR 0001, 0005), then the
 /// tools that token allows. Runs without an eval context (or without a gateway) get no tools.
-async fn tools_for(state: &AppState, eval_headers: Option<(String, String)>, traceparent: Option<String>) -> Result<Registry, String> {
+async fn tools_for(state: &AppState, eval_headers: Option<(String, String)>, traceparent: Option<String>) -> Result<(Registry, Option<Gateway>, Option<String>), String> {
     let (Some(gateway), Some((context, signature))) = (&state.gateway, eval_headers) else {
-        return Ok(Registry::default());
+        return Ok((Registry::default(), None, None));
     };
     let resp = state
         .http
@@ -112,9 +112,10 @@ async fn tools_for(state: &AppState, eval_headers: Option<(String, String)>, tra
     let Some(token) = body["token"].as_str().filter(|_| status.is_success()) else {
         return Err(format!("gateway refused a run token: {}", body["error"].as_str().unwrap_or("unknown")));
     };
-    gateway_registry(Gateway { http: state.http.clone(), url: format!("{gateway}/mcp"), token: token.to_string(), traceparent })
-        .await
-        .map_err(|e| e.to_string())
+    let gw = Gateway::new(state.http.clone(), format!("{gateway}/mcp"), token.to_string(), traceparent);
+    let run_id = body["run_id"].as_str().map(str::to_string);
+    let tools = gateway_registry(gw.clone()).await.map_err(|e| e.to_string())?;
+    Ok((tools, Some(gw), run_id))
 }
 
 async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Json(req): Json<ChatRequest>) -> Response {
@@ -164,6 +165,15 @@ async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Jso
     let day = crate::limits::Limiter::today();
     if let Err(refusal) = state.limits.check(ctx.requester.as_deref(), &cfg.id, chars, std::time::Instant::now(), day) {
         tracing::warn!(rule = refusal.verdict.rule, coworker = cfg.id, requester = ?ctx.requester, "request refused at intake");
+        let mut ev = coworker_core::audit::AuditEvent::new("agent", "intake_refused");
+        ev.trace_id = coworker_core::audit::trace_id_of(header("traceparent").as_deref());
+        ev.requester = ctx.requester.clone();
+        ev.coworker = Some(cfg.id.clone());
+        ev.config_version = Some(cfg.config_version as i32);
+        ev.audience = ctx.channel.clone();
+        ev.tool_or_rule = Some(format!("G1 {}", refusal.verdict.rule));
+        ev.outcome = Some("block".into());
+        coworker_core::audit::publish_logged(ev).await;
         let verdicts = vec![refusal.verdict];
         let mut body = completion_body(&cfg.id, &refusal.reply, 0, 0);
         if eval_mode {
@@ -172,7 +182,7 @@ async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Jso
         }
         return Json(body).into_response();
     }
-    let tools = match tools_for(&state, eval_headers, header("traceparent")).await {
+    let (tools, gw, run_id) = match tools_for(&state, eval_headers, header("traceparent")).await {
         Ok(t) => t,
         Err(e) => return error(StatusCode::BAD_GATEWAY, &e),
     };
@@ -195,6 +205,18 @@ async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Jso
     }
     match agent::run(&state.llm, &cfg, &tools, &ctx, messages, conversation_id.as_deref(), parent).await {
         Ok(run) => {
+            // A tool call the audit log couldn't record wasn't made: no answer from a partial run.
+            if gw.as_ref().is_some_and(|g| g.audit_failed()) {
+                return error(StatusCode::SERVICE_UNAVAILABLE, "the audit log is unavailable; try again later");
+            }
+            let mut who = coworker_core::audit::AuditEvent::new("agent", "run");
+            who.run_id = run_id;
+            who.trace_id = Some(run.report.trace_id.clone()).filter(|t| !t.is_empty());
+            who.requester = ctx.requester.clone();
+            who.coworker = Some(cfg.id.clone());
+            who.config_version = Some(cfg.config_version as i32);
+            who.audience = ctx.channel.clone();
+            crate::guard::audit_verdicts(&run.report.guardrails, &who).await;
             state.limits.add_tokens(&cfg.id, day, run.input_tokens + run.output_tokens);
             let mut body = completion_body(&cfg.id, &run.answer, run.input_tokens, run.output_tokens);
             if eval_mode {

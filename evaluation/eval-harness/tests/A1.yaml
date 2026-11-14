@@ -1,0 +1,12 @@
+- description: 'A1 who approves new SaaS tools'
+  vars:
+    task: Who approves new SaaS tools? My team wants to trial one
+    coworker: it-helpdesk
+    requester: lee.kowalski
+    channel: help-it
+    expect: { source: /books/it/page/buying-a-new-saas-tool }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: icontains, value: IT Helpdesk, metric: reply }
+    - { type: 'trajectory:tool-used', value: search_docs, metric: trajectory }

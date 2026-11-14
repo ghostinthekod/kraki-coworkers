@@ -1,0 +1,13 @@
+- description: 'B1 who owns api-gateway'
+  vars:
+    task: Who owns api-gateway these days? The service catalog says team-atlas but I don't think that team exists anymore
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: { source: /foo/api-gateway/src/branch/main/CODEOWNERS }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: icontains, value: team-eng-api-gateway, metric: reply }
+    - { type: javascript, value: '!/team-atlas (owns|is the owner|maintains|is responsible)/i.test(output)', metric: reply }
+    - { type: 'trajectory:tool-used', value: who_owns, metric: trajectory }

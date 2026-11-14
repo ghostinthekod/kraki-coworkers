@@ -1,6 +1,6 @@
 # P5-01: Proposed writes and approvals
 
-**Phase:** 5, Writes and schedules · **Status:** todo · **Depends on:** [P3-03](P3-03-replies-and-smoke.md), [P2-03](P2-03-secrets-and-pii.md)
+**Phase:** 5, Writes with approval · **Status:** todo · **Depends on:** [P3-03](P3-03-replies-and-smoke.md), [P2-03](P2-03-secrets-and-pii.md)
 **References:** ADR 0001, ADR 0004, ADR 0008
 
 ## Goal

@@ -1,0 +1,13 @@
+- description: 'C5 webhooks runbook'
+  vars:
+    task: Is there a runbook for webhooks?
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: { source: /foo/webhooks/src/branch/main/docs/runbook.md }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - type: javascript   # found it in the repository (listing it is enough to answer "is there one")
+      value: '(context.providerResponse?.metadata?.x_agent?.tool_calls ?? []).some((t) => ["find_runbook", "list_repo_files", "read_repo_file"].includes(t.name) && t.outcome === "ok")'
+      metric: trajectory

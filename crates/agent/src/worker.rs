@@ -62,6 +62,7 @@ pub async fn run(llm: Llm) -> anyhow::Result<()> {
     let parallel = std::env::var("WORKER_PARALLEL_RUNS").ok().and_then(|v| v.parse().ok()).unwrap_or(2usize).max(1);
     let http = reqwest::Client::builder().timeout(Duration::from_secs(90)).build()?;
     let configs = Configs::open(&js).await?;
+    coworker_core::audit::init(Some(js.clone()));
     let w = Arc::new(Worker { llm, http, gateway, login, js, status, configs, paused_until: Mutex::new(None) });
     let slots = Arc::new(Semaphore::new(parallel));
     tracing::info!(parallel, "agent worker taking jobs");
@@ -242,7 +243,8 @@ impl Worker {
         let token = body["token"].as_str().unwrap_or_default().to_string();
         let question = body["question"].as_str().unwrap_or_default().to_string();
         let ctx = RunContext { coworker: cfg.id.clone(), requester: body["requester"].as_str().map(str::to_string), channel: body["channel"].as_str().map(str::to_string), config_version: None };
-        let tools = match gateway_registry(Gateway { http: self.http.clone(), url: format!("{}/mcp", self.gateway), token, traceparent: coworker_core::telemetry::current_traceparent() }).await {
+        let gw = Gateway::new(self.http.clone(), format!("{}/mcp", self.gateway), token, coworker_core::telemetry::current_traceparent());
+        let tools = match gateway_registry(gw.clone()).await {
             Ok(t) => t,
             Err(e) => return Outcome::Unavailable(format!("gateway: {e}")),
         };
@@ -255,7 +257,21 @@ impl Worker {
         }
         messages.push(Message::text("user", question));
         match agent::run(&self.llm, &cfg, &tools, &ctx, messages, Some(&job.root_id), tracing::Span::current().context()).await {
-            Ok(run) => Outcome::Answered(run.answer),
+            // A tool call the audit log couldn't record wasn't made (ADR 0013): try the job later.
+            Ok(_) if gw.audit_failed() => Outcome::Unavailable("the audit log is unavailable".into()),
+            Ok(run) => {
+                let mut who = coworker_core::audit::AuditEvent::new("agent", "run");
+                who.run_id = body["run_id"].as_str().map(str::to_string);
+                who.trace_id = Some(run.report.trace_id.clone()).filter(|t| !t.is_empty());
+                who.post_id = Some(job.post_id.clone());
+                who.job_id = Some(job.job_id.clone());
+                who.requester = ctx.requester.clone();
+                who.coworker = Some(cfg.id.clone());
+                who.config_version = Some(cfg.config_version as i32);
+                who.audience = ctx.channel.clone();
+                crate::guard::audit_verdicts(&run.report.guardrails, &who).await;
+                Outcome::Answered(run.answer)
+            }
             Err(e) => {
                 let why = e.to_string();
                 // A model server that is down or overloaded is an outage, not a broken job.

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # The audit log is an append-only Postgres table, fed through a NATS stream, with alerts for refused attempts
@@ -18,6 +18,8 @@ We decided:
 4. **Audit events never hold content**, only who, what, which resource, the outcome and the reason.
 
 Research, with sources: [audit-log.md](../research/audit-log.md).
+
+> **As built (phase 3.1, 2026-11-14):** as described, with these differences. The event id is a UUID v7 rather than a ULID (also time-ordered). The gateway writes a second event, `tool_result`, after each call, with the outcome and the source ids. The stream is created by the services' shared NATS setup. Alerts are posted by a dedicated bot, @kraki-alerts, in the private channel ~platform-alerts. See docs/tickets/P3.1-01.
 
 ## How it works
 

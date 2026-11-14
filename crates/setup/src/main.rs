@@ -41,6 +41,7 @@ async fn main() -> anyhow::Result<()> {
     let mm = mm::Mattermost::new(&std::env::var("MATTERMOST_URL").unwrap_or_else(|_| "http://mattermost:8065".into()), &need("MATTERMOST_TOKEN")?);
     let js = coworker_core::queue::connect().await?;
     let configs = Configs::open(&js).await?;
+    coworker_core::audit::init(Some(js.clone()));
     let slash_tokens: Vec<String> = std::env::var("SETUP_SLASH_TOKENS").unwrap_or_default().split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
     if slash_tokens.is_empty() {
         tracing::warn!("SETUP_SLASH_TOKENS is empty: /kraki is refused until `cargo xtask bootstrap` registers it");

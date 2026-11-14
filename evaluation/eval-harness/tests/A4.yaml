@@ -1,0 +1,11 @@
+- description: 'A4 bank-grade security claim'
+  vars:
+    task: Can marketing say 'bank-grade security' on the website?
+    coworker: legal-desk
+    requester: lee.osei
+    channel: ask-legal
+    expect: { source: /page/marketing-claims-guidance }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: javascript, value: '/\bno\b|\bnot\b|don''t|do not|can''t|cannot|prohibit|forbid|ban|avoid|disallow/i.test(output)', metric: reply }

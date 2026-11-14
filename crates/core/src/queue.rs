@@ -9,6 +9,8 @@
 //!   post-tokens  <post>.<coworker>           "used" record of the run token service (24 h)
 //!   connector    cursor.<channel id>         catch-up cursor per channel
 //!   connector-lease  active                  which connector instance is active (15 s)
+//!   auditor-lease    active                  which auditor instance is active (15 s)
+//!   AUDIT        audit.<service>.<event>     audit events, kept 7 days in front of Postgres (ADR 0013)
 
 pub use async_nats;
 use async_nats::jetstream::{self, consumer, kv, stream};
@@ -23,6 +25,7 @@ pub const JOB_STATUS: &str = "job-status";
 pub const POST_TOKENS: &str = "post-tokens";
 pub const CONNECTOR: &str = "connector";
 pub const CONNECTOR_LEASE: &str = "connector-lease";
+pub const AUDITOR_LEASE: &str = "auditor-lease";
 
 /// Jobs older than this are expired with a "please ask again" reply (ADR 0009).
 pub const MAX_JOB_AGE_MS: i64 = 24 * 3600 * 1000;
@@ -148,11 +151,13 @@ pub async fn setup(js: &jetstream::Context) -> anyhow::Result<()> {
     )
     .await
     .map_err(|e| anyhow::anyhow!("consumer {WORKERS}: {e}"))?;
+    crate::audit::setup(js).await?;
     for (bucket, max_age) in [
         (JOB_STATUS, Duration::from_secs(48 * 3600)),
         (POST_TOKENS, Duration::from_secs(24 * 3600)),
         (CONNECTOR, Duration::ZERO),
         (CONNECTOR_LEASE, Duration::from_secs(15)),
+        (AUDITOR_LEASE, Duration::from_secs(15)),
     ] {
         if js.get_key_value(bucket).await.is_err() {
             js.create_key_value(kv::Config { bucket: bucket.into(), max_age, history: 1, ..Default::default() })

@@ -72,6 +72,8 @@ Teams need to create and configure a coworker: identity, instructions, scope, tr
   - *always fixed*: approving routine comments over and over trains people to click Approve without reading;
   - *owner decides per tool from day one*: too easy to remove the main safeguard against prompt injection.
 
+> **Note (2026-11-14):** schedules are not built yet; phase 5 builds writes with approval only. The design below stands.
+
 **Triggers in v1.**
 - **Mentions, DMs, thread replies and schedules.**
 - A **schedule** is a cron-style time plus a prompt set on the coworker. When it fires, it puts a job in the same queue a mention does. It has no requester, so it:

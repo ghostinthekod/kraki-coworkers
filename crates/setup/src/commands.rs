@@ -149,8 +149,22 @@ fn who_may(cfg: &CoworkerConfig, co_owners: bool) -> String {
 async fn save(app: &App, start: &CoworkerConfig, mut new: CoworkerConfig, by: &User, team_id: &str, change: &str) -> Result<CoworkerConfig, SaveError> {
     new.change = Change { by: by.username.clone(), at_ms: now_ms(), note: change.to_string() };
     let saved = app.configs.save(new, Some(start.config_version)).await?;
+    audit_change(&saved).await;
     note(app, &saved, team_id).await;
     Ok(saved)
+}
+
+/// `config_changed` (ADR 0013): who changed which coworker, to which version and state.
+async fn audit_change(cfg: &CoworkerConfig) {
+    let mut ev = coworker_core::audit::AuditEvent::new("setup", "config_changed");
+    ev.requester = Some(cfg.change.by.clone());
+    ev.coworker = Some(cfg.id.clone());
+    ev.config_version = Some(cfg.config_version as i32);
+    ev.audience = Some(cfg.home_channel.clone());
+    ev.outcome = Some(cfg.status.as_str().into());
+    ev.reason = Some(cfg.change.note.clone());
+    ev.detail = json!({ "template": cfg.template, "scope": cfg.scope, "owner": cfg.owner, "co_owners": cfg.co_owners });
+    coworker_core::audit::publish_logged(ev).await;
 }
 
 /// The one-line change note in the home channel (ADR 0004), posted by the coworker itself.
@@ -362,7 +376,10 @@ async fn submit_create(app: &App, st: &Value, user: &User, sub: &Value) -> anyho
         }
     };
     cfg = match app.configs.save(cfg, None).await {
-        Ok(c) => c,
+        Ok(c) => {
+            audit_change(&c).await;
+            c
+        }
         Err(e) => {
             let _ = app.mm.retire_bot(&bot_id).await;
             return Ok(json!({ "error": e.to_string() }));

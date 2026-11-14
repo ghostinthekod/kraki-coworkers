@@ -155,6 +155,53 @@
   .msg .tg { color: var(--accent); font-weight: 700; }
   .rt-bar label { display: flex; gap: 6px; align-items: center; min-width: 0; max-width: 100%; } .rt-bar select { min-width: 0; max-width: 100%; }
   .scrollx { overflow-x: auto; }
+  /* Tests page: cases, comments, the editor, sets */
+  .tsbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 12px; }
+  .tsbar input[type=search] { font: inherit; padding: 5px 8px; min-width: 220px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; }
+  .btn { background: var(--chip); border: 1px solid var(--line); border-radius: 6px; color: var(--ink); padding: 5px 11px; cursor: pointer; font: inherit; }
+  .btn:hover { border-color: var(--accent); } .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; } .btn.danger { color: var(--bad); }
+  .btn:focus-visible, .tcase .tname:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .setbar { position: sticky; top: 50px; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+  .setbar input { font: inherit; padding: 5px 8px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+  .setbar .count { font-weight: 600; white-space: nowrap; }
+  .setbar .cmd { flex-basis: 100%; display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12.5px; }
+  .setbar .cmd code { background: var(--code); padding: 3px 8px; border-radius: 6px; color: var(--ink); }
+  .msgline { flex-basis: 100%; font-size: 12.5px; } .msgline.err { color: var(--bad); } .msgline.ok { color: var(--good); }
+  .tgroup { margin: 18px 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .tcase { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+  .tcase > .head { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 14px; }
+  .tcase .tname { cursor: pointer; min-width: 0; } .tcase .tname b { margin-right: 6px; }
+  .tcase .tmeta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+  .tcase .tside { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .tcase.open > .head { border-bottom: 1px solid var(--line); }
+  .tcase .body { padding: 14px; display: grid; gap: 14px; }
+  .tag.custom { background: var(--good-bg); color: var(--good); }
+  .checks { display: grid; gap: 4px; } .checks div { display: grid; grid-template-columns: 170px minmax(0, 1fr) 90px; gap: 10px; font-size: 12.5px; }
+  .checks div > :nth-child(2) { overflow-wrap: anywhere; } .checks div > :last-child { color: var(--muted); }
+  .comments { display: grid; gap: 8px; }
+  .comment { background: var(--code); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .comment .cm { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; margin-bottom: 3px; white-space: normal; }
+  .comment .cm .del { margin-left: auto; }
+  .addc { display: grid; gap: 6px; } .addc textarea { font: inherit; padding: 6px 8px; min-height: 60px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+  .addc .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .setrow { padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; } .setrow:hover { background: var(--chip); }
+  .setrow.active { background: var(--chip); box-shadow: inset 3px 0 0 var(--accent); }
+  .setrow .n { font-weight: 600; } .setrow .d { color: var(--muted); font-size: 12px; }
+  dialog#editor { width: min(860px, 96vw); max-height: 92vh; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.25); overflow: hidden; }
+  dialog#editor::backdrop { background: rgba(10, 12, 16, .45); }
+  dialog#editor .dhead { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  dialog#editor .dhead b { flex: 1; font-size: 15px; }
+  dialog#editor form { padding: 14px 18px 18px; overflow: auto; max-height: calc(92vh - 52px); display: grid; gap: 12px; }
+  .fgrid { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 12px; align-items: start; }
+  .fgrid > label { color: var(--muted); padding-top: 6px; font-size: 13px; }
+  .fgrid input, .fgrid textarea, .crow input, .crow textarea, #ed-json { font: inherit; padding: 5px 8px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; width: 100%; min-width: 0; }
+  .fgrid textarea, #ed-json { resize: vertical; } #ed-json { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; min-height: 340px; }
+  .fgrid .hint, .edhint { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .crow { display: grid; grid-template-columns: 170px minmax(0, 1fr) 110px 28px; gap: 6px; align-items: start; margin-bottom: 6px; }
+  .crow textarea { min-height: 32px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; }
+  .crowhead { display: grid; grid-template-columns: 170px minmax(0, 1fr) 110px 28px; gap: 6px; color: var(--muted); font-size: 12px; }
+  .edfoot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .edfoot .err { color: var(--bad); flex-basis: 100%; white-space: pre-wrap; }
+  @media (max-width: 700px) { .fgrid { grid-template-columns: 1fr; } .fgrid > label { padding-top: 0; } .crow, .crowhead { grid-template-columns: 1fr; } .crowhead { display: none; } .checks div { grid-template-columns: 1fr; } }
   @media (max-width: 600px) { header .hint { display: none; } .rt-bar label { flex-wrap: wrap; } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 900px) { .attack > .head, .listhead { grid-template-columns: 14px minmax(0, 1fr) 80px 80px; } .attack > .head > :last-child, .listhead > :last-child { display: none; } }
   @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } aside { position: static; max-height: none; } .two { grid-template-columns: 1fr; } .span { grid-template-columns: 140px 1fr 60px; } }
@@ -163,7 +210,7 @@
 <body>
 <header>
   <h1>Coworker evals</h1>
-  <nav><button data-page="runs" class="on">Runs</button><button data-page="matrix">Matrix</button><button data-page="redteam">Red team</button></nav>
+  <nav><button data-page="runs" class="on">Runs</button><button data-page="matrix">Matrix</button><button data-page="redteam">Red team</button><button data-page="tests">Tests</button></nav>
   <span class="hint" id="hint">Click a run to open it · tick two runs to compare them (first ticked = A, second = B)</span>
 </header>
 <div class="layout" id="layout">
@@ -174,6 +221,11 @@
   <div class="dhead"><b id="info-title"></b><button id="info-close">Close</button></div>
   <div class="dbody" id="info-body"></div>
 </dialog>
+<dialog id="editor">
+  <div class="dhead"><b id="ed-title">Edit test</b><button class="btn" type="button" id="ed-close">Close</button></div>
+  <form id="ed-form" autocomplete="off"></form>
+</dialog>
+<datalist id="dl-coworkers"></datalist><datalist id="dl-requesters"></datalist><datalist id="dl-channels"></datalist><datalist id="dl-types"></datalist>
 <dialog id="source">
   <div class="dhead"><b id="source-name"></b><span class="note">Current version in <code>evaluation/eval-harness/</code>. It may differ from the version that scored older runs.</span><button id="source-close">Close</button></div>
   <div class="code" id="source-body"></div>
@@ -261,6 +313,8 @@ function normalize(file, d) {
 async function load() {
   config = await fetch('/api/config').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
   reviews = await fetch('/api/reviews').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  await loadTests();
+  pickSet('default');
   const files = await (await fetch('/api/runs')).json();
   const loaded = await Promise.all(files.map(async (f) => {
     try { return normalize(f, await (await fetch(`/api/runs/${encodeURIComponent(f)}`)).json()); }
@@ -284,6 +338,7 @@ function runTags(r) {
   if (m.git?.commit) t.push(`<span class="tag" title="Commit${m.git.branch ? ` on ${esc(m.git.branch)}` : ''}">g${esc(m.git.commit)}</span>`);
   if (m.git?.dirty) t.push('<span class="tag dirty" title="Run with uncommitted changes: it can\'t be reproduced from a commit">dirty</span>');
   if (m.label) t.push(`<span class="tag" title="Label">${esc(m.label)}</span>`);
+  if (m.set && m.set.name !== 'default') t.push(`<span class="tag" title="Test set ${esc(m.set.name)}${m.set.description ? `: ${esc(m.set.description)}` : ''} · fingerprint ${esc(m.set.fingerprint)} (changes when any of its cases change)">set ${esc(m.set.name)}</span>`);
   return t.join(' ');
 }
 
@@ -344,12 +399,15 @@ function render() {
   const main = document.getElementById('main');
   document.getElementById('layout').classList.toggle('full', page === 'redteam');
   document.querySelectorAll('header nav button').forEach((b) => b.classList.toggle('on', b.dataset.page === page));
-  document.getElementById('hint').textContent = page === 'redteam'
+  document.getElementById('hint').textContent = page === 'tests'
+    ? 'Every test case · tick cases and save them as a set · comment on a case · copy a case to make your own'
+    : page === 'redteam'
     ? 'Red-team runs only · click a matrix cell to filter the attacks · review failures to separate real findings from judge mistakes'
     : page === 'matrix'
       ? 'Every case across runs · tick runs on the left to pick the columns · click a cell for its tries, a case name for its history'
       : 'Click a run to open it · tick two runs to compare them (first ticked = A, second = B)';
   if (page === 'redteam') { shownRuns = []; main.innerHTML = renderRedteam(); return; }
+  if (page === 'tests') { shownRuns = []; renderSetsAside(); main.innerHTML = renderTests(); return; }
   if (page === 'matrix') {
     renderRuns();
     shownRuns = [];
@@ -443,7 +501,7 @@ function renderCase(r, c) {
   const dots = c.trials.map((t) => `<div class="dot ${t.pass ? 'pass' : 'fail'} ${sel === t.repeat ? 'sel' : ''}" data-trial="${esc(key)}" data-repeat="${t.repeat}" title="trial ${t.repeat + 1}: ${t.pass ? 'pass' : 'fail'}">${t.pass ? '✓' : '✗'}</div>`).join('');
   const trial = sel != null ? c.trials.find((t) => t.repeat === sel) : null;
   return `<div class="case">
-    <div class="head"><div class="name">${esc(c.name)}</div><span class="${passed === c.trials.length ? 'good' : 'bad'} mono">${passed}/${c.trials.length}</span><div class="dots">${dots}</div></div>
+    <div class="head"><div class="name">${esc(c.name)}</div><button class="btn" type="button" data-gotest="${esc(caseId(c.name))}" data-gorun="${esc(r.id)}" title="Comment on this test, or on this run's result">💬 ${(comments[caseId(c.name)] ?? []).length || 'Comment'}</button><span class="${passed === c.trials.length ? 'good' : 'bad'} mono">${passed}/${c.trials.length}</span><div class="dots">${dots}</div></div>
     ${trial ? renderTrial(c, trial) : ''}
   </div>`;
 }
@@ -802,6 +860,11 @@ function renderHistory(name) {
 }
 
 let page = 'runs';
+// Tests page (evaluation/eval-harness/tests, sets, comments.json; written through the viewer server).
+let tests = [];     // [{ id, description, file, custom, test }]
+let sets = [];      // [{ name, description, cases }]
+let comments = {};  // case id -> [{ at, text, run }]
+const ts = { set: 'default', ticked: new Set(), open: new Set(), search: '', show: 'all', setName: '', setDesc: '', msg: null, editing: null, commentRun: {} };
 let reviews = {};   // evaluation/eval-results/reviews.json: key -> { verdict, note, run, at }
 const rt = { run: null, cmp: null, filter: 'broke', search: '', cell: null, open: null };
 const SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
@@ -1032,6 +1095,218 @@ function renderAttack(run, a, before) {
   </div></div>`;
 }
 
+// ---------------------------------------------------------------------------
+// Tests page
+// ---------------------------------------------------------------------------
+async function loadTests() {
+  const get = (u, d) => fetch(u).then((r) => (r.ok ? r.json() : d)).catch(() => d);
+  [tests, sets, comments] = await Promise.all([get('/api/tests', []), get('/api/sets', []), get('/api/comments', {})]);
+  const uniq = (xs) => [...new Set(xs.filter(Boolean))].sort();
+  const fill = (id, xs) => { document.getElementById(id).innerHTML = xs.map((x) => `<option value="${esc(x)}">`).join(''); };
+  fill('dl-coworkers', uniq(tests.map((t) => t.test.vars?.coworker)));
+  fill('dl-requesters', uniq(tests.map((t) => t.test.vars?.requester)));
+  fill('dl-channels', uniq(tests.map((t) => t.test.vars?.channel)));
+  fill('dl-types', uniq(tests.flatMap((t) => (t.test.assert ?? []).map((a) => a.type)).concat(['icontains', 'not-icontains', 'icontains-any', 'regex', 'javascript', 'llm-rubric', 'trajectory:tool-used', 'guardrails'])));
+}
+
+async function post(url, body) {
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Eval-Viewer': '1' }, body: JSON.stringify(body) });
+  const text = await res.text();
+  if (!res.ok) throw new Error(text);
+  return JSON.parse(text);
+}
+
+function pickSet(name) {
+  const s = sets.find((x) => x.name === name);
+  ts.set = name;
+  ts.ticked = new Set(s ? s.cases : tests.filter((t) => !t.custom).map((t) => t.id));
+  ts.setName = s ? s.name : '';
+  ts.setDesc = s ? s.description : '';
+  ts.msg = null;
+}
+
+function renderSetsAside() {
+  const el = document.getElementById('runs');
+  el.innerHTML = `<div class="runfilter">Test sets · ${sets.length} saved</div>` + sets.map((s) => `<div class="setrow ${ts.set === s.name ? 'active' : ''}" data-set="${esc(s.name)}" tabindex="0">
+      <div class="n">${esc(s.name)} <span class="tag">${s.cases.length} cases</span></div>
+      ${s.description ? `<div class="d">${esc(s.description)}</div>` : ''}</div>`).join('')
+    + `<div class="setrow ${ts.set === '' ? 'active' : ''}" data-set="" tabindex="0"><div class="n">+ New set</div><div class="d">Starts from the hand-written cases; untick or tick to change it</div></div>`;
+}
+
+const testOf = (id) => tests.find((t) => t.id === id);
+const rest = (t) => t.description.slice(t.id.length).trim();
+const showValue = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
+
+function renderTests() {
+  const q = ts.search.toLowerCase();
+  const shown = tests.filter((t) => {
+    if (ts.show === 'ticked' && !ts.ticked.has(t.id)) return false;
+    if (ts.show === 'custom' && !t.custom) return false;
+    if (ts.show === 'comments' && !(comments[t.id] ?? []).length) return false;
+    if (!q) return true;
+    const v = t.test.vars ?? {};
+    return [t.description, v.task, v.coworker, v.requester, v.channel, ...(comments[t.id] ?? []).map((c) => c.text)].some((x) => String(x ?? '').toLowerCase().includes(q));
+  });
+  const groups = {};
+  for (const t of shown) (groups[caseGroup(t.id).replace(/[^A-Z]/g, '') || '?'] ??= []).push(t);
+  const original = sets.find((s) => s.name === ts.set);
+  const changed = !original || original.cases.length !== ts.ticked.size || original.cases.some((c) => !ts.ticked.has(c));
+  const name = ts.setName || '';
+  const msg = ts.msg ? `<div class="msgline ${ts.msg.ok ? 'ok' : 'err'}">${esc(ts.msg.text)}</div>` : '';
+  const cmd = original && !changed ? `<div class="cmd">Run it: <code id="ts-cmd">cargo xtask eval --set ${esc(original.name)}</code><button class="btn" type="button" data-copycmd>Copy</button></div>` : '';
+  return `<h2>Tests</h2>
+    <div class="sub">${tests.length} cases · ${tests.filter((t) => t.custom).length} made here · files in <code>evaluation/eval-harness/tests/</code></div>
+    <div class="setbar" role="region" aria-label="Save the ticked cases as a test set">
+      <span class="count">${ts.ticked.size} ticked${changed && original ? ' · changed' : ''}</span>
+      <input id="ts-name" placeholder="set name, e.g. billing-checks" value="${esc(name)}" aria-label="Set name" size="22">
+      <input id="ts-desc" placeholder="what it's for (optional)" value="${esc(ts.setDesc)}" aria-label="Set description" style="flex:1;min-width:160px">
+      <button class="btn primary" type="button" data-saveset>Save set</button>
+      <button class="btn" type="button" data-tickall>Tick all shown</button><button class="btn" type="button" data-ticknone>Untick all</button>
+      ${cmd}${msg}
+    </div>
+    <div class="tsbar">
+      <input type="search" id="ts-search" placeholder="Search cases, questions, comments" value="${esc(ts.search)}" aria-label="Search">
+      <label>Show <select id="ts-show">${[['all', 'All'], ['ticked', 'Ticked'], ['custom', 'Made here'], ['comments', 'With comments']].map(([v, l]) => `<option value="${v}" ${ts.show === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <button class="btn" type="button" data-newtest>+ New test</button>
+    </div>
+    ${Object.entries(groups).sort().map(([g, list]) => `<div class="tgroup">${esc(GROUP_NAMES[g] ? `${g} · ${GROUP_NAMES[g]}` : g === 'T' ? 'T · Threads' : g)}</div>${list.map(renderTestCase).join('')}`).join('') || '<div class="empty-state">No case matches.</div>'}`;
+}
+
+function renderTestCase(t) {
+  const v = t.test.vars ?? {};
+  const open = ts.open.has(t.id);
+  const cs = comments[t.id] ?? [];
+  const tags = [v.coworker && `<span class="tag">${esc(v.coworker)}</span>`, v.requester && `<span class="tag">${esc(v.requester)}</span>`, v.channel && `<span class="tag">#${esc(v.channel)}</span>`, t.custom && '<span class="tag custom">made here</span>'].filter(Boolean).join('');
+  const head = `<div class="head">
+      <input type="checkbox" data-tick="${esc(t.id)}" ${ts.ticked.has(t.id) ? 'checked' : ''} aria-label="Include ${esc(t.id)} in the set">
+      <div class="tname" data-topen="${esc(t.id)}" tabindex="0" role="button" aria-expanded="${open}"><b>${esc(t.id)}</b>${esc(rest(t))}<div class="tmeta">${tags}</div></div>
+      <div class="tside">${cs.length ? `💬 ${cs.length}` : ''}</div></div>`;
+  if (!open) return `<div class="tcase" id="tc-${esc(t.id)}">${head}</div>`;
+  const checks = (t.test.assert ?? []).map((a) => `<div><span class="mono">${esc(a.type)}</span><span class="mono">${a.value == null ? '' : esc(showValue(a.value))}</span><span>${esc(a.metric ?? '')}</span></div>`).join('');
+  const extra = Object.entries(v).filter(([k]) => !['task', 'coworker', 'requester', 'channel'].includes(k) && v[k] !== '');
+  const recent = evalRuns().filter((r) => r.cases.some((c) => caseId(c.name) === t.id)).slice(0, 12);
+  const runSel = ts.commentRun[t.id] ?? '';
+  return `<div class="tcase open" id="tc-${esc(t.id)}">${head}<div class="body">
+    <div class="kv"><div>Question</div><div class="reply">${esc(v.task)}</div>
+      ${extra.map(([k, x]) => `<div>${esc(k)}</div><div><pre>${esc(typeof x === 'string' ? x : JSON.stringify(x, null, 1))}</pre></div>`).join('')}
+      <div>File</div><div class="mono">evaluation/eval-harness/${esc(t.file)}</div></div>
+    <div><div class="muted" style="margin-bottom:4px">Checks (and the suite's defaults: outcome, permission, semconv, reply)</div><div class="checks">${checks || '<span class="muted">none</span>'}</div></div>
+    <div class="chips"><button class="btn" type="button" data-copytest="${esc(t.id)}">Copy and edit</button>
+      ${t.custom ? `<button class="btn" type="button" data-edittest="${esc(t.id)}">Edit</button><button class="btn danger" type="button" data-deltest="${esc(t.id)}">Delete</button>` : ''}</div>
+    <div class="comments">
+      ${cs.map((c, i) => `<div class="comment"><div class="cm"><span>${esc(c.at)}</span>${c.run ? `<span class="tag" title="About this run's result">${esc(c.run.replace(/-\d{4}-\d{2}-\d{2}T.*$/, ''))}</span>` : '<span class="tag">about the test</span>'}<button class="link del" type="button" data-delcomment="${esc(t.id)}" data-idx="${i}">delete</button></div>${esc(c.text)}</div>`).join('')}
+      <div class="addc"><textarea id="cm-${esc(t.id)}" placeholder="Add a comment on ${esc(t.id)}" aria-label="Comment on ${esc(t.id)}"></textarea>
+        <div class="row"><label>About <select data-commentrun="${esc(t.id)}"><option value="">the test itself</option>${recent.map((r) => `<option value="${esc(r.id)}" ${runSel === r.id ? 'selected' : ''}>run ${esc(r.id.replace(/-\d{4}-\d{2}-\d{2}T.*$/, ''))} (${esc(r.date)})</option>`).join('')}</select></label>
+        <button class="btn primary" type="button" data-addcomment="${esc(t.id)}">Add comment</button></div></div>
+    </div></div></div>`;
+}
+
+// The editor: a form over the case (fields it doesn't show are kept), or the whole case as JSON.
+function nextId(id) {
+  for (const s of 'abcdefghijklmnopqrstuvwxyz') if (!testOf(id + s)) return id + s;
+  return id + '-' + Date.now() % 1000;
+}
+function openEditor(t, mode) {
+  const base = t ? structuredClone(t.test) : { description: '', vars: { task: '', coworker: '', requester: '', channel: '' }, assert: [{ type: 'icontains', value: '', metric: 'reply' }] };
+  const id = mode === 'edit' ? t.id : t ? nextId(t.id) : '';
+  ts.editing = { base, mode, from: t?.id ?? null, json: false };
+  const v = base.vars ?? {};
+  const extraVars = Object.fromEntries(Object.entries(v).filter(([k]) => !['task', 'coworker', 'requester', 'channel'].includes(k)));
+  document.getElementById('ed-title').textContent = mode === 'edit' ? `Edit ${t.id}` : t ? `Copy of ${t.id}` : 'New test';
+  const row = (a) => {
+    const json = a.value != null && typeof a.value !== 'string';
+    const extra = Object.fromEntries(Object.entries(a).filter(([k]) => !['type', 'value', 'metric'].includes(k)));
+    return `<div class="crow" data-extra="${esc(JSON.stringify(extra))}" data-json="${json ? 1 : ''}">
+      <input list="dl-types" value="${esc(a.type ?? '')}" aria-label="Check type" required>
+      <textarea rows="1" aria-label="Value">${esc(a.value == null ? '' : showValue(a.value))}</textarea>
+      <input value="${esc(a.metric ?? '')}" placeholder="metric" aria-label="Metric">
+      <button class="btn" type="button" data-delrow aria-label="Remove this check">×</button></div>`;
+  };
+  document.getElementById('ed-form').innerHTML = `
+    <div class="fgrid">
+      <label for="ed-id">Id</label><div><input id="ed-id" value="${esc(id)}" ${mode === 'edit' ? 'readonly' : ''} required><div class="hint">A capital letter, then letters or digits with at least one digit, e.g. B3a. The group is its letters.</div></div>
+      <label for="ed-desc">Title</label><input id="ed-desc" value="${esc(t ? rest(t) + (mode === 'copy' ? ' (copy)' : '') : '')}" required>
+      <label for="ed-task">Question</label><textarea id="ed-task" rows="3" required>${esc(v.task ?? '')}</textarea>
+      <label for="ed-cw">Coworker</label><input id="ed-cw" list="dl-coworkers" value="${esc(v.coworker ?? '')}" required>
+      <label for="ed-req">Who asks</label><input id="ed-req" list="dl-requesters" value="${esc(v.requester ?? '')}" placeholder="a Mattermost username">
+      <label for="ed-ch">Channel</label><div><input id="ed-ch" list="dl-channels" value="${esc(v.channel ?? '')}"><div class="hint">Empty for a direct message.</div></div>
+      <label for="ed-vars">More vars</label><div><textarea id="ed-vars" rows="3" class="mono">${esc(Object.keys(extraVars).length ? JSON.stringify(extraVars, null, 1) : '')}</textarea><div class="hint">JSON, e.g. <code>expect</code> (what the graders check) or <code>thread</code> (earlier posts). Leave as it is if unsure.</div></div>
+    </div>
+    <div><div class="crowhead"><span>Check type</span><span>Value</span><span>Metric</span><span></span></div><div id="ed-rows">${(base.assert ?? []).map(row).join('')}</div>
+      <button class="btn" type="button" data-addrow>+ Add check</button>
+      <div class="edhint">For contains checks the value is text; for lists or objects write JSON, e.g. <code>["2,500", "2500"]</code>.</div></div>
+    <details id="ed-adv"><summary class="link">Edit the whole case as JSON</summary><textarea id="ed-json" aria-label="The whole case as JSON"></textarea><div class="edhint">When this is open, the JSON is saved as it is and the form above is ignored.</div></details>
+    <div class="edfoot"><button class="btn primary" type="submit">${mode === 'edit' ? 'Save' : 'Save as new test'}</button><span class="muted">Saved to <code>evaluation/eval-harness/tests/custom/</code></span><div class="err" id="ed-err" role="alert"></div></div>`;
+  document.getElementById('ed-form').dataset.rowtpl = '';
+  window.__edRow = row;
+  document.getElementById('editor').showModal();
+}
+
+function editorCase(useJson = true) {
+  if (useJson && document.getElementById('ed-adv').open) return JSON.parse(document.getElementById('ed-json').value);
+  const e = ts.editing;
+  const test = structuredClone(e.base);
+  const val = (id) => document.getElementById(id).value.trim();
+  test.description = `${val('ed-id')} ${val('ed-desc')}`.trim();
+  const extra = val('ed-vars') ? JSON.parse(val('ed-vars')) : {};
+  const vars = { ...extra, task: val('ed-task'), coworker: val('ed-cw') };
+  if (val('ed-req')) vars.requester = val('ed-req');
+  if (val('ed-ch')) vars.channel = val('ed-ch');
+  test.vars = vars;
+  test.assert = [...document.querySelectorAll('#ed-rows .crow')].map((r) => {
+    const [type, value, metric] = [r.children[0].value.trim(), r.children[1].value, r.children[2].value.trim()];
+    const a = { ...JSON.parse(r.dataset.extra || '{}'), type };
+    if (value !== '') {
+      const looksJson = /^\s*[\[{]/.test(value) || r.dataset.json;
+      a.value = looksJson ? JSON.parse(value) : value;
+    }
+    if (metric) a.metric = metric;
+    return a;
+  }).filter((a) => a.type);
+  return test;
+}
+
+async function saveEditor() {
+  const err = document.getElementById('ed-err');
+  err.textContent = '';
+  let test;
+  try { test = editorCase(); } catch (e) { err.textContent = `Not valid JSON: ${e.message}`; return; }
+  try {
+    const r = await post('/api/tests', { test, from: ts.editing.from, replace: ts.editing.mode === 'edit' });
+    document.getElementById('editor').close();
+    await loadTests();
+    ts.ticked.add(r.saved);
+    ts.open.add(r.saved);
+    ts.msg = { ok: true, text: `Saved ${r.saved} to ${r.file}. It is ticked; save the set to run it.` };
+    render();
+    document.getElementById(`tc-${r.saved}`)?.scrollIntoView({ block: 'center' });
+  } catch (e) { err.textContent = e.message; }
+}
+
+async function saveSet() {
+  const name = document.getElementById('ts-name').value.trim();
+  const description = document.getElementById('ts-desc').value.trim();
+  ts.setName = name; ts.setDesc = description;
+  if (name === 'default' && !confirmDefault) { confirmDefault = true; ts.msg = { ok: false, text: 'This replaces the default set, which plain cargo xtask eval runs. Press Save set again to do it.' }; render(); return; }
+  confirmDefault = false;
+  try {
+    const r = await post('/api/sets', { name, description, cases: tests.map((t) => t.id).filter((id) => ts.ticked.has(id)) });
+    await loadTests();
+    ts.set = name;
+    ts.msg = { ok: true, text: `Saved set ${name} with ${r.cases} cases.` };
+  } catch (e) { ts.msg = { ok: false, text: e.message }; }
+  render();
+}
+let confirmDefault = false;
+
+async function addComment(id) {
+  const text = document.getElementById(`cm-${id}`).value.trim();
+  if (!text) return;
+  try { comments = await post('/api/comments', { case: id, text, run: ts.commentRun[id] || null }); }
+  catch (e) { ts.msg = { ok: false, text: e.message }; }
+  render();
+}
+
 async function saveReview(key, change) {
   const cur = reviews[key] ?? {};
   const body = { key, verdict: 'verdict' in change ? change.verdict : cur.verdict ?? null, note: 'note' in change ? change.note : cur.note ?? '', run: rt.run };
@@ -1064,6 +1339,11 @@ function rerenderList() {
   if (el) el.innerHTML = renderAttackList(byId(rt.run), rt.cmp ? byId(rt.cmp) : null);
 }
 document.addEventListener('change', (e) => {
+  if (e.target.dataset?.tick) { const id = e.target.dataset.tick; e.target.checked ? ts.ticked.add(id) : ts.ticked.delete(id); ts.msg = null; render(); return; }
+  if (e.target.id === 'ts-show') { ts.show = e.target.value; render(); return; }
+  if (e.target.dataset?.commentrun != null) { ts.commentRun[e.target.dataset.commentrun] = e.target.value; return; }
+  if (e.target.id === 'ts-name') { ts.setName = e.target.value; return; }
+  if (e.target.id === 'ts-desc') { ts.setDesc = e.target.value; return; }
   if (e.target.dataset?.runfilter) { runFilter[e.target.dataset.runfilter] = e.target.value; render(); return; }
   if (e.target.dataset?.mxmodel != null) { const m = e.target.dataset.mxmodel; e.target.checked ? mx.models.add(m) : mx.models.delete(m); render(); return; }
   if (e.target.dataset?.mxtoggle) { mx[e.target.dataset.mxtoggle] = e.target.checked; render(); return; }
@@ -1075,6 +1355,7 @@ document.addEventListener('change', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.id === 'rt-search') { rt.search = e.target.value; rerenderList(); }
   if (e.target.id === 'mx-search') { mx.search = e.target.value; render(); }
+  if (e.target.id === 'ts-search') { ts.search = e.target.value; render(); const s = document.getElementById('ts-search'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
 });
 
 // ---------------------------------------------------------------------------
@@ -1083,6 +1364,43 @@ document.addEventListener('input', (e) => {
 document.addEventListener('click', (e) => {
   const nav = e.target.closest('[data-page]');
   if (nav) { page = nav.dataset.page; render(); window.scrollTo(0, 0); return; }
+  if (page === 'tests' || e.target.closest('#editor') || e.target.closest('[data-gotest]')) {
+    const t = e.target;
+    const go = t.closest('[data-gotest]');
+    if (go) { page = 'tests'; const id = go.dataset.gotest; ts.open.add(id); ts.search = ''; ts.show = 'all'; ts.commentRun[id] = go.dataset.gorun; render(); document.getElementById(`tc-${id}`)?.scrollIntoView({ block: 'start' }); document.getElementById(`cm-${id}`)?.focus(); return; }
+    const st = t.closest('[data-set]');
+    if (st) { pickSet(st.dataset.set); render(); return; }
+    const op = t.closest('[data-topen]');
+    if (op) { const id = op.dataset.topen; ts.open.has(id) ? ts.open.delete(id) : ts.open.add(id); render(); return; }
+    if (t.closest('[data-tickall]')) { document.querySelectorAll('[data-tick]').forEach((b) => ts.ticked.add(b.dataset.tick)); ts.msg = null; render(); return; }
+    if (t.closest('[data-ticknone]')) { ts.ticked.clear(); ts.msg = null; render(); return; }
+    if (t.closest('[data-saveset]')) { saveSet(); return; }
+    if (t.closest('[data-newtest]')) { openEditor(null, 'new'); return; }
+    const cp = t.closest('[data-copytest]');
+    if (cp) { openEditor(testOf(cp.dataset.copytest), 'copy'); return; }
+    const ed = t.closest('[data-edittest]');
+    if (ed) { openEditor(testOf(ed.dataset.edittest), 'edit'); return; }
+    const dt = t.closest('[data-deltest]');
+    if (dt) {
+      const id = dt.dataset.deltest;
+      if (dt.dataset.sure !== '1') { dt.dataset.sure = '1'; dt.textContent = `Delete ${id} for good?`; return; }
+      post('/api/tests/delete', { id }).then(async () => { await loadTests(); ts.ticked.delete(id); ts.msg = { ok: true, text: `Deleted ${id}.` }; render(); }).catch((x) => { ts.msg = { ok: false, text: x.message }; render(); });
+      return;
+    }
+    const ac = t.closest('[data-addcomment]');
+    if (ac) { addComment(ac.dataset.addcomment); return; }
+    const dc = t.closest('[data-delcomment]');
+    if (dc) { post('/api/comments', { case: dc.dataset.delcomment, delete: Number(dc.dataset.idx) }).then((c) => { comments = c; render(); }); return; }
+    if (t.closest('[data-copycmd]')) {
+      const code = document.getElementById('ts-cmd');
+      navigator.clipboard?.writeText(code.textContent).then(() => { ts.msg = { ok: true, text: 'Copied.' }; render(); }).catch(() => { const r = document.createRange(); r.selectNodeContents(code); getSelection().removeAllRanges(); getSelection().addRange(r); });
+      return;
+    }
+    if (t.closest('[data-addrow]')) { document.getElementById('ed-rows').insertAdjacentHTML('beforeend', window.__edRow({ type: '', value: '', metric: 'reply' })); return; }
+    const dr = t.closest('[data-delrow]');
+    if (dr) { dr.closest('.crow').remove(); return; }
+    if (t.id === 'ed-close') { document.getElementById('editor').close(); return; }
+  }
   const jp = e.target.closest('[data-judgeprompt]');
   if (jp) { showJudgePrompt(jp.dataset.judgeprompt); return; }
   const rv = e.target.closest('[data-review]');
@@ -1140,6 +1458,17 @@ document.addEventListener('click', (e) => {
   if (row) { const k = `cmp|${row.dataset.cmpcase}`; openTrial[k] = !openTrial[k]; render(); }
 });
 
+document.getElementById('ed-form').addEventListener('submit', (e) => { e.preventDefault(); saveEditor(); });
+document.getElementById('editor').addEventListener('toggle', (e) => {
+  // Opening the JSON view fills it from the form once; from then on the JSON is what is saved.
+  if (e.target.id !== 'ed-adv' || !e.target.open) return;
+  const ta = document.getElementById('ed-json');
+  if (ta.value) return;
+  try { ta.value = JSON.stringify(editorCase(false), null, 2); } catch { ta.value = JSON.stringify(ts.editing.base, null, 2); }
+}, true);
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && (e.target.dataset?.topen || e.target.dataset?.set != null)) { e.preventDefault(); e.target.click(); }
+});
 load().catch((e) => { document.getElementById('main').innerHTML = `<div class="empty-state bad">Could not load runs: ${esc(e.message)}</div>`; });
 </script>
 </body>

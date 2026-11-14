@@ -55,6 +55,22 @@ pub fn bootstrap(force: bool) -> Result<()> {
         step("Setup service: key that signs its dialogs and setup-card buttons");
         env_set("SETUP_STATE_KEY", &format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple()))?;
     }
+    for key in ["AUDIT_OWNER_PASSWORD", "AUDIT_WRITER_PASSWORD", "AUDIT_READER_PASSWORD"] {
+        if need(key) {
+            step(&format!("Audit log: password of the Postgres role behind {key} (ADR 0013)"));
+            env_set(key, &uuid::Uuid::new_v4().simple().to_string())?;
+        }
+    }
+    if need("AUDITOR_ADMINS") {
+        step("Alerts page: account admin, with the seed's admin password, stored hashed (ADR 0014)");
+        env_set("AUDITOR_ADMINS", &admin_account("admin", ADMIN_PASSWORD))?;
+    }
+    if need("ALERTS_BOT_TOKEN") || need("ALERTS_CHANNEL_ID") {
+        step("Mattermost: private channel ~platform-alerts and the bot @kraki-alerts that posts the auditor's alerts (ADR 0013)");
+        let (token, channel) = alerts_bot()?;
+        env_set("ALERTS_BOT_TOKEN", &token)?;
+        env_set("ALERTS_CHANNEL_ID", &channel)?;
+    }
     if need("WORKER_CLIENT_SECRET") {
         step("Keycloak: secret of the worker pool's client coworker-worker (imported with the realm, ADR 0010)");
         env_set("WORKER_CLIENT_SECRET", &format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple()))?;
@@ -106,6 +122,34 @@ fn mattermost() -> Result<String> {
         .context("creating the Mattermost token")?
         .into_json()?;
     token["token"].as_str().map(str::to_string).context("Mattermost returned no token")
+}
+
+/// `<user>:<salt hex>:<argon2id hex>`, the format the auditor reads (no `$`, so .env stays literal).
+fn admin_account(user: &str, password: &str) -> String {
+    let salt = *uuid::Uuid::new_v4().as_bytes();
+    let mut hash = [0u8; 32];
+    argon2::Argon2::default().hash_password_into(password.as_bytes(), &salt, &mut hash).expect("argon2");
+    format!("{user}:{}:{}", hex::encode(salt), hex::encode(hash))
+}
+
+/// The private admin channel and the alerts bot in it. Returns (bot token, channel id).
+fn alerts_bot() -> Result<(String, String)> {
+    let admin = env_get("MATTERMOST_TOKEN").context("MATTERMOST_TOKEN missing; run the Mattermost step first")?;
+    let auth = format!("Bearer {admin}");
+    let team: Value = ureq::get(&format!("{MM}/api/v4/teams/name/foo")).set("Authorization", &auth).call()?.into_json()?;
+    let team_id = team["id"].as_str().unwrap_or_default();
+    let channel: Value = match ureq::get(&format!("{MM}/api/v4/teams/{team_id}/channels/name/platform-alerts")).set("Authorization", &auth).call() {
+        Ok(r) => r.into_json()?,
+        Err(_) => ureq::post(&format!("{MM}/api/v4/channels"))
+            .set("Authorization", &auth)
+            .send_json(json!({ "team_id": team_id, "name": "platform-alerts", "display_name": "Platform alerts", "type": "P",
+                               "purpose": "Guardrail alerts from the auditor (ADR 0013). Platform admins only: alerts name people." }))
+            .context("creating ~platform-alerts")?
+            .into_json()?,
+    };
+    let channel_id = channel["id"].as_str().context("no channel id")?.to_string();
+    let token = mattermost_bot(&Bot { coworker: "_alerts", username: "kraki-alerts", display_name: "Kraki alerts", team: "foo", channels: &["platform-alerts"], picture: None })?;
+    Ok((token, channel_id))
 }
 
 /// `/kraki` in every team, pointing at the setup service (ADR 0004). Returns the commands' tokens,

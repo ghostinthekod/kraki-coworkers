@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Guardrail alerts are shown on a small web page served by the auditor, not in Prometheus
@@ -7,6 +7,8 @@ status: proposed
 ADR 0013 raises alerts when one person repeats refused attempts, or when refusals spike. It stores each alert as an `alert_sent` audit event and posts it in a private platform-admin channel. Platform admins also need one place to see the alerts as they fire, look back at earlier ones, see the events behind each, and mark them as handled.
 
 We decided on **our own small web page, served by the `auditor`** (ADR 0013). It reads the audit database and shows nothing that isn't already there. It moves into the Keycloak web console when that's built (ADR 0004).
+
+> **As built (phase 3.1, 2026-11-14):** as described, on port 8096. Admin accounts are `user:salt:argon2id-hash` in the secrets file; bootstrap makes `admin`. See docs/tickets/P3.1-02.
 
 ## How it works
 

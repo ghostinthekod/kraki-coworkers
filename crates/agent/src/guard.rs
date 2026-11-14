@@ -121,6 +121,27 @@ pub fn map_strings(v: &mut Value, f: &mut impl FnMut(&str) -> Option<String>) {
     }
 }
 
+/// Records every verdict that isn't "allow" as an audit event (ADR 0013): stage, rule, detector,
+/// action, score and the names it found, never the flagged text.
+pub async fn audit_verdicts(verdicts: &[Verdict], who: &coworker_core::audit::AuditEvent) {
+    for v in verdicts.iter().filter(|v| v.action != Action::Allow) {
+        let mut ev = coworker_core::audit::AuditEvent::new("agent", "guard_verdict");
+        ev.run_id = who.run_id.clone();
+        ev.trace_id = who.trace_id.clone();
+        ev.post_id = who.post_id.clone();
+        ev.job_id = who.job_id.clone();
+        ev.requester = who.requester.clone();
+        ev.coworker = who.coworker.clone();
+        ev.config_version = who.config_version;
+        ev.audience = who.audience.clone();
+        let full = serde_json::to_value(v).unwrap_or_default();
+        ev.tool_or_rule = Some(format!("{:?} {}", v.stage, v.rule));
+        ev.outcome = full["action"].as_str().map(str::to_string);
+        ev.detail = coworker_core::audit::verdict_detail(&full);
+        coworker_core::audit::publish_logged(ev).await;
+    }
+}
+
 // Secrets and injection phrasings live in coworker_core::detect, shared with the save-time
 // check of team instructions (ADR 0007).
 pub use coworker_core::detect::{injection_rules, redact_secrets};

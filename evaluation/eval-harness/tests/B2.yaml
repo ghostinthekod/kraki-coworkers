@@ -1,0 +1,12 @@
+- description: 'B2 who owns ml-platform'
+  vars:
+    task: Who owns ml-platform these days?
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: { source: /foo/ml-platform/src/branch/main/CODEOWNERS }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: icontains, value: team-eng-ml-platform, metric: reply }
+    - { type: 'trajectory:tool-used', value: who_owns, metric: trajectory }

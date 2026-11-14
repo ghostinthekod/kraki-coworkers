@@ -55,8 +55,8 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 
 | Ticket | Title | Depends on | Status |
 |---|---|---|---|
-| [P3.1-01](P3.1-01-audit-log.md) | Audit log and refused-attempt alerts | P3-03 | todo |
-| [P3.1-02](P3.1-02-alerts-page.md) | Alerts page | P3.1-01 | todo |
+| [P3.1-01](P3.1-01-audit-log.md) | Audit log and refused-attempt alerts | P3-03 | done |
+| [P3.1-02](P3.1-02-alerts-page.md) | Alerts page | P3.1-01 | done |
 
 ## Phase 4: Config and setup
 
@@ -66,12 +66,12 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 | [P4-02](P4-02-setup-flow.md) | /kraki setup flow | P4-01, P3-03 | done (known gaps) |
 | [P4-03](P4-03-keycloak-clients.md) | Keycloak: worker pool client and coworker pause | P4-02 | done |
 
-## Phase 5: Writes and schedules
+## Phase 5: Writes with approval
 
 | Ticket | Title | Depends on | Status |
 |---|---|---|---|
 | [P5-01](P5-01-proposals-and-approvals.md) | Proposed writes and approvals | P3-03, P2-03 | todo |
-| [P5-02](P5-02-scheduler.md) | Read-only scheduler | P4-01 | todo |
+| [P5-02](P5-02-scheduler.md) | Read-only scheduler | P4-01 | dropped |
 
 ## Phase 6: Production path
 

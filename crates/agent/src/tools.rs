@@ -70,6 +70,19 @@ pub struct Gateway {
     pub token: String,
     /// W3C traceparent of the agent's current run, so gateway spans join the trace.
     pub traceparent: Option<String>,
+    /// Set when the gateway couldn't record a call in the audit log and didn't make it
+    /// (ADR 0013). The run's answer is then thrown away and the job tried again later.
+    pub audit_unavailable: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Gateway {
+    pub fn new(http: reqwest::Client, url: String, token: String, traceparent: Option<String>) -> Self {
+        Gateway { http, url, token, traceparent, audit_unavailable: Default::default() }
+    }
+
+    pub fn audit_failed(&self) -> bool {
+        self.audit_unavailable.load(std::sync::atomic::Ordering::SeqCst)
+    }
 }
 
 impl Gateway {
@@ -81,6 +94,9 @@ impl Gateway {
         }
         let v: Value = req.send().await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
         if let Some(err) = v.get("error") {
+            if err["code"].as_i64() == Some(mcp::UNAVAILABLE) {
+                self.audit_unavailable.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
             return Err(err["message"].as_str().unwrap_or("gateway error").to_string());
         }
         Ok(v["result"].clone())

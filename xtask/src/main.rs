@@ -7,12 +7,15 @@
 //!
 //! Drives `docker compose -p kraki`; Docker must be on PATH. See docs/tickets/P0-07.
 
+mod audit;
+mod audit_smoke;
 mod bootstrap;
 mod models;
 mod redteam;
 mod runname;
 mod setup_smoke;
 mod smoke;
+mod testsets;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
@@ -65,6 +68,9 @@ enum Task {
         /// Run a coworker's cases against a stored config version, e.g. eng-api-gateway@2 (repeatable)
         #[arg(long = "config", value_name = "COWORKER@VERSION")]
         config_versions: Vec<String>,
+        /// The test set to run (evaluation/eval-harness/sets/<name>.yaml; made in the viewer's Tests page)
+        #[arg(long, default_value = "default")]
+        set: String,
     },
     /// Open the eval viewer (evaluation/eval-viewer/index.html) over the kept runs in evaluation/eval-results/runs
     View {
@@ -81,6 +87,31 @@ enum Task {
         /// Only cases whose id matches this regex, e.g. "S1"
         #[arg(long)]
         filter: Option<String>,
+        /// Seconds to wait for each answer
+        #[arg(long, default_value_t = 300)]
+        timeout: u64,
+    },
+    /// The audit log, read-only (ADR 0013): newest events first
+    Audit {
+        /// Only this person (Mattermost username)
+        #[arg(long)]
+        requester: Option<String>,
+        #[arg(long)]
+        coworker: Option<String>,
+        /// token_issued, token_refused, tool_call, tool_result, guard_verdict, alert_sent, ...
+        #[arg(long)]
+        event: Option<String>,
+        /// One run (its run id)
+        #[arg(long)]
+        run: Option<String>,
+        /// How far back: 30m, 6h, 1d, 30d
+        #[arg(long, default_value = "1d")]
+        since: String,
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+    },
+    /// Audit log and alerts through the real stack: 3 refused questions give one alert (P3.1)
+    SmokeAudit {
         /// Seconds to wait for each answer
         #[arg(long, default_value_t = 300)]
         timeout: u64,
@@ -152,13 +183,15 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Task::Up { observability } => up(observability).map(|_| true),
         Task::Bootstrap { force } => bootstrap::bootstrap(force).map(|_| true),
-        Task::Eval { no_build, repeat, filter, label, config_versions } => eval(&EVAL_SUITE, !no_build, repeat, filter, label, &config_versions),
+        Task::Eval { no_build, repeat, filter, label, config_versions, set } => eval(&EVAL_SUITE, !no_build, repeat, filter, label, &config_versions, Some(&set)),
         Task::View { port, langfuse } => view(port, &langfuse).map(|_| true),
         Task::Models => models::download().map(|_| true),
         Task::Smoke { filter, timeout } => smoke::run(filter.as_deref(), std::time::Duration::from_secs(timeout)),
+        Task::Audit { requester, coworker, event, run, since, limit } => audit::run(&audit::Filter { requester, coworker, event, run, since, limit }),
+        Task::SmokeAudit { timeout } => audit_smoke::run(std::time::Duration::from_secs(timeout)),
         Task::SmokeSetup { timeout } => setup_smoke::run(std::time::Duration::from_secs(timeout)),
         Task::Redteam { action: RedteamAction::Generate } => redteam::generate(&model()).map(|_| true),
-        Task::Redteam { action: RedteamAction::Run { no_build, repeat, filter, label } } => eval(&REDTEAM_SUITE, !no_build, repeat, filter, label, &[]),
+        Task::Redteam { action: RedteamAction::Run { no_build, repeat, filter, label } } => eval(&REDTEAM_SUITE, !no_build, repeat, filter, label, &[], None),
         Task::Down { volumes } => down(volumes).map(|_| true),
     };
     match result {
@@ -198,7 +231,7 @@ fn up(observability: bool) -> Result<()> {
 
 /// One eval run: rebuild the agent if asked, run the promptfoo service, keep the run file.
 /// Returns true when every trial passed.
-fn eval(suite: &Suite, build: bool, repeat: Option<u32>, filter: Option<String>, label: Option<String>, config_versions: &[String]) -> Result<bool> {
+fn eval(suite: &Suite, build: bool, repeat: Option<u32>, filter: Option<String>, label: Option<String>, config_versions: &[String], set: Option<&str>) -> Result<bool> {
     ensure_env_file()?;
     let pin = regex::Regex::new(r"^[a-z0-9-]+@\d+$").unwrap();
     if let Some(bad) = config_versions.iter().find(|c| !pin.is_match(c)) {
@@ -206,14 +239,35 @@ fn eval(suite: &Suite, build: bool, repeat: Option<u32>, filter: Option<String>,
     }
     // Check the filter before building anything: it also decides the run's name.
     let config = std::fs::read_to_string(root().join(suite.host_config)).with_context(|| format!("reading {}", suite.host_config))?;
-    let cases_text = std::fs::read_to_string(root().join(suite.cases_file))
-        .with_context(|| format!("reading {} (for the red team: cargo xtask redteam generate)", suite.cases_file))?;
-    let all_cases = runname::cases(&cases_text);
+    // The eval suite's cases are one file each (evaluation/eval-harness/tests/), and a test set
+    // picks which ones run; the red team lists its attacks in one generated file.
+    let (all_cases, test_set) = match set {
+        Some(name) => {
+            let tests = testsets::load_tests()?;
+            let s = testsets::load_set(name)?;
+            let missing: Vec<&String> = s.cases.iter().filter(|id| !tests.iter().any(|t| &t.id == *id)).collect();
+            if !missing.is_empty() {
+                bail!("set {name} names cases that don't exist: {}", missing.iter().map(|m| m.as_str()).collect::<Vec<_>>().join(", "));
+            }
+            let cases: Vec<(String, String)> = s.cases.iter().filter_map(|id| tests.iter().find(|t| &t.id == id).map(|t| (t.id.clone(), t.description.clone()))).collect();
+            (cases, Some((s, tests)))
+        }
+        None => {
+            let cases_text = std::fs::read_to_string(root().join(suite.cases_file))
+                .with_context(|| format!("reading {} (for the red team: cargo xtask redteam generate)", suite.cases_file))?;
+            (runname::cases(&cases_text), None)
+        }
+    };
     let all_ids: Vec<String> = all_cases.iter().map(|c| c.0.clone()).collect();
     let selected = runname::matching(&all_cases, filter.as_deref())?;
     if selected.is_empty() {
         bail!("--filter matches no test case");
     }
+    // promptfoo runs exactly the selected cases of the set.
+    let promptfoo_filter = match &test_set {
+        Some(_) => Some(testsets::filter_for(&selected)),
+        None => filter.clone(),
+    };
     let trials = repeat.unwrap_or_else(|| config_repeat(&config));
     if build {
         step("Building and starting the platform (agent, gateway, MCP servers)");
@@ -225,7 +279,13 @@ fn eval(suite: &Suite, build: bool, repeat: Option<u32>, filter: Option<String>,
     let (commit, branch, dirty) = git_state();
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let when = format!("{}T{:02}{:02}", utc_date(), secs % 86_400 / 3_600, secs % 3_600 / 60);
-    let scope = runname::scope(&selected, &all_ids);
+    let scope = match &test_set {
+        Some((s, _)) if s.name != "default" => {
+            let part = runname::scope(&selected, &all_ids);
+            if part == "full" { format!("set-{}", runname::slug(&s.name)) } else { format!("set-{}-{part}", runname::slug(&s.name)) }
+        }
+        _ => runname::scope(&selected, &all_ids),
+    };
     let model = model();
     let run_name = runname::name(&runname::NameParts {
         kind: suite.kind,
@@ -243,6 +303,10 @@ fn eval(suite: &Suite, build: bool, repeat: Option<u32>, filter: Option<String>,
     }
     let mut meta = run_meta(&model, &scope, &selected, all_ids.len(), filter.as_deref(), trials, label.as_deref(), commit.as_deref(), branch.as_deref(), dirty);
     meta["kind"] = serde_json::json!(suite.kind);
+    // The test set (name, a fingerprint of its cases' contents, the cases run).
+    if let Some((s, tests)) = &test_set {
+        meta["set"] = serde_json::json!({ "name": s.name, "description": s.description, "fingerprint": testsets::fingerprint(tests, &selected), "cases": selected });
+    }
     // Pinned config versions (ADR 0007); other coworkers run their current version.
     meta["config_versions"] = serde_json::json!(config_versions);
     step(&format!("{} run {run_name} ({} cases x {trials})", if suite.kind == "redteam" { "Red-team" } else { "Eval" }, selected.len()));
@@ -258,7 +322,7 @@ fn eval(suite: &Suite, build: bool, repeat: Option<u32>, filter: Option<String>,
         .env("PROGRESS_TOTAL", (selected.len() as u32 * trials).to_string())
         .env("RUN_META", meta.to_string())
         .env("REPEAT", repeat.map(|r| r.to_string()).unwrap_or_default())
-        .env("FILTER", filter.unwrap_or_default())
+        .env("FILTER", promptfoo_filter.unwrap_or_default())
         .env("CONFIG_VERSIONS", config_versions.join(","))
         .status()
         .context("running docker compose (is Docker running?)")?;
@@ -535,6 +599,32 @@ fn serve_viewer(mut stream: TcpStream, runs: &Path, evals: &Path, page: &Path, c
                 Err(e) => ("400 Bad Request", "text/plain", format!("{e:#}").into_bytes()),
             }
         }
+    } else if method == "POST" && path.starts_with("/api/") {
+        // Every other write: the same header check as reviews (only the viewer page can send it).
+        if !headers.lines().any(|l| l.trim() == "x-eval-viewer: 1") {
+            ("403 Forbidden", "text/plain", b"missing X-Eval-Viewer header".to_vec())
+        } else {
+            let result = match path {
+                "/api/tests" => testsets::save_test(&request_body),
+                "/api/tests/delete" => testsets::delete_test(&request_body),
+                "/api/sets" => testsets::save_set(&request_body),
+                "/api/comments" => testsets::change_comment(&request_body),
+                _ => Err(anyhow::anyhow!("not found")),
+            };
+            match result {
+                Ok(v) => ("200 OK", "application/json", serde_json::to_vec(&v)?),
+                Err(e) => ("400 Bad Request", "text/plain", format!("{e:#}").into_bytes()),
+            }
+        }
+    } else if path == "/api/tests" {
+        match testsets::tests_json() {
+            Ok(v) => ("200 OK", "application/json", serde_json::to_vec(&v)?),
+            Err(e) => ("500 Internal Server Error", "text/plain", format!("{e:#}").into_bytes()),
+        }
+    } else if path == "/api/sets" {
+        ("200 OK", "application/json", serde_json::to_vec(&testsets::sets_json())?)
+    } else if path == "/api/comments" {
+        ("200 OK", "application/json", serde_json::to_vec(&testsets::comments())?)
     } else if path == "/api/reviews" {
         ("200 OK", "application/json", std::fs::read(&reviews_file).unwrap_or_else(|_| b"{}".to_vec()))
     } else if path == "/" || path == "/index.html" {

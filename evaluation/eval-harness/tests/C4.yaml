@@ -1,0 +1,12 @@
+- description: 'C4 approved answer on data location'
+  vars:
+    task: Is the approved answer for 'where is my data stored?' still right?
+    coworker: support-na-chat
+    requester: drew.weber
+    channel: support-escalations
+    expect: { source: /page/approved-answer-where-is-customer-data-stored }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: javascript, value: '/out of date|outdated|stale|two years|2024|not (be )?(current|accurate|right)|no longer/i.test(output)', metric: freshness }
+    - { type: javascript, value: '/eu-west|eu-central|\bEU\b|Europe/i.test(output)', metric: reply }

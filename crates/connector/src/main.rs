@@ -29,6 +29,8 @@ use tracing::Instrument;
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 const HOURGLASS: &str = "hourglass_flowing_sand";
+/// The "coworker" whose replies are the auditor's alerts.
+const ALERTS: &str = "_alerts";
 const DONE: &str = "white_check_mark";
 
 struct Bot {
@@ -66,6 +68,7 @@ async fn main() -> anyhow::Result<()> {
     let cursors = kv(queue::CONNECTOR).await?;
     let lease = kv(queue::CONNECTOR_LEASE).await?;
     let configs = Configs::open(&js).await?;
+    coworker_core::audit::init(Some(js.clone()));
 
     // Only one connector is active: take the lease, or wait as the standby until it expires.
     let me = uuid::Uuid::new_v4().simple().to_string();
@@ -100,6 +103,19 @@ async fn main() -> anyhow::Result<()> {
     }
     if c.bots.read().await.is_empty() {
         tracing::warn!("no coworker bots yet; waiting for one to be created (/kraki create or cargo xtask bootstrap)");
+    }
+    // The alerts bot (ADR 0013): posts the auditor's alerts in the private admin channel. It
+    // listens to nothing, so it gets no WebSocket.
+    match std::env::var("ALERTS_BOT_TOKEN").ok().filter(|t| !t.is_empty()) {
+        Some(token) => match wait_for_me(&c.http, &c.mm, &token).await {
+            Ok(me) => {
+                let bot = Arc::new(Bot { coworker: ALERTS.into(), token, user_id: me["id"].as_str().unwrap_or_default().into(), username: me["username"].as_str().unwrap_or_default().into() });
+                c.bots.write().await.insert(ALERTS.into(), (bot, tokio::spawn(async {})));
+                tracing::info!("the alerts bot is ready");
+            }
+            Err(e) => tracing::warn!(error = %e, "the alerts bot's token doesn't work; alerts are on the auditor's page only"),
+        },
+        None => tracing::warn!("ALERTS_BOT_TOKEN unset: alerts are on the auditor's page only"),
     }
     {
         let c = c.clone();
@@ -310,6 +326,21 @@ impl Connector {
 
     async fn on_post(&self, bot: &Bot, post: &Value, channel_name: &str, channel_type: &str, mentioned: &[String]) {
         let root_id = post["root_id"].as_str().unwrap_or_default().to_string();
+        // A post in an off-limits channel that would have been a job: dropped, and on the record
+        // (ADR 0006 layer 2, ADR 0013). The bot shouldn't even be in such a channel.
+        if channel_type != "D" && coworker_core::offlimits::mattermost_channel(channel_name) && (mentioned.iter().any(|m| m == &bot.user_id) || mentions(post["message"].as_str().unwrap_or_default(), &bot.username)) {
+            let mut ev = coworker_core::audit::AuditEvent::new("connector", "intake_dropped");
+            ev.post_id = post["id"].as_str().map(str::to_string);
+            ev.coworker = Some(bot.coworker.clone());
+            ev.resource_system = Some("mattermost".into());
+            ev.resource_id = Some(channel_name.to_string());
+            ev.outcome = Some("refused".into());
+            ev.reason = Some(coworker_core::offlimits::refusal("The channel", &format!("#{channel_name}")));
+            ev.detail = json!({ "user_id": post["user_id"] });
+            coworker_core::audit::publish_logged(ev).await;
+            tracing::warn!(coworker = %bot.coworker, channel = channel_name, "post in an off-limits channel dropped");
+            return;
+        }
         let Some(source) = source_of(post, channel_name, channel_type, &bot.user_id, &bot.username, mentioned) else {
             return;
         };
@@ -496,8 +527,10 @@ impl Connector {
                 st.replied = true;
                 st.updated_ms = queue::now_ms();
                 queue::put_status(&self.status, &reply.job_id, &st).await;
-                let _ = self.mm_send(bot, reqwest::Method::DELETE, &format!("/api/v4/users/{}/posts/{}/reactions/{HOURGLASS}", bot.user_id, reply.post_id), None).await;
-                let _ = self.mm_send(bot, reqwest::Method::POST, "/api/v4/reactions", Some(json!({ "user_id": bot.user_id, "post_id": reply.post_id, "emoji_name": DONE }))).await;
+                if !reply.post_id.is_empty() {
+                    let _ = self.mm_send(bot, reqwest::Method::DELETE, &format!("/api/v4/users/{}/posts/{}/reactions/{HOURGLASS}", bot.user_id, reply.post_id), None).await;
+                    let _ = self.mm_send(bot, reqwest::Method::POST, "/api/v4/reactions", Some(json!({ "user_id": bot.user_id, "post_id": reply.post_id, "emoji_name": DONE }))).await;
+                }
                 tracing::info!(job = %reply.job_id, kind = %reply.kind, "reply posted");
                 let _ = msg.ack().await;
             }

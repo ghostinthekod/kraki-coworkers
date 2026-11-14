@@ -345,6 +345,8 @@ services:
       MATTERMOST_URL: http://mattermost:8065
       NATS_URL: nats://nats:4222
       BOT_TOKEN_ENG_API_GATEWAY: ${BOT_TOKEN_ENG_API_GATEWAY:-}
+      # Posts the auditor's alerts in ~platform-alerts (ADR 0013).
+      ALERTS_BOT_TOKEN: ${ALERTS_BOT_TOKEN:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # post and reply text on spans (eval stack only)
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
@@ -381,6 +383,47 @@ services:
     depends_on:
       nats: { condition: service_healthy }
       mattermost: { condition: service_started }
+
+  # Audit log (ADR 0013): database coworker_audit on the existing Postgres, roles audit_owner,
+  # audit_writer (insert only) and audit_reader (select only), table audit.event. One-shot.
+  audit-db-init:
+    profiles: [platform]
+    image: postgres:16-alpine
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGPASSWORD: mmpass
+      AUDIT_OWNER_PASSWORD: ${AUDIT_OWNER_PASSWORD:-}
+      AUDIT_WRITER_PASSWORD: ${AUDIT_WRITER_PASSWORD:-}
+      AUDIT_READER_PASSWORD: ${AUDIT_READER_PASSWORD:-}
+    volumes:
+      - ./deploy/audit:/audit:ro
+    entrypoint: ["sh", "/audit/init.sh"]
+
+  # The auditor (ADR 0013, 0014): stores the AUDIT stream in Postgres, raises refused-attempt
+  # alerts in ~platform-alerts, and serves the alerts page for platform admins.
+  auditor:
+    profiles: [platform]
+    build:
+      <<: *build
+      args: { PACKAGE: coworker-auditor, BIN: coworker-auditor }
+    image: foo/coworker-auditor:dev
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8096:8080"   # the alerts page (sign-in required)
+    environment:
+      NATS_URL: nats://nats:4222
+      AUDIT_WRITER_URL: postgres://audit_writer:${AUDIT_WRITER_PASSWORD:-}@postgres:5432/coworker_audit
+      AUDIT_READER_URL: postgres://audit_reader:${AUDIT_READER_PASSWORD:-}@postgres:5432/coworker_audit
+      ALERTS_CHANNEL_ID: ${ALERTS_CHANNEL_ID:-}
+      AUDITOR_ADMINS: ${AUDITOR_ADMINS:-}
+      AUDITOR_PUBLIC_URL: http://localhost:8096
+      LANGFUSE_PROJECT_URL: http://localhost:3100/project/foo-coworkers
+      RUST_LOG: info
+    healthcheck: *healthcheck
+    depends_on:
+      nats: { condition: service_healthy }
+      audit-db-init: { condition: service_completed_successfully }
 
   # One MCP server per system, each with only its own system's credential (ADR 0001).
   # Credentials come from `cargo xtask bootstrap` (.env).

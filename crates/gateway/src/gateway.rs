@@ -138,8 +138,35 @@ pub async fn handle(State(state): State<AppState>, headers: HeaderMap, Json(req)
             span.set_attribute("coworker.tool", name.clone());
             span.set_attribute("coworker.id", claims.act.clone());
             span.set_attribute("coworker.run_id", claims.run_id.clone());
+            let trace_id = coworker_core::audit::trace_id_of(traceparent.as_deref());
+            let audit_event = |event: &str| {
+                let mut ev = coworker_core::audit::AuditEvent::new("gateway", event);
+                ev.run_id = Some(claims.run_id.clone());
+                ev.trace_id = trace_id.clone();
+                ev.requester = claims.sub.clone();
+                ev.coworker = Some(claims.act.clone());
+                ev.config_version = Some(claims.config_version as i32);
+                ev.audience = Some(claims.audience.channel.clone().unwrap_or_else(|| claims.audience.kind.clone()));
+                ev.tool_or_rule = Some(name.clone());
+                ev.resource_system = system_of(&name).map(str::to_string);
+                ev.resource_id = coworker_core::audit::resource_of(&args);
+                ev
+            };
+            let precheck = check_call(&claims, &name, &args);
+            // The audit record comes first (ADR 0013): a call that can't be recorded isn't made.
+            let mut before = audit_event("tool_call");
+            before.outcome = Some(if precheck.is_some() { "refused" } else { "allowed" }.into());
+            before.reason = precheck.as_ref().and_then(|r| match &r.outcome { Outcome::Rejected(w) | Outcome::InvalidCall(w) => Some(w.clone()), Outcome::Ok(_) => None });
+            before.detail = coworker_core::audit::tool_detail(&args);
+            let audit_started = std::time::Instant::now();
+            let published = coworker_core::audit::publish(before).await;
+            let audit_us = audit_started.elapsed().as_micros() as u64;
+            if let Err(e) = published {
+                tracing::error!(error = %e, tool = %name, run_id = %claims.run_id, "tool call not made: the audit log is unavailable");
+                return Json(mcp::error(&req.id, mcp::UNAVAILABLE, &e.to_string()));
+            }
             let result = async {
-                match (check_call(&claims, &name, &args), system_of(&name)) {
+                match (precheck, system_of(&name)) {
                     (Some(refused), _) => refused,
                     (None, None) => ToolResult::invalid(format!("unknown tool `{name}`")),
                     (None, Some(system)) => {
@@ -165,12 +192,22 @@ pub async fn handle(State(state): State<AppState>, headers: HeaderMap, Json(req)
                 requester = ?claims.sub,
                 audience = ?claims.audience.channel,
                 tool = %name,
-                arguments = %args,
+                arguments = %coworker_core::audit::tool_detail(&args),
                 outcome = result.kind(),
                 reason = match &result.outcome { Outcome::Rejected(r) | Outcome::InvalidCall(r) => r.as_str(), Outcome::Ok(_) => "" },
                 sources = result.sources.len(),
                 ms = started.elapsed().as_millis() as u64,
             );
+            // What came back: the outcome and the ids of the sources, never the content. Not
+            // recorded, not returned.
+            let mut after = audit_event("tool_result");
+            after.outcome = Some(result.kind().into());
+            after.reason = match &result.outcome { Outcome::Rejected(r) | Outcome::InvalidCall(r) => Some(r.clone()), Outcome::Ok(_) => None };
+            after.detail = json!({ "sources": result.sources.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), "ms": started.elapsed().as_millis() as u64, "audit_publish_us": audit_us });
+            if let Err(e) = coworker_core::audit::publish(after).await {
+                tracing::error!(error = %e, tool = %name, run_id = %claims.run_id, "tool result withheld: the audit log is unavailable");
+                return Json(mcp::error(&req.id, mcp::UNAVAILABLE, &e.to_string()));
+            }
             mcp::ok(&req.id, result.to_mcp())
         }
         other => mcp::error(&req.id, mcp::METHOD_NOT_FOUND, &format!("method `{other}` is not supported")),

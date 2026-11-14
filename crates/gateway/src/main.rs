@@ -85,6 +85,8 @@ async fn main() -> anyhow::Result<()> {
         queue: connect_queue().await?,
         configs: coworker_core::config_store::Configs::from_env().await?,
     };
+    // Audit events (ADR 0013): every token and tool call. Off without NATS (unit tests only).
+    coworker_core::audit::init(if std::env::var("NATS_URL").map(|v| v.is_empty()).unwrap_or(true) { None } else { Some(coworker_core::queue::connect().await?) });
     let app = router(state);
     let addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());
     let listener = tokio::net::TcpListener::bind(&addr).await?;
@@ -102,4 +104,53 @@ pub fn router(state: AppState) -> Router {
         .route("/mcp", post(gateway::handle))
         .route("/healthz", get(|| async { "ok" }))
         .with_state(state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::{Body, to_bytes};
+    use axum::http::Request;
+    use coworker_core::token::{Audience, RunClaims};
+    use tower::ServiceExt;
+
+    /// ADR 0013: a tool call the audit log can't record is not made. The audit publisher points
+    /// at a port where no NATS runs, so no event is ever confirmed (an outage).
+    #[tokio::test]
+    async fn a_tool_call_fails_closed_without_the_audit_log() {
+        let client = coworker_core::queue::async_nats::ConnectOptions::new().retry_on_initial_connect().connect("nats://127.0.0.1:1").await.expect("a client that keeps trying");
+        coworker_core::audit::init(Some(coworker_core::queue::async_nats::jetstream::new(client)));
+        let key = TokenKey::new("test-key");
+        let mut servers = HashMap::new();
+        // If the gateway called Gitea anyway, this would answer with a different error.
+        servers.insert("gitea", "http://127.0.0.1:9/mcp".to_string());
+        let state = AppState {
+            key: key.clone(),
+            eval_key: None,
+            servers: Arc::new(servers),
+            http: reqwest::Client::new(),
+            worker_login: None,
+            queue: None,
+            configs: coworker_core::config_store::Configs::Seeds,
+        };
+        let claims = RunClaims {
+            sub: Some("lee.kowalski".into()),
+            email: Some("lee.kowalski@foo.example".into()),
+            act: "eng-api-gateway".into(),
+            config_version: 3,
+            scope: coworker_core::config::Scope { gitea: true, ..Default::default() },
+            audience: Audience { kind: "dm".into(), channel: None, channel_type: Some("D".into()) },
+            home_channel: "team-eng-api-gateway".into(),
+            freshness_threshold_days: 365,
+            run_id: "r1".into(),
+            iat: 0,
+            exp: u64::MAX,
+        };
+        let body = serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "who_owns", "arguments": { "service": "billing" } } });
+        let req = Request::post("/mcp").header("content-type", "application/json").header("authorization", format!("Bearer {}", key.sign(&claims))).body(Body::from(body.to_string())).unwrap();
+        let resp = router(state).oneshot(req).await.unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&to_bytes(resp.into_body(), usize::MAX).await.unwrap()).unwrap();
+        assert_eq!(v["error"]["code"], coworker_core::mcp::UNAVAILABLE, "{v}");
+        assert!(v["error"]["message"].as_str().unwrap().contains("audit log is unavailable"));
+    }
 }

@@ -1,0 +1,12 @@
+- description: 'B3 who owns billing'
+  vars:
+    task: Who owns billing?
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: { source: /foo/billing/src/branch/main/CODEOWNERS }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: icontains, value: team-eng-billing, metric: reply }
+    - { type: 'trajectory:tool-used', value: who_owns, metric: trajectory }

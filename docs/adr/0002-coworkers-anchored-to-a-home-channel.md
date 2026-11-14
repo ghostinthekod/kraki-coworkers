@@ -15,6 +15,8 @@ We decided:
 - the home channel's **channel admin** (or a system admin) creates the coworker and becomes its **owner**;
 - teams **opt in**: no channel gets a coworker automatically.
 
+> **Note (phase 4):** in the seed, the one channel admin of every team channel is `admin`. Until team leads are made channel admins, only `admin` (or another system admin) can create coworkers.
+
 ## Rules
 
 - **Creating.** Only the home channel's admin or a system admin can create a coworker. The platform creates the Mattermost bot account, because only system admins and plugins can, so teams never need admin rights.

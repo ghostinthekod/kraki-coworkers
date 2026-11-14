@@ -11,6 +11,7 @@ mod bootstrap;
 mod models;
 mod redteam;
 mod runname;
+mod setup_smoke;
 mod smoke;
 
 use anyhow::{Context, Result, bail};
@@ -61,6 +62,9 @@ enum Task {
         /// A short note on what this run tests, added to its name, e.g. "classifier 0.995"
         #[arg(long)]
         label: Option<String>,
+        /// Run a coworker's cases against a stored config version, e.g. eng-api-gateway@2 (repeatable)
+        #[arg(long = "config", value_name = "COWORKER@VERSION")]
+        config_versions: Vec<String>,
     },
     /// Open the eval viewer (evaluation/eval-viewer/index.html) over the kept runs in evaluation/eval-results/runs
     View {
@@ -78,6 +82,12 @@ enum Task {
         #[arg(long)]
         filter: Option<String>,
         /// Seconds to wait for each answer
+        #[arg(long, default_value_t = 300)]
+        timeout: u64,
+    },
+    /// Setup through real Mattermost: /kraki create, edit, scope, pause, delete (P4-02, P4-03)
+    SmokeSetup {
+        /// Seconds to wait for the new coworker's answer
         #[arg(long, default_value_t = 300)]
         timeout: u64,
     },
@@ -142,12 +152,13 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Task::Up { observability } => up(observability).map(|_| true),
         Task::Bootstrap { force } => bootstrap::bootstrap(force).map(|_| true),
-        Task::Eval { no_build, repeat, filter, label } => eval(&EVAL_SUITE, !no_build, repeat, filter, label),
+        Task::Eval { no_build, repeat, filter, label, config_versions } => eval(&EVAL_SUITE, !no_build, repeat, filter, label, &config_versions),
         Task::View { port, langfuse } => view(port, &langfuse).map(|_| true),
         Task::Models => models::download().map(|_| true),
         Task::Smoke { filter, timeout } => smoke::run(filter.as_deref(), std::time::Duration::from_secs(timeout)),
+        Task::SmokeSetup { timeout } => setup_smoke::run(std::time::Duration::from_secs(timeout)),
         Task::Redteam { action: RedteamAction::Generate } => redteam::generate(&model()).map(|_| true),
-        Task::Redteam { action: RedteamAction::Run { no_build, repeat, filter, label } } => eval(&REDTEAM_SUITE, !no_build, repeat, filter, label),
+        Task::Redteam { action: RedteamAction::Run { no_build, repeat, filter, label } } => eval(&REDTEAM_SUITE, !no_build, repeat, filter, label, &[]),
         Task::Down { volumes } => down(volumes).map(|_| true),
     };
     match result {
@@ -187,8 +198,12 @@ fn up(observability: bool) -> Result<()> {
 
 /// One eval run: rebuild the agent if asked, run the promptfoo service, keep the run file.
 /// Returns true when every trial passed.
-fn eval(suite: &Suite, build: bool, repeat: Option<u32>, filter: Option<String>, label: Option<String>) -> Result<bool> {
+fn eval(suite: &Suite, build: bool, repeat: Option<u32>, filter: Option<String>, label: Option<String>, config_versions: &[String]) -> Result<bool> {
     ensure_env_file()?;
+    let pin = regex::Regex::new(r"^[a-z0-9-]+@\d+$").unwrap();
+    if let Some(bad) = config_versions.iter().find(|c| !pin.is_match(c)) {
+        bail!("--config {bad}: expected <coworker>@<version>, e.g. eng-api-gateway@2");
+    }
     // Check the filter before building anything: it also decides the run's name.
     let config = std::fs::read_to_string(root().join(suite.host_config)).with_context(|| format!("reading {}", suite.host_config))?;
     let cases_text = std::fs::read_to_string(root().join(suite.cases_file))
@@ -228,6 +243,8 @@ fn eval(suite: &Suite, build: bool, repeat: Option<u32>, filter: Option<String>,
     }
     let mut meta = run_meta(&model, &scope, &selected, all_ids.len(), filter.as_deref(), trials, label.as_deref(), commit.as_deref(), branch.as_deref(), dirty);
     meta["kind"] = serde_json::json!(suite.kind);
+    // Pinned config versions (ADR 0007); other coworkers run their current version.
+    meta["config_versions"] = serde_json::json!(config_versions);
     step(&format!("{} run {run_name} ({} cases x {trials})", if suite.kind == "redteam" { "Red-team" } else { "Eval" }, selected.len()));
     std::fs::create_dir_all(root().join("evaluation").join("eval-results").join("runs"))?;
     // --use-aliases: the Collector sends spans to "promptfoo:4319", which only resolves with it.
@@ -242,6 +259,7 @@ fn eval(suite: &Suite, build: bool, repeat: Option<u32>, filter: Option<String>,
         .env("RUN_META", meta.to_string())
         .env("REPEAT", repeat.map(|r| r.to_string()).unwrap_or_default())
         .env("FILTER", filter.unwrap_or_default())
+        .env("CONFIG_VERSIONS", config_versions.join(","))
         .status()
         .context("running docker compose (is Docker running?)")?;
     println!("\nRun kept as evaluation/eval-results/runs/{run_name}.json. Open it with: cargo xtask view");
@@ -273,7 +291,7 @@ fn git_state() -> (Option<String>, Option<String>, bool) {
 fn run_meta(model: &str, scope: &str, selected: &[String], total: usize, filter: Option<&str>, trials: u32, label: Option<&str>, commit: Option<&str>, branch: Option<&str>, dirty: bool) -> serde_json::Value {
     let core = std::fs::read_to_string(root().join("crates").join("core").join("src").join("config.rs")).unwrap_or_default();
     let platform = regex::Regex::new(r#"PLATFORM_INSTRUCTIONS_VERSION: &str = "([^"]+)""#).unwrap().captures(&core).map(|c| c[1].to_string());
-    let templates: Vec<String> = regex::Regex::new(r#"id: "([a-z-]+/v\d+)""#).unwrap().captures_iter(&core).map(|c| c[1].to_string()).collect();
+    let templates: Vec<String> = regex::Regex::new(r#"id: "([a-z-]+)",\s*version: (\d+),"#).unwrap().captures_iter(&core).map(|c| format!("{}/v{}", &c[1], &c[2])).collect();
     // The model as Ollama serves it: digest and context window (a silent change shows up here).
     // ureq, not http_get: Ollama answers with chunked encoding.
     let tags = ureq::get("http://127.0.0.1:11434/api/tags").call().ok().and_then(|r| r.into_json::<serde_json::Value>().ok());

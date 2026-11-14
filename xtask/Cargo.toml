@@ -16,3 +16,5 @@ ureq = { version = "2", features = ["json"] }
 sha2 = "0.10"
 # Run names: matching --filter against the test cases like promptfoo does.
 regex = "1"
+# `smoke-setup`: catches the dialog Mattermost opens on the user's WebSocket.
+tungstenite = "=0.24.0"

@@ -10,6 +10,8 @@ ADR 0009 made agent workers stateless: any worker runs any coworker's job. With 
 
 We decided: **all workers log in to Keycloak as one client, `coworker-worker`.** The coworker a run is for comes from the job, and the run token service checks it against the post. **Pausing or deleting a coworker is a setting in its config**, which the run token service reads before every token.
 
+> **Update (phase 4, 2026-11-14):** built (docs/tickets/P4-03). Keycloak runs in Compose with realm `foo`; the interim shared worker secret is gone. The run token service checks the token's signature, issuer, audience, expiry and client (`azp`) itself.
+
 ## How it works
 
 1. A worker takes a job: post `p123`, coworker `eng-api-gateway`.

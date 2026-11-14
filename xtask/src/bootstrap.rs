@@ -47,9 +47,17 @@ pub fn bootstrap(force: bool) -> Result<()> {
             env_set(&key, &mattermost_bot(bot)?)?;
         }
     }
-    if need("WORKER_SECRET") {
-        step("Agent workers: shared secret for the run token service (until Keycloak, P4-03)");
-        env_set("WORKER_SECRET", &format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple()))?;
+    if need("SETUP_SLASH_TOKENS") {
+        step("Mattermost: register /kraki (coworker setup, phase 4) in every team, and let Mattermost call the setup service");
+        env_set("SETUP_SLASH_TOKENS", &slash_command()?)?;
+    }
+    if need("SETUP_STATE_KEY") {
+        step("Setup service: key that signs its dialogs and setup-card buttons");
+        env_set("SETUP_STATE_KEY", &format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple()))?;
+    }
+    if need("WORKER_CLIENT_SECRET") {
+        step("Keycloak: secret of the worker pool's client coworker-worker (imported with the realm, ADR 0010)");
+        env_set("WORKER_CLIENT_SECRET", &format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple()))?;
     }
     step("BookStack: add the eval-only page with hidden instructions (case P5, ADR 0008)");
     eval_injection_page()?;
@@ -98,6 +106,49 @@ fn mattermost() -> Result<String> {
         .context("creating the Mattermost token")?
         .into_json()?;
     token["token"].as_str().map(str::to_string).context("Mattermost returned no token")
+}
+
+/// `/kraki` in every team, pointing at the setup service (ADR 0004). Returns the commands' tokens,
+/// comma-separated: Mattermost sends one with every request, and setup refuses others.
+fn slash_command() -> Result<String> {
+    let admin = env_get("MATTERMOST_TOKEN").context("MATTERMOST_TOKEN missing; run the Mattermost step first")?;
+    let auth = format!("Bearer {admin}");
+    // Mattermost may call the setup service on the internal Docker network (ADR 0003), for the
+    // slash command, dialogs and setup-card buttons. Keep what is already allowed.
+    let config: Value = ureq::get(&format!("{MM}/api/v4/config")).set("Authorization", &auth).call()?.into_json()?;
+    let mut allowed: Vec<String> = config["ServiceSettings"]["AllowedUntrustedInternalConnections"].as_str().unwrap_or_default().split_whitespace().map(str::to_string).collect();
+    if !allowed.iter().any(|h| h == "setup") {
+        allowed.push("setup".into());
+    }
+    ureq::put(&format!("{MM}/api/v4/config/patch"))
+        .set("Authorization", &auth)
+        .send_json(json!({ "ServiceSettings": { "EnableCommands": true, "AllowedUntrustedInternalConnections": allowed.join(" ") } }))
+        .context("Mattermost config patch")?;
+    let teams: Value = ureq::get(&format!("{MM}/api/v4/teams?per_page=200")).set("Authorization", &auth).call()?.into_json()?;
+    let mut tokens = Vec::new();
+    for team in teams.as_array().cloned().unwrap_or_default() {
+        let team_id = team["id"].as_str().unwrap_or_default();
+        let existing: Value = ureq::get(&format!("{MM}/api/v4/commands?team_id={team_id}&custom_only=true")).set("Authorization", &auth).call()?.into_json()?;
+        let found = existing.as_array().cloned().unwrap_or_default().into_iter().find(|c| c["trigger"] == "kraki" && c["delete_at"].as_i64().unwrap_or(0) == 0);
+        let token = match found {
+            Some(c) => c["token"].as_str().unwrap_or_default().to_string(),
+            None => {
+                let made: Value = ureq::post(&format!("{MM}/api/v4/commands"))
+                    .set("Authorization", &auth)
+                    .send_json(json!({
+                        "team_id": team_id, "trigger": "kraki", "method": "P", "url": "http://setup:8080/slash",
+                        "display_name": "Kraki coworkers", "description": "Set up and manage this channel's AI coworkers",
+                        "auto_complete": true, "auto_complete_desc": "Set up and manage AI coworkers", "auto_complete_hint": "create | list | show | edit | scope | pause | resume | owners | transfer | delete | help"
+                    }))
+                    .with_context(|| format!("registering /kraki in team {}", team["name"]))?
+                    .into_json()?;
+                made["token"].as_str().unwrap_or_default().to_string()
+            }
+        };
+        println!("  /kraki is registered in team {}", team["name"].as_str().unwrap_or_default());
+        tokens.push(token);
+    }
+    Ok(tokens.join(","))
 }
 
 /// A coworker's Mattermost bot (phase 3). Keep in step with `bot` in crates/core/src/config.rs.

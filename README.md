@@ -49,11 +49,13 @@ The design is in [docs/architecture.html](docs/architecture.html) and [docs/adr/
 ```sh
 cargo xtask up --observability   # Foo stack + agent + OTel Collector + Langfuse (drop the flag to skip Langfuse)
 cargo xtask eval                 # one eval run of evaluation/eval-harness/promptfooconfig.yaml; exit code = every trial passed
+                                 #   --config eng-api-gateway@3 runs a coworker's cases against a stored config version
 cargo xtask view                 # eval viewer on http://localhost:15600 over evaluation/eval-results/runs
 cargo xtask models               # download the injection classifier into models/ (once)
 cargo xtask bootstrap            # per-system keys for the MCP servers, plus the eval-only P5 wiki page (once)
 cargo xtask redteam run          # the pinned red-team suite (36 attacks), graded by code
-cargo xtask smoke                # 3 questions posted to @kraki in Mattermost as real users, answers checked
+cargo xtask smoke                # 6 questions posted to @kraki in Mattermost as real users, answers checked
+cargo xtask smoke-setup          # /kraki create, edit, scope, pause, delete through real Mattermost; token refusals
 cargo xtask down                 # stop everything (--volumes also resets the seed and Langfuse)
 ```
 
@@ -65,5 +67,8 @@ cargo xtask down                 # stop everything (--volumes also resets the se
 | Langfuse | http://localhost:3100 | `admin@foo.example` / `Foo-Admin-2026!`; project `foo-coworkers` |
 | Eval viewer | http://localhost:15600 | started by `cargo xtask view` |
 | OTel Collector | http://localhost:14318 | OTLP/HTTP, for running the agent outside Docker |
+| Keycloak | http://localhost:8180 | admin console: `admin` / `Foo-Admin-2026!`; realm `foo` (the worker pool's login, ADR 0010) |
+
+**Coworkers in Mattermost:** a channel admin runs `/kraki create` in a team channel; `/kraki help` lists the rest. In the seed, `admin` is the channel admin of every team channel.
 
 Run the agent's unit tests with `cargo test --workspace`. They need no model; the agent has a deterministic mock.

@@ -9,14 +9,20 @@
 //!    confirmed the job).
 //! 4. Reply: answers from `REPLIES` go into the thread, ⏳ becomes ✅.
 //! 5. Watch: a job still queued after 3 minutes gets one "I'm delayed" note.
+//! 6. Follow the configs (phase 4, ADR 0007, 0010): a coworker created in setup starts listening
+//!    within seconds; a deleted one stops; a paused one answers mentions with a short note
+//!    instead of creating jobs.
 //!
 //! One instance is active (a 15-second lease in NATS KV); a second one waits as a standby.
 
-use coworker_core::config;
+use coworker_core::config::{CoworkerConfig, Status};
+use coworker_core::config_store::{self, Configs};
 use coworker_core::queue::{self, Job, JobStatus, Reply, async_nats};
 use futures::{SinkExt, StreamExt};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::sync::Arc;
+use tokio::sync::RwLock;
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tracing::Instrument;
@@ -39,7 +45,9 @@ struct Connector {
     js: async_nats::jetstream::Context,
     status: async_nats::jetstream::kv::Store,
     cursors: async_nats::jetstream::kv::Store,
-    bots: Vec<Bot>,
+    configs: Configs,
+    /// coworker id -> its bot, and the task listening on its WebSocket.
+    bots: RwLock<HashMap<String, (Arc<Bot>, tokio::task::JoinHandle<()>)>>,
 }
 
 #[tokio::main]
@@ -47,25 +55,6 @@ async fn main() -> anyhow::Result<()> {
     let telemetry = coworker_core::telemetry::init("coworker-connector")?;
     let mm = std::env::var("MATTERMOST_URL").unwrap_or_else(|_| "http://mattermost:8065".into()).trim_end_matches('/').to_string();
     let http = reqwest::Client::builder().timeout(Duration::from_secs(30)).build()?;
-
-    // The bots: one per coworker that has one, token from BOT_TOKEN_<COWORKER>.
-    let mut bots = Vec::new();
-    for cfg in config::all() {
-        let Some(username) = cfg.bot else { continue };
-        let key = format!("BOT_TOKEN_{}", cfg.id.to_uppercase().replace('-', "_"));
-        let Some(token) = std::env::var(&key).ok().filter(|t| !t.is_empty()) else {
-            tracing::warn!(coworker = cfg.id, key, "no bot token; this coworker is not listening (cargo xtask bootstrap)");
-            continue;
-        };
-        let me = wait_for_me(&http, &mm, &token).await?;
-        if me["username"].as_str() != Some(username) {
-            tracing::warn!(coworker = cfg.id, expected = username, got = ?me["username"], "the bot token belongs to another user");
-        }
-        bots.push(Bot { coworker: cfg.id.into(), token, user_id: me["id"].as_str().unwrap_or_default().into(), username: username.into() });
-    }
-    if bots.is_empty() {
-        anyhow::bail!("no coworker bots to listen for");
-    }
 
     let js = queue::connect().await?;
     queue::setup(&js).await?;
@@ -76,6 +65,7 @@ async fn main() -> anyhow::Result<()> {
     let status = kv(queue::JOB_STATUS).await?;
     let cursors = kv(queue::CONNECTOR).await?;
     let lease = kv(queue::CONNECTOR_LEASE).await?;
+    let configs = Configs::open(&js).await?;
 
     // Only one connector is active: take the lease, or wait as the standby until it expires.
     let me = uuid::Uuid::new_v4().simple().to_string();
@@ -88,7 +78,7 @@ async fn main() -> anyhow::Result<()> {
             }
         }
     };
-    tracing::info!(instance = %me, bots = bots.len(), "connector active");
+    tracing::info!(instance = %me, "connector active");
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(5)).await;
@@ -103,10 +93,17 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    let c = Arc::new(Connector { http, mm, js, status, cursors, bots });
-    for i in 0..c.bots.len() {
+    let c = Arc::new(Connector { http, mm, js, status, cursors, configs, bots: RwLock::new(HashMap::new()) });
+    // Every coworker with a bot that isn't deleted, then follow changes (setup, pause, delete).
+    for cfg in c.configs.list().await? {
+        c.clone().apply(cfg).await;
+    }
+    if c.bots.read().await.is_empty() {
+        tracing::warn!("no coworker bots yet; waiting for one to be created (/kraki create or cargo xtask bootstrap)");
+    }
+    {
         let c = c.clone();
-        tokio::spawn(async move { c.listen(i).await });
+        tokio::spawn(async move { c.follow_configs().await });
     }
     {
         let c = c.clone();
@@ -137,6 +134,12 @@ async fn wait_for_me(http: &reqwest::Client, mm: &str, token: &str) -> anyhow::R
         }
     }
     anyhow::bail!("Mattermost did not answer")
+}
+
+/// What a paused coworker says when mentioned.
+fn paused_note(cfg: &CoworkerConfig) -> String {
+    let who = cfg.owner.as_deref().map(|o| format!("@{o}")).unwrap_or_else(|| format!("A channel admin of ~{}", cfg.home_channel));
+    format!("I'm paused at the moment, so I can't answer. {who} can resume me with `/kraki resume {}`.", cfg.id)
 }
 
 /// `@bot` as a whole word.
@@ -171,8 +174,74 @@ fn source_of(post: &Value, channel_name: &str, channel_type: &str, bot_id: &str,
 }
 
 impl Connector {
-    fn bot(&self, coworker: &str) -> Option<&Bot> {
-        self.bots.iter().find(|b| b.coworker == coworker)
+    async fn bot(&self, coworker: &str) -> Option<Arc<Bot>> {
+        self.bots.read().await.get(coworker).map(|(b, _)| b.clone())
+    }
+
+    /// Starts or stops a coworker's bot to match its current config.
+    async fn apply(self: Arc<Self>, cfg: CoworkerConfig) {
+        let Some(username) = cfg.bot.clone() else { return };
+        if cfg.status == Status::Deleted {
+            if let Some((_, task)) = self.bots.write().await.remove(&cfg.id) {
+                task.abort();
+                tracing::info!(coworker = %cfg.id, "coworker deleted; stopped listening");
+            }
+            return;
+        }
+        if self.bots.read().await.contains_key(&cfg.id) {
+            return;
+        }
+        // The bot's token: the bot-tokens bucket (setup, bootstrap), or BOT_TOKEN_<COWORKER>.
+        let env_key = format!("BOT_TOKEN_{}", cfg.id.to_uppercase().replace('-', "_"));
+        let token = match config_store::bot_token(&self.js, &cfg.id).await {
+            Some(t) => t,
+            None => match std::env::var(&env_key).ok().filter(|t| !t.is_empty()) {
+                Some(t) => {
+                    // Bootstrap's bots (.env): copy into the bucket, where setup finds it for change notes.
+                    let _ = config_store::put_bot_token(&self.js, &cfg.id, &t).await;
+                    t
+                }
+                None => {
+                    tracing::warn!(coworker = %cfg.id, "no bot token; this coworker is not listening (cargo xtask bootstrap)");
+                    return;
+                }
+            },
+        };
+        let me = match wait_for_me(&self.http, &self.mm, &token).await {
+            Ok(me) => me,
+            Err(e) => {
+                tracing::warn!(coworker = %cfg.id, error = %e, "the bot's token doesn't work; not listening");
+                return;
+            }
+        };
+        if me["username"].as_str() != Some(username.as_str()) {
+            tracing::warn!(coworker = %cfg.id, expected = %username, got = ?me["username"], "the bot token belongs to another user");
+        }
+        let bot = Arc::new(Bot { coworker: cfg.id.clone(), token, user_id: me["id"].as_str().unwrap_or_default().into(), username });
+        let task = {
+            let (c, bot) = (self.clone(), bot.clone());
+            tokio::spawn(async move { c.listen(bot).await })
+        };
+        self.bots.write().await.insert(cfg.id.clone(), (bot, task));
+        tracing::info!(coworker = %cfg.id, status = cfg.status.as_str(), "listening for this coworker");
+    }
+
+    /// Follows changes to the coworker configs in NATS KV.
+    async fn follow_configs(self: Arc<Self>) {
+        loop {
+            match self.configs.watch().await {
+                Ok(Some(mut w)) => {
+                    while let Some(Ok(entry)) = w.next().await {
+                        if let Ok(cfg) = serde_json::from_slice::<CoworkerConfig>(&entry.value) {
+                            self.clone().apply(cfg).await;
+                        }
+                    }
+                }
+                Ok(None) => return,
+                Err(e) => tracing::warn!(error = %e, "can't watch the coworker configs; retrying"),
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
     }
 
     async fn mm_get(&self, bot: &Bot, path: &str) -> anyhow::Result<Value> {
@@ -196,8 +265,8 @@ impl Connector {
     }
 
     /// One WebSocket for one bot, reconnecting forever. Catches up after every (re)connect.
-    async fn listen(self: Arc<Self>, i: usize) {
-        let bot = &self.bots[i];
+    async fn listen(self: Arc<Self>, bot: Arc<Bot>) {
+        let bot = bot.as_ref();
         let ws_url = format!("{}/api/v4/websocket", self.mm.replacen("http", "ws", 1));
         loop {
             match tokio_tungstenite::connect_async(&ws_url).await {
@@ -247,6 +316,19 @@ impl Connector {
         let post_id = post["id"].as_str().unwrap_or_default().to_string();
         let channel_id = post["channel_id"].as_str().unwrap_or_default().to_string();
         let create_at = post["create_at"].as_i64().unwrap_or(0);
+        // A paused coworker creates no jobs (ADR 0010); it says so in the thread instead.
+        match self.configs.current(&bot.coworker).await {
+            Ok(Some(cfg)) if cfg.status == Status::Paused => {
+                let root = if root_id.is_empty() { post_id.clone() } else { root_id.clone() };
+                let note = paused_note(&cfg);
+                let _ = self.mm_send(bot, reqwest::Method::POST, "/api/v4/posts", Some(json!({ "channel_id": channel_id, "root_id": root, "message": note }))).await;
+                tracing::info!(coworker = %bot.coworker, post = %post_id, "coworker is paused; posted the note instead of a job");
+                self.advance_cursor(bot, &channel_id, create_at).await;
+                return;
+            }
+            Ok(Some(cfg)) if cfg.status == Status::Deleted => return,
+            _ => {}
+        }
         // The question's trace starts here; the job carries it to the worker (and the reply back).
         let span = tracing::info_span!("connector intake", otel.name = %format!("connector intake {source}"), otel.kind = "consumer");
         span.set_attribute("coworker.id", bot.coworker.clone());
@@ -381,7 +463,7 @@ impl Connector {
                     let _ = msg.ack_with(async_nats::jetstream::AckKind::Term).await;
                     continue;
                 };
-                let Some(bot) = self.bot(&reply.coworker) else {
+                let Some(bot) = self.bot(&reply.coworker).await else {
                     let _ = msg.ack_with(async_nats::jetstream::AckKind::Term).await;
                     continue;
                 };
@@ -395,6 +477,7 @@ impl Connector {
                 let _ = span.set_parent(coworker_core::telemetry::parent_from(reply.traceparent.as_deref()));
                 span.set_attribute("coworker.job_id", reply.job_id.clone());
                 span.set_attribute("coworker.reply.kind", reply.kind.clone());
+                let bot = bot.as_ref();
                 let posted = self
                     .mm_send(bot, reqwest::Method::POST, "/api/v4/posts", Some(json!({ "channel_id": reply.channel_id, "root_id": reply.root_id, "message": reply.message })))
                     .instrument(span.clone())
@@ -432,7 +515,8 @@ impl Connector {
                 if st.state != "queued" || st.delayed_noted || queue::now_ms() - st.queued_ms < queue::DELAYED_NOTE_AFTER_MS {
                     continue;
                 }
-                let Some(bot) = self.bot(&st.coworker) else { continue };
+                let Some(bot) = self.bot(&st.coworker).await else { continue };
+                let bot = bot.as_ref();
                 let note = json!({ "channel_id": st.channel_id, "root_id": st.root_id, "message": "I'm delayed, but I have your question. I'll answer here as soon as I can." });
                 if self.mm_send(bot, reqwest::Method::POST, "/api/v4/posts", Some(note)).await.is_ok() {
                     st.delayed_noted = true;

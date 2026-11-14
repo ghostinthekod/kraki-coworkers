@@ -41,7 +41,8 @@ async fn main() -> anyhow::Result<()> {
         return result;
     }
 
-    let app = api::router(api::AppState::new(llm, eval_key));
+    let configs = coworker_core::config_store::Configs::from_env().await?;
+    let app = api::router(api::AppState::new(llm, eval_key).with_configs(configs));
     let addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!(%addr, "coworker-agent listening");

@@ -11,7 +11,7 @@
 use crate::AppState;
 use crate::gateway::call_server;
 use axum::{Json, body::Bytes, extract::State, http::HeaderMap, http::StatusCode};
-use coworker_core::config::{self, CoworkerConfig};
+use coworker_core::config::{CoworkerConfig, Status};
 use coworker_core::eval::{self, EvalError};
 use coworker_core::mcp::Outcome;
 use coworker_core::offlimits;
@@ -73,6 +73,18 @@ pub async fn issue(State(state): State<AppState>, headers: HeaderMap, body: Byte
     result
 }
 
+/// A coworker's config: the given version, or the current one.
+async fn config_for(state: &AppState, id: &str, version: Option<u32>) -> Result<CoworkerConfig, Refusal> {
+    match state.configs.get(id, version).await {
+        Ok(Some(c)) => Ok(c),
+        Ok(None) => Err(err(StatusCode::BAD_REQUEST, &match version {
+            Some(v) => format!("coworker `{id}` has no version {v}"),
+            None => format!("unknown coworker `{id}`"),
+        })),
+        Err(e) => Err(err(StatusCode::SERVICE_UNAVAILABLE, &format!("config store: {e}"))),
+    }
+}
+
 /// This request's trace context for the internal lookups it makes.
 fn here() -> Option<String> {
     coworker_core::telemetry::current_traceparent()
@@ -86,7 +98,12 @@ async fn from_eval_context(state: &AppState, headers: &HeaderMap) -> Result<Refu
         Err(EvalError::BadSignature) => return Err(err(StatusCode::FORBIDDEN, "eval context signature is invalid")),
         Err(EvalError::BadContext(why)) => return Err(err(StatusCode::BAD_REQUEST, &why)),
     };
-    let cfg = config::find(&ctx.coworker).ok_or_else(|| err(StatusCode::BAD_REQUEST, &format!("unknown coworker `{}`", ctx.coworker)))?;
+    // Evals may name a stored version (ADR 0007); otherwise the current one. Paused coworkers
+    // still answer evals, so owners can test a change before resuming.
+    let cfg = config_for(state, &ctx.coworker, ctx.config_version).await?;
+    if cfg.status == Status::Deleted {
+        return Err(err(StatusCode::FORBIDDEN, &format!("coworker `{}` is deleted", cfg.id)));
+    }
     let channel = ctx.channel.clone().filter(|c| !c.is_empty() && c != "dm");
     let claims = claims_for(state, &cfg, ctx.requester.clone(), channel).await?;
     Ok(signed(state, &claims, json!({})))
@@ -101,16 +118,25 @@ struct PostRequest {
 
 /// The production path (P3-02): everything about the person comes from Mattermost.
 async fn from_post(state: &AppState, bearer: &str, body: &[u8]) -> Result<Refusal, Refusal> {
-    // Who is calling: an agent worker. Interim shared secret until Keycloak (P4-03, ADR 0010).
-    let Some(secret) = state.worker_secret.as_deref() else {
-        return Err(err(StatusCode::FORBIDDEN, "this gateway accepts no worker logins (WORKER_SECRET unset)"));
+    // Who is calling: one of the platform's agent workers, by its Keycloak login (ADR 0010).
+    let Some(login) = state.worker_login.as_ref() else {
+        return Err(err(StatusCode::FORBIDDEN, "this gateway accepts no worker logins (KEYCLOAK_ISSUER unset)"));
     };
-    if !constant_time_eq(bearer.as_bytes(), secret.as_bytes()) {
-        return Err(err(StatusCode::UNAUTHORIZED, "not a known worker"));
+    match login.verify(bearer).await {
+        Ok(client) => tracing::Span::current().set_attribute("coworker.token.client", client),
+        Err((true, why)) => return Err(err(StatusCode::SERVICE_UNAVAILABLE, &why)),
+        Err((false, why)) => return Err(err(StatusCode::UNAUTHORIZED, &format!("not one of the platform's workers: {why}"))),
     }
     let req: PostRequest = serde_json::from_slice(body).map_err(|e| err(StatusCode::BAD_REQUEST, &format!("expected {{post_id, coworker, job_id}}: {e}")))?;
-    let cfg = config::find(&req.coworker).ok_or_else(|| err(StatusCode::BAD_REQUEST, &format!("unknown coworker `{}`", req.coworker)))?;
-    let bot = cfg.bot.ok_or_else(|| err(StatusCode::BAD_REQUEST, &format!("coworker `{}` has no bot", cfg.id)))?;
+    // The coworker's current config: paused or deleted coworkers get no token (ADR 0010).
+    let cfg = config_for(state, &req.coworker, None).await?;
+    match cfg.status {
+        Status::Active => {}
+        Status::Paused => return Err(err(StatusCode::FORBIDDEN, &format!("{} is paused by its owner", cfg.display_name))),
+        Status::Deleted => return Err(err(StatusCode::FORBIDDEN, &format!("{} was deleted", cfg.display_name))),
+    }
+    let bot = cfg.bot.clone().ok_or_else(|| err(StatusCode::BAD_REQUEST, &format!("coworker `{}` has no bot", cfg.id)))?;
+    let bot = bot.as_str();
 
     // The post, as Mattermost records it.
     let internal = state.key.sign(&gateway_claims());
@@ -216,10 +242,6 @@ fn regex_lite_strip(text: &str, bot: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
-}
-
 /// Identity map and audience, then the claims (shared by both paths).
 async fn claims_for(state: &AppState, cfg: &CoworkerConfig, requester: Option<String>, channel: Option<String>) -> Result<RunClaims, Refusal> {
     let internal = state.key.sign(&gateway_claims());
@@ -243,11 +265,11 @@ async fn claims_for(state: &AppState, cfg: &CoworkerConfig, requester: Option<St
     Ok(RunClaims {
         sub: requester,
         email,
-        act: cfg.id.into(),
+        act: cfg.id.clone(),
         config_version: cfg.config_version,
         scope: cfg.scope.clone(),
         audience,
-        home_channel: cfg.home_channel.into(),
+        home_channel: cfg.home_channel.clone(),
         freshness_threshold_days: cfg.freshness_threshold_days,
         run_id: uuid::Uuid::new_v4().simple().to_string(),
         iat,
@@ -257,7 +279,7 @@ async fn claims_for(state: &AppState, cfg: &CoworkerConfig, requester: Option<St
 
 fn signed(state: &AppState, claims: &RunClaims, extra: Value) -> Refusal {
     tracing::info!(event = "token_issued", run_id = %claims.run_id, coworker = %claims.act, requester = ?claims.sub, audience = ?claims.audience.channel);
-    let mut body = json!({ "token": state.key.sign(claims), "run_id": claims.run_id, "expires_in": TOKEN_TTL_SECS });
+    let mut body = json!({ "token": state.key.sign(claims), "run_id": claims.run_id, "expires_in": TOKEN_TTL_SECS, "config_version": claims.config_version });
     if let (Value::Object(b), Value::Object(e)) = (&mut body, extra) {
         b.extend(e);
     }
@@ -300,13 +322,13 @@ mod tests {
 
     #[test]
     fn a_mention_in_a_coworker_channel_passes() {
-        let cfg = config::find("eng-api-gateway").unwrap();
+        let cfg = coworker_core::config::find_seed("eng-api-gateway").unwrap();
         assert!(post_checks(&post(json!({})), "kraki", &cfg, 1_000_500).is_ok());
     }
 
     #[test]
     fn refusals() {
-        let cfg = config::find("eng-api-gateway").unwrap();
+        let cfg = coworker_core::config::find_seed("eng-api-gateway").unwrap();
         let why = |over: Value, now: i64| post_checks(&post(over), "kraki", &cfg, now).unwrap_err().1;
         assert!(why(json!({ "author_is_bot": true }), 1_000_500).contains("bots"));
         assert!(why(json!({ "message": "who owns api-gateway?" }), 1_000_500).contains("not addressed"));
@@ -318,7 +340,7 @@ mod tests {
 
     #[test]
     fn dms_and_mentions_in_threads_count_as_addressed() {
-        let cfg = config::find("eng-api-gateway").unwrap();
+        let cfg = coworker_core::config::find_seed("eng-api-gateway").unwrap();
         let dm = post(json!({ "message": "who owns api-gateway?", "channel_type": "D", "channel_name": "x__y", "dm_usernames": ["lee.kowalski", "kraki"] }));
         assert!(post_checks(&dm, "kraki", &cfg, 1_000_500).is_ok());
         let mentioned = post(json!({ "message": "@kraki and billing?", "root_id": "r1", "root_author": "kraki" }));

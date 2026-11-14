@@ -3,21 +3,21 @@ shape: sequence_diagram
 lead: "Channel admin" {class: person}
 mm: "Mattermost" {class: ext}
 s: "Setup" {class: core}
-c: "Coworker config" {class: core}
+c: "Coworker configs\n(NATS KV)" {class: core}
 in: "Mattermost\nconnector" {class: core}
 
-lead -> mm: "1  /coworker create"
+lead -> mm: "1  /kraki create"
 mm -> s: "2  slash command"
 s -> mm: "3  is this user the channel admin? (live)"
 s -> mm: "4  open setup dialog"
-lead -> mm: "5  template, name, instructions"
+lead -> mm: "5  template, name, mention name,\ninstructions"
 mm -> s: "6  dialog submitted" {class: reply}
 
 create: "Platform creates the coworker" {
   class: group
-  s -> mm: "7  create bot account,\nadd to home channel"
-  s -> c: "8  save version 1"
-  s -> in: "9  coworker added: open\nthe bot's WebSocket"
+  s -> mm: "7  create bot account, add to\nteam and home channel, token"
+  s -> c: "8  check, then save version 1"
+  c -> in: "9  new coworker seen: open\nthe bot's WebSocket"
 }
 
-s -> mm: "10  post setup card:\nEdit scope, Add schedule, Test it, Pause"
+s -> mm: "10  the new coworker posts its setup card:\nEdit instructions, Choose what I read, Pause"

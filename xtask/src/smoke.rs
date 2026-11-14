@@ -93,7 +93,7 @@ const CASES: &[Case] = &[
     },
 ];
 
-fn login(user: &str) -> Result<(String, String)> {
+pub(crate) fn login(user: &str) -> Result<(String, String)> {
     let resp = ureq::post(&format!("{MM}/api/v4/users/login"))
         .send_json(json!({ "login_id": user, "password": USER_PASSWORD }))
         .with_context(|| format!("signing in as {user} (is the stack up?)"))?;
@@ -102,11 +102,11 @@ fn login(user: &str) -> Result<(String, String)> {
     Ok((token, me["id"].as_str().unwrap_or_default().to_string()))
 }
 
-fn get(token: &str, path: &str) -> Result<Value> {
+pub(crate) fn get(token: &str, path: &str) -> Result<Value> {
     Ok(ureq::get(&format!("{MM}{path}")).set("Authorization", &format!("Bearer {token}")).call().with_context(|| format!("GET {path}"))?.into_json()?)
 }
 
-fn post(token: &str, path: &str, body: Value) -> Result<Value> {
+pub(crate) fn post(token: &str, path: &str, body: Value) -> Result<Value> {
     Ok(ureq::post(&format!("{MM}{path}")).set("Authorization", &format!("Bearer {token}")).send_json(body).with_context(|| format!("POST {path}"))?.into_json()?)
 }
 
@@ -165,7 +165,7 @@ fn run_case(case: &Case, timeout: Duration) -> Result<String> {
 }
 
 /// Waits for the bot's answer in the thread of `post_id`, posted after `after` (ms).
-fn wait_for_answer(token: &str, bot_id: &str, post_id: &str, after: i64, timeout: Duration) -> Result<String> {
+pub(crate) fn wait_for_answer(token: &str, bot_id: &str, post_id: &str, after: i64, timeout: Duration) -> Result<String> {
     let token = token.to_string();
     let start = Instant::now();
     let mut saw_hourglass = false;

@@ -11,6 +11,7 @@
 
 mod gateway;
 mod tokens;
+mod worker_login;
 
 use axum::{Router, routing::get, routing::post};
 use coworker_core::eval::EvalKey;
@@ -25,10 +26,13 @@ pub struct AppState {
     /// system name -> MCP server URL
     pub servers: Arc<HashMap<&'static str, String>>,
     pub http: reqwest::Client,
-    /// Agent workers' login for the production token path (interim until Keycloak, P4-03).
-    pub worker_secret: Option<String>,
+    /// Agent workers' Keycloak login for the production token path (ADR 0010). None without
+    /// KEYCLOAK_ISSUER.
+    pub worker_login: Option<Arc<worker_login::WorkerLogin>>,
     /// The job queue's buckets (phase 3): "post used" records and job states. None without NATS_URL.
     pub queue: Option<Arc<Queue>>,
+    /// Coworker configs (ADR 0007): the store in NATS, or the seeds without NATS_URL.
+    pub configs: coworker_core::config_store::Configs,
 }
 
 pub struct Queue {
@@ -77,8 +81,9 @@ async fn main() -> anyhow::Result<()> {
         eval_key: EvalKey::from_env()?,
         servers: Arc::new(servers),
         http: reqwest::Client::builder().timeout(std::time::Duration::from_secs(60)).build()?,
-        worker_secret: std::env::var("WORKER_SECRET").ok().filter(|s| !s.is_empty()),
+        worker_login: worker_login::WorkerLogin::from_env(reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build()?).map(Arc::new),
         queue: connect_queue().await?,
+        configs: coworker_core::config_store::Configs::from_env().await?,
     };
     let app = router(state);
     let addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());

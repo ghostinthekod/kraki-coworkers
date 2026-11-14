@@ -10,7 +10,10 @@
 //! * [`telemetry`]: logs and spans for the gateway and MCP servers, joined to the run trace.
 
 pub mod config;
+#[cfg(feature = "queue")]
+pub mod config_store;
 pub mod context;
+pub mod detect;
 pub mod eval;
 pub mod mcp;
 pub mod offlimits;

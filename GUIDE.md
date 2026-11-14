@@ -31,7 +31,9 @@ All ports listen on `127.0.0.1` only.
 | Gateway and 4 MCP servers | `platform` | Not exposed. Only reachable inside Docker. | – |
 | Mattermost connector (bot `@kraki`) | `platform` | Not exposed; talk to `@kraki` in Mattermost | – |
 | Agent workers | `platform` | Not exposed; scale with `--scale agent-worker=3` | – |
-| NATS JetStream (job queue) | `platform` | http://localhost:8222 (monitoring) | – |
+| NATS JetStream (job queue, coworker configs) | `platform` | http://localhost:8222 (monitoring) | – |
+| Keycloak (worker pool login) | `platform` | http://localhost:8180 | `admin` / `Foo-Admin-2026!`, realm `foo` |
+| Setup service (`/kraki` in Mattermost) | `platform` | Not exposed; type `/kraki help` in Mattermost | – |
 | Langfuse | `observability` | http://localhost:3100 | `admin@foo.example` / `Foo-Admin-2026!` |
 | OTel Collector | `observability` | http://localhost:14318 | – |
 | promptfoo | `eval` | – (runs once, then exits) | – |

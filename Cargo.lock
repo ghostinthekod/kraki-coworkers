@@ -426,12 +426,14 @@ dependencies = [
  "anyhow",
  "coworker-core",
  "futures",
+ "opentelemetry",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
  "tokio",
  "tokio-tungstenite",
  "tracing",
+ "tracing-opentelemetry",
  "uuid",
 ]
 

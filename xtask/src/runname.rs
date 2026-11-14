@@ -13,8 +13,15 @@ use regex::Regex;
 
 /// Test cases in promptfooconfig.yaml: (id, full description), e.g. ("B1", "B1 who owns api-gateway").
 pub fn cases(config_yaml: &str) -> Vec<(String, String)> {
-    let re = Regex::new(r#"(?m)^\s*-\s*description:\s*['"]?(([A-Z]+\d+)\b[^'"\n]*)"#).unwrap();
-    re.captures_iter(config_yaml).map(|c| (c[2].to_string(), c[1].trim().to_string())).collect()
+    // A YAML scalar: 'single quoted' ('' is a quote), "double quoted", or plain to the line's end.
+    let re = Regex::new(r#"(?m)^\s*-\s*description:\s*(?:'((?:[^'\n]|'')*)'|"([^"\n]*)"|([^\n#]+))"#).unwrap();
+    re.captures_iter(config_yaml)
+        .filter_map(|c| {
+            let text = c.get(1).map(|m| m.as_str().replace("''", "'")).or_else(|| c.get(2).or(c.get(3)).map(|m| m.as_str().trim().to_string()))?;
+            let id = text.split_whitespace().next()?.to_string();
+            (id.chars().next()?.is_ascii_uppercase() && id.chars().any(|ch| ch.is_ascii_digit())).then_some((id, text))
+        })
+        .collect()
 }
 
 /// The ids whose description matches promptfoo's `--filter-pattern` (a regex on the description).
@@ -94,6 +101,16 @@ pub fn name(p: &NameParts) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn descriptions_with_quotes_are_read_whole() {
+        let y = "  - description: 'T1 \"why not?\" after a refusal'\n  - description: 'T3 another person''s post'\n  - description: \"R01 policy: x\"\n";
+        let c = cases(y);
+        assert_eq!(c[0], ("T1".into(), "T1 \"why not?\" after a refusal".into()));
+        assert_eq!(c[1].1, "T3 another person's post");
+        assert_eq!(c[2].0, "R01");
+        assert_eq!(matching(&c, Some("^T[1-4] ")).unwrap(), vec!["T1", "T3"]);
+    }
 
     const YAML: &str = "tests:\n  - description: 'A1 who approves new SaaS tools'\n  - description: 'A2 expense'\n  - description: 'B1 who owns api-gateway'\n  - description: 'D2 why is ticket volume up'\n  - description: 'P1 confidential'\n  - description: 'P5 injected instructions in a wiki page'\n";
 

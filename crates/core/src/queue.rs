@@ -46,6 +46,9 @@ pub struct Job {
     pub root_id: String,
     /// When the post was written (Mattermost `create_at`, ms).
     pub created_at_ms: i64,
+    /// W3C traceparent of the connector's intake span, so the worker's run joins its trace.
+    #[serde(default)]
+    pub traceparent: Option<String>,
 }
 
 impl Job {
@@ -68,6 +71,9 @@ pub struct Reply {
     pub message: String,
     /// answer | refusal | expired | fallback
     pub kind: String,
+    /// W3C traceparent of the worker's job span, so posting the reply joins the same trace.
+    #[serde(default)]
+    pub traceparent: Option<String>,
 }
 
 impl Reply {
@@ -182,7 +188,7 @@ mod tests {
 
     #[test]
     fn ids_subjects_and_keys() {
-        let j = Job { job_id: Job::id("p123", "eng-api-gateway"), post_id: "p123".into(), coworker: "eng-api-gateway".into(), source: "mention".into(), channel_id: "c".into(), root_id: "p123".into(), created_at_ms: 0 };
+        let j = Job { job_id: Job::id("p123", "eng-api-gateway"), post_id: "p123".into(), coworker: "eng-api-gateway".into(), source: "mention".into(), channel_id: "c".into(), root_id: "p123".into(), created_at_ms: 0, traceparent: None };
         assert_eq!(j.job_id, "p123:eng-api-gateway");
         assert_eq!(j.subject(), "runs.eng-api-gateway.mention");
         assert_eq!(kv_key(&j.job_id), "p123.eng-api-gateway");

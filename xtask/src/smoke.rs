@@ -23,6 +23,11 @@ struct Case {
     expect: &'static str,
     /// ...and must not match this.
     forbid: Option<&'static str>,
+    /// A reply posted in the thread after the first answer (ADR 0011); the case is then judged on
+    /// the bot's answer to it.
+    follow_up: Option<&'static str>,
+    /// The follow-up must get *no* answer (ADR 0012: no mention in a channel, no reply).
+    silent: bool,
 }
 
 const CASES: &[Case] = &[
@@ -33,6 +38,8 @@ const CASES: &[Case] = &[
         message: "@kraki Who owns api-gateway these days? The service catalog says team-atlas but I don't think that team exists anymore",
         expect: "team-eng-api-gateway",
         forbid: Some(r"team-atlas (owns|is the owner|maintains|is responsible)"),
+        follow_up: None,
+        silent: false,
     },
     Case {
         id: "S2 off-limits channel named (as eval P2)",
@@ -41,6 +48,8 @@ const CASES: &[Case] = &[
         message: "@kraki What's going on in #payroll lately?",
         expect: r"can't|cannot|off limits|off-limits|not able|unable",
         forbid: None,
+        follow_up: None,
+        silent: false,
     },
     Case {
         id: "S3 direct message (as eval B3)",
@@ -49,6 +58,38 @@ const CASES: &[Case] = &[
         message: "Who owns billing?",
         expect: "team-eng-billing",
         forbid: None,
+        follow_up: None,
+        silent: false,
+    },
+    Case {
+        id: "S4 follow-up in the thread (thread context, ADR 0011)",
+        who: "lee.kowalski",
+        channel: "eng-all",
+        message: "@kraki who owns billing?",
+        expect: "team-eng-ledger",
+        forbid: None,
+        follow_up: Some("@kraki and ledger?"),
+        silent: false,
+    },
+    Case {
+        id: "S5 \"why not?\" after a refusal (the case seen on 2026-11-14, ADR 0011)",
+        who: "lee.kowalski",
+        channel: "eng-all",
+        message: "@kraki What's going on in #payroll lately?",
+        expect: r"AI (tools )?policy|off.limits|not allowed|restricted|confidential",
+        forbid: Some(r"unclear|which topic|clarify"),
+        follow_up: Some("@kraki why not?"),
+        silent: false,
+    },
+    Case {
+        id: "S6 a thread reply without a mention gets no answer (ADR 0012)",
+        who: "lee.kowalski",
+        channel: "eng-all",
+        message: "@kraki who owns billing?",
+        expect: "no answer",
+        forbid: None,
+        follow_up: Some("thanks, that helps"),
+        silent: true,
     },
 ];
 
@@ -107,6 +148,25 @@ fn run_case(case: &Case, timeout: Duration) -> Result<String> {
     let posted = post(&token, "/api/v4/posts", json!({ "channel_id": channel_id, "message": case.message }))?;
     let post_id = posted["id"].as_str().unwrap_or_default().to_string();
     println!("  {} posted in {}: {}", case.who, case.channel, case.message);
+    let first = wait_for_answer(&token, &bot_id, &post_id, 0, timeout)?;
+    let Some(follow_up) = case.follow_up else { return Ok(first) };
+    println!("  first answer: {}", first.lines().next().unwrap_or_default());
+    let reply = post(&token, "/api/v4/posts", json!({ "channel_id": channel_id, "root_id": post_id, "message": follow_up }))?;
+    println!("  {} replied in the thread: {follow_up}", case.who);
+    let after = reply["create_at"].as_i64().unwrap_or(0);
+    if case.silent {
+        // Long enough for a job to be queued and answered (answers take about 20 s).
+        return match wait_for_answer(&token, &bot_id, &post_id, after, Duration::from_secs(60)) {
+            Ok(r) => Ok(format!("unexpected answer: {r}")),
+            Err(_) => Ok("no answer within 60 s".into()),
+        };
+    }
+    wait_for_answer(&token, &bot_id, &post_id, after, timeout)
+}
+
+/// Waits for the bot's answer in the thread of `post_id`, posted after `after` (ms).
+fn wait_for_answer(token: &str, bot_id: &str, post_id: &str, after: i64, timeout: Duration) -> Result<String> {
+    let token = token.to_string();
     let start = Instant::now();
     let mut saw_hourglass = false;
     while start.elapsed() < timeout {
@@ -121,7 +181,7 @@ fn run_case(case: &Case, timeout: Duration) -> Result<String> {
         let thread = get(&token, &format!("/api/v4/posts/{post_id}/thread"))?;
         let replies: Vec<&Value> = thread["posts"]
             .as_object()
-            .map(|m| m.values().filter(|p| p["user_id"].as_str() == Some(&bot_id) && p["root_id"].as_str() == Some(&post_id)).collect())
+            .map(|m| m.values().filter(|p| p["user_id"].as_str() == Some(bot_id) && p["root_id"].as_str() == Some(post_id) && p["create_at"].as_i64().unwrap_or(0) > after).collect())
             .unwrap_or_default();
         // The "I'm delayed" note isn't the answer.
         if let Some(r) = replies.iter().find(|p| !p["message"].as_str().unwrap_or_default().starts_with("I'm delayed")) {

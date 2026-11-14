@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Conversation context comes from the Mattermost thread, read by the run token service on every run

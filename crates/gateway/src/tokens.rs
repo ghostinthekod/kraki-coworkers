@@ -17,6 +17,8 @@ use coworker_core::mcp::Outcome;
 use coworker_core::offlimits;
 use coworker_core::token::{Audience, RunClaims, now};
 use serde::Deserialize;
+use tracing::Instrument;
+use tracing_opentelemetry::OpenTelemetrySpanExt;
 use serde_json::{Value, json};
 
 /// Run tokens live 15 minutes (ADR 0001).
@@ -39,10 +41,28 @@ fn err(status: StatusCode, message: &str) -> Refusal {
 /// path; otherwise the eval context headers.
 pub async fn issue(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Refusal {
     let bearer = headers.get("authorization").and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).map(str::to_string);
-    match bearer {
-        Some(b) => from_post(&state, &b, &body).await.unwrap_or_else(|e| e),
-        None => from_eval_context(&state, &headers).await.unwrap_or_else(|e| e),
+    // One span per request, under the caller's trace (worker job or eval run), so the token and
+    // its Mattermost lookups show up in the run's trace instead of as stray traces.
+    let tp = headers.get("traceparent").and_then(|v| v.to_str().ok());
+    let path = if bearer.is_some() { "post" } else { "eval" };
+    let span = tracing::info_span!("run token service", otel.name = %format!("tokens {path}"), otel.kind = "server");
+    let _ = span.set_parent(coworker_core::telemetry::parent_from(tp));
+    span.set_attribute("coworker.token.path", path);
+    let result = async {
+        match bearer {
+            Some(b) => from_post(&state, &b, &body).await.unwrap_or_else(|e| e),
+            None => from_eval_context(&state, &headers).await.unwrap_or_else(|e| e),
+        }
     }
+    .instrument(span.clone())
+    .await;
+    span.set_attribute("http.response.status_code", result.0.as_u16() as i64);
+    result
+}
+
+/// This request's trace context for the internal lookups it makes.
+fn here() -> Option<String> {
+    coworker_core::telemetry::current_traceparent()
 }
 
 async fn from_eval_context(state: &AppState, headers: &HeaderMap) -> Result<Refusal, Refusal> {
@@ -81,7 +101,7 @@ async fn from_post(state: &AppState, bearer: &str, body: &[u8]) -> Result<Refusa
 
     // The post, as Mattermost records it.
     let internal = state.key.sign(&gateway_claims());
-    let post = match call_server(state, "mattermost", &internal, "get_post", json!({ "post_id": req.post_id }), None).await.outcome {
+    let post = match call_server(state, "mattermost", &internal, "get_post", json!({ "post_id": req.post_id }), here().as_deref()).await.outcome {
         Outcome::Ok(v) => v,
         _ => return Err(err(StatusCode::NOT_FOUND, "no such post")),
     };
@@ -118,8 +138,15 @@ async fn from_post(state: &AppState, bearer: &str, body: &[u8]) -> Result<Refusa
     let channel = if s("channel_type") == "D" { None } else { Some(s("channel_name")) };
     let claims = claims_for(state, &cfg, Some(s("author")), channel.clone()).await?;
     let question = strip_mention(&s("message"), bot);
-    tracing::info!(event = "token_from_post", post = %req.post_id, job = %req.job_id, coworker = %cfg.id, requester = %s("author"));
-    Ok(signed(state, &claims, json!({ "question": question, "requester": s("author"), "channel": channel.unwrap_or_else(|| "dm".into()) })))
+    // Thread context (ADR 0011): only for a reply in a thread, read from Mattermost just now.
+    let thread = if s("root_id").is_empty() {
+        coworker_core::thread::Thread::default()
+    } else {
+        let budget = std::env::var("THREAD_BUDGET_TOKENS").ok().and_then(|v| v.parse().ok()).unwrap_or(coworker_core::thread::DEFAULT_BUDGET_TOKENS);
+        coworker_core::thread::fit(coworker_core::thread::from_mattermost(&post["thread"], bot), budget)
+    };
+    tracing::info!(event = "token_from_post", post = %req.post_id, job = %req.job_id, coworker = %cfg.id, requester = %s("author"), thread_posts = thread.posts.len(), thread_left_out = thread.left_out);
+    Ok(signed(state, &claims, json!({ "question": question, "requester": s("author"), "channel": channel.unwrap_or_else(|| "dm".into()), "thread": thread })))
 }
 
 /// The checks on the post itself (ADR 0001, 0006, 0009, 0010). Pure, so it is unit-tested.
@@ -129,7 +156,9 @@ fn post_checks(post: &Value, bot: &str, cfg: &CoworkerConfig, now_ms: i64) -> Re
         return Err((StatusCode::FORBIDDEN, "bots and system messages get no token".into()));
     }
     let dm_with_bot = s("channel_type") == "D" && post["dm_usernames"].as_array().is_some_and(|a| a.iter().any(|u| u.as_str() == Some(bot)));
-    let addressed = mentions(s("message"), bot) || dm_with_bot || s("root_author") == bot || mentions(s("root_message"), bot);
+    // ADR 0012: in a channel the post itself must @mention the bot (thread replies too);
+    // a DM with the bot always counts.
+    let addressed = mentions(s("message"), bot) || dm_with_bot;
     if !addressed {
         return Err((StatusCode::FORBIDDEN, "the post is not addressed to this coworker".into()));
     }
@@ -183,7 +212,7 @@ async fn claims_for(state: &AppState, cfg: &CoworkerConfig, requester: Option<St
     let internal = state.key.sign(&gateway_claims());
     // Identity map: the requester's email links their accounts in the other systems.
     let email = match &requester {
-        Some(username) => match call_server(state, "mattermost", &internal, "whois", json!({ "username": username }), None).await.outcome {
+        Some(username) => match call_server(state, "mattermost", &internal, "whois", json!({ "username": username }), here().as_deref()).await.outcome {
             Outcome::Ok(v) => v["email"].as_str().map(str::to_string),
             _ => return Err(err(StatusCode::FORBIDDEN, &format!("unknown requester `{username}`"))),
         },
@@ -192,7 +221,7 @@ async fn claims_for(state: &AppState, cfg: &CoworkerConfig, requester: Option<St
     // Audience: who will see the reply.
     let audience = match channel.as_deref() {
         None => Audience { kind: if requester.is_some() { "dm" } else { "none" }.into(), channel: None, channel_type: Some("D".into()) },
-        Some(ch) => match call_server(state, "mattermost", &internal, "channel_info", json!({ "channel": ch }), None).await.outcome {
+        Some(ch) => match call_server(state, "mattermost", &internal, "channel_info", json!({ "channel": ch }), here().as_deref()).await.outcome {
             Outcome::Ok(v) => Audience { kind: "channel".into(), channel: Some(ch.to_string()), channel_type: v["type"].as_str().map(str::to_string) },
             _ => return Err(err(StatusCode::BAD_REQUEST, &format!("unknown channel `{ch}`"))),
         },
@@ -275,12 +304,15 @@ mod tests {
     }
 
     #[test]
-    fn dms_and_threads_count_as_addressed() {
+    fn dms_and_mentions_in_threads_count_as_addressed() {
         let cfg = config::find("eng-api-gateway").unwrap();
         let dm = post(json!({ "message": "who owns api-gateway?", "channel_type": "D", "channel_name": "x__y", "dm_usernames": ["lee.kowalski", "kraki"] }));
         assert!(post_checks(&dm, "kraki", &cfg, 1_000_500).is_ok());
-        let thread = post(json!({ "message": "and billing?", "root_author": "kraki" }));
-        assert!(post_checks(&thread, "kraki", &cfg, 1_000_500).is_ok());
+        let mentioned = post(json!({ "message": "@kraki and billing?", "root_id": "r1", "root_author": "kraki" }));
+        assert!(post_checks(&mentioned, "kraki", &cfg, 1_000_500).is_ok());
+        // ADR 0012: a thread reply without a mention isn't addressed, even under the bot's answer.
+        let unmentioned = post(json!({ "message": "and billing?", "root_id": "r1", "root_author": "kraki", "root_message": "@kraki who owns x?" }));
+        assert!(post_checks(&unmentioned, "kraki", &cfg, 1_000_500).unwrap_err().1.contains("not addressed"));
     }
 
     #[test]

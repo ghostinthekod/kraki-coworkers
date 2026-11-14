@@ -148,9 +148,9 @@ What happens in between: the connector puts a job on NATS, an agent worker takes
 cargo xtask smoke
 ```
 
-posts three questions as Lee (in a channel, an off-limits one, and a DM) and checks the answers in the thread.
+posts six questions as Lee (in a channel, an off-limits one, a DM, two `@kraki` follow-ups in a thread, and a thread reply without a mention that must get no answer) and checks the answers.
 
-Known gap: a reply in a thread sees only that reply, not the conversation before it. It's being designed separately.
+In a channel, `@kraki` answers only posts that mention it, thread replies included (ADR 0012); in a DM every message counts. A mention in a thread sees the thread so far, read fresh from Mattermost on every run (ADR 0011): reply `@kraki and ledger?` under "who owns billing?". Earlier tool results are never carried over; the run looks things up again as the person asking.
 
 ## 8. Calling the agent yourself
 

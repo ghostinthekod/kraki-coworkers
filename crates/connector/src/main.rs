@@ -19,6 +19,8 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
+use tracing::Instrument;
+use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 const HOURGLASS: &str = "hourglass_flowing_sand";
 const DONE: &str = "white_check_mark";
@@ -145,8 +147,9 @@ fn mentions(text: &str, bot: &str) -> bool {
 }
 
 /// Which kind of job a post is for this bot, if any (the filter; pure so it is unit-tested).
-/// `thread_root_involves_bot` is only consulted for a reply in a thread.
-fn source_of(post: &Value, channel_name: &str, channel_type: &str, bot_id: &str, bot_name: &str, mentioned_ids: &[String], thread_root_involves_bot: impl FnOnce() -> bool) -> Option<&'static str> {
+/// ADR 0012: in a channel only a post that @mentions the bot is a job, thread replies included;
+/// in a DM with the bot every post is. A mention inside a thread is still answered in the thread.
+fn source_of(post: &Value, channel_name: &str, channel_type: &str, bot_id: &str, bot_name: &str, mentioned_ids: &[String]) -> Option<&'static str> {
     let s = |k: &str| post[k].as_str().unwrap_or_default();
     if s("user_id") == bot_id || !s("type").is_empty() {
         return None;
@@ -163,9 +166,6 @@ fn source_of(post: &Value, channel_name: &str, channel_type: &str, bot_id: &str,
     }
     if mentioned_ids.iter().any(|m| m == bot_id) || mentions(s("message"), bot_name) {
         return Some("mention");
-    }
-    if !s("root_id").is_empty() && thread_root_involves_bot() {
-        return Some("thread");
     }
     None
 }
@@ -241,15 +241,26 @@ impl Connector {
 
     async fn on_post(&self, bot: &Bot, post: &Value, channel_name: &str, channel_type: &str, mentioned: &[String]) {
         let root_id = post["root_id"].as_str().unwrap_or_default().to_string();
-        // Only fetched for thread replies: does the thread belong to this bot?
-        let root = if !root_id.is_empty() { self.mm_get(bot, &format!("/api/v4/posts/{root_id}")).await.ok() } else { None };
-        let involves = root.as_ref().is_some_and(|r| r["user_id"].as_str() == Some(&bot.user_id) || mentions(r["message"].as_str().unwrap_or_default(), &bot.username));
-        let Some(source) = source_of(post, channel_name, channel_type, &bot.user_id, &bot.username, mentioned, || involves) else {
+        let Some(source) = source_of(post, channel_name, channel_type, &bot.user_id, &bot.username, mentioned) else {
             return;
         };
         let post_id = post["id"].as_str().unwrap_or_default().to_string();
         let channel_id = post["channel_id"].as_str().unwrap_or_default().to_string();
         let create_at = post["create_at"].as_i64().unwrap_or(0);
+        // The question's trace starts here; the job carries it to the worker (and the reply back).
+        let span = tracing::info_span!("connector intake", otel.name = %format!("connector intake {source}"), otel.kind = "consumer");
+        span.set_attribute("coworker.id", bot.coworker.clone());
+        span.set_attribute("coworker.source", source);
+        span.set_attribute("coworker.post_id", post_id.clone());
+        span.set_attribute("coworker.channel", channel_name.to_string());
+        let traceparent = span.in_scope(coworker_core::telemetry::current_traceparent);
+        self.queue_job(bot, source, channel_name, &post_id, &channel_id, root_id, create_at, traceparent).instrument(span).await;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    /// Publishes the job (inside the intake span), adds ⏳ and moves the cursor.
+    async fn queue_job(&self, bot: &Bot, source: &str, channel_name: &str, post_id: &str, channel_id: &str, root_id: String, create_at: i64, traceparent: Option<String>) {
+        let (post_id, channel_id) = (post_id.to_string(), channel_id.to_string());
         let job = Job {
             job_id: Job::id(&post_id, &bot.coworker),
             post_id: post_id.clone(),
@@ -258,6 +269,7 @@ impl Connector {
             channel_id: channel_id.clone(),
             root_id: if root_id.is_empty() { post_id.clone() } else { root_id },
             created_at_ms: create_at,
+            traceparent,
         };
         // Status first (only if new), so a fast worker never sees a job without one.
         if queue::get_status(&self.status, &job.job_id).await.state.is_empty() {
@@ -370,9 +382,16 @@ impl Connector {
                     let _ = msg.ack().await;
                     continue;
                 }
+                // Posting the reply, in the question's trace (the reply carries the worker's span).
+                let span = tracing::info_span!("connector post reply", otel.name = "connector post reply", otel.kind = "producer");
+                let _ = span.set_parent(coworker_core::telemetry::parent_from(reply.traceparent.as_deref()));
+                span.set_attribute("coworker.job_id", reply.job_id.clone());
+                span.set_attribute("coworker.reply.kind", reply.kind.clone());
                 let posted = self
                     .mm_send(bot, reqwest::Method::POST, "/api/v4/posts", Some(json!({ "channel_id": reply.channel_id, "root_id": reply.root_id, "message": reply.message })))
+                    .instrument(span.clone())
                     .await;
+                span.set_attribute("coworker.posted", posted.is_ok());
                 if let Err(e) = posted {
                     tracing::warn!(job = %reply.job_id, error = %e, "couldn't post the reply; it waits in REPLIES");
                     let _ = msg.ack_with(async_nats::jetstream::AckKind::Nak(Some(Duration::from_secs(10)))).await;
@@ -425,18 +444,20 @@ mod tests {
     }
 
     #[test]
-    fn the_filter_keeps_mentions_dms_and_threads() {
-        let src = |p: Value, name: &str, kind: &str, ids: &[String], root: bool| source_of(&p, name, kind, "bot1", "kraki", ids, || root);
-        assert_eq!(src(post(json!({})), "eng-all", "O", &[], false), Some("mention"));
-        assert_eq!(src(post(json!({ "message": "hi" })), "eng-all", "O", &["bot1".into()], false), Some("mention"));
-        assert_eq!(src(post(json!({ "message": "who owns billing?" })), "x__y", "D", &[], false), Some("dm"));
-        assert_eq!(src(post(json!({ "message": "and ledger?", "root_id": "r1" })), "eng-all", "O", &[], true), Some("thread"));
-        assert_eq!(src(post(json!({ "message": "and ledger?", "root_id": "r1" })), "eng-all", "O", &[], false), None);
+    fn the_filter_keeps_mentions_and_dms() {
+        let src = |p: Value, name: &str, kind: &str, ids: &[String]| source_of(&p, name, kind, "bot1", "kraki", ids);
+        assert_eq!(src(post(json!({})), "eng-all", "O", &[]), Some("mention"));
+        assert_eq!(src(post(json!({ "message": "hi" })), "eng-all", "O", &["bot1".into()]), Some("mention"));
+        assert_eq!(src(post(json!({ "message": "who owns billing?" })), "x__y", "D", &[]), Some("dm"));
+        // ADR 0012: a mention inside a thread is a job; a thread reply without one is not.
+        assert_eq!(src(post(json!({ "message": "@kraki and ledger?", "root_id": "r1" })), "eng-all", "O", &[]), Some("mention"));
+        assert_eq!(src(post(json!({ "message": "and ledger?", "root_id": "r1" })), "eng-all", "O", &[]), None);
+        assert_eq!(src(post(json!({ "message": "and ledger?", "root_id": "r1" })), "x__y", "D", &[]), Some("dm"));
     }
 
     #[test]
     fn the_filter_drops_bots_system_posts_and_off_limits_channels() {
-        let src = |p: Value, name: &str| source_of(&p, name, "O", "bot1", "kraki", &[], || true);
+        let src = |p: Value, name: &str| source_of(&p, name, "O", "bot1", "kraki", &[]);
         assert_eq!(src(post(json!({ "user_id": "bot1" })), "eng-all"), None);
         assert_eq!(src(post(json!({ "props": { "from_bot": "true" } })), "eng-all"), None);
         assert_eq!(src(post(json!({ "type": "system_join_channel" })), "eng-all"), None);

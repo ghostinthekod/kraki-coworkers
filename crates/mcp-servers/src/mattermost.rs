@@ -103,10 +103,30 @@ impl Mattermost {
         }
         let root_id = s(&post["root_id"]);
         let (mut root_author, mut root_message) = (String::new(), String::new());
+        // The thread so far (ADR 0011): the root and the replies before this post, oldest first.
+        // System messages are left out here; the token service decides about bots and budget.
+        let mut thread = Vec::new();
         if !root_id.is_empty() {
-            if let Ok(root) = self.http.get(&format!("/api/v4/posts/{root_id}"), &[]).await {
-                root_author = self.username(&s(&root["user_id"])).await.map(|u| u.0).unwrap_or_default();
-                root_message = s(&root["message"]);
+            if let Ok(t) = self.http.get(&format!("/api/v4/posts/{root_id}/thread"), &[]).await {
+                let created = post["create_at"].as_i64().unwrap_or(i64::MAX);
+                let mut posts: Vec<Value> = t["posts"].as_object().map(|m| m.values().cloned().collect()).unwrap_or_default();
+                posts.retain(|p| p["create_at"].as_i64().unwrap_or(0) < created && s(&p["type"]).is_empty() && p["delete_at"].as_i64().unwrap_or(0) == 0);
+                posts.sort_by_key(|p| p["create_at"].as_i64().unwrap_or(0));
+                let mut names: std::collections::HashMap<String, (String, bool)> = std::collections::HashMap::new();
+                for p in posts {
+                    let uid = s(&p["user_id"]);
+                    if !names.contains_key(&uid) {
+                        let u = self.username(&uid).await.unwrap_or_default();
+                        names.insert(uid.clone(), u);
+                    }
+                    let (author, is_bot) = names[&uid].clone();
+                    let from_bot = p["props"]["from_bot"].as_str() == Some("true") || p["props"]["from_bot"].as_bool() == Some(true);
+                    if s(&p["id"]) == root_id {
+                        root_author = author.clone();
+                        root_message = s(&p["message"]);
+                    }
+                    thread.push(json!({ "author": author, "is_bot": is_bot || from_bot, "create_at": p["create_at"], "message": p["message"], "root": s(&p["id"]) == root_id }));
+                }
             }
         }
         ToolResult::ok(
@@ -125,6 +145,7 @@ impl Mattermost {
                 "root_id": root_id,
                 "root_author": root_author,
                 "root_message": root_message,
+                "thread": thread,
             }),
             vec![],
         )

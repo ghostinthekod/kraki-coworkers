@@ -8,6 +8,8 @@ The agent has to start when someone @mentions a coworker, DMs it, or replies in 
 
 > **Update (ADR 0009):** the connector is a separate service from the agent workers, and the job queue is NATS JetStream instead of a Postgres table. The rest of this decision stands.
 
+> **Update (ADR 0012):** in channels, a post is a trigger only if it @mentions the bot, also in a thread. "A reply in a thread the coworker is already part of" no longer counts. DMs are unchanged.
+
 ## How it works
 
 - **Listening.** The connector keeps one WebSocket per coworker bot, authenticated with that bot's access token. Only one connector is active at a time (a lease in NATS KV, ADR 0009), so no WebSocket is opened twice.

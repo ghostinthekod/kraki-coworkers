@@ -73,6 +73,10 @@ pub fn router(state: AppState) -> Router {
 #[derive(Deserialize)]
 struct ChatRequest {
     messages: Vec<Message>,
+    /// Eval only (ADR 0011): the thread so far, as Mattermost would give it, so promptfoo can run
+    /// multi-turn cases. A list of {author, role, text}, or the same list as a JSON string.
+    #[serde(default)]
+    thread: Option<serde_json::Value>,
     #[serde(default)]
     model: Option<String>,
     #[serde(default)]
@@ -88,6 +92,7 @@ async fn tools_for(state: &AppState, eval_headers: Option<(String, String)>, tra
     let resp = state
         .http
         .post(format!("{gateway}/tokens"))
+        .header("traceparent", traceparent.clone().unwrap_or_default())
         .header(eval::CONTEXT_HEADER, context)
         .header(eval::SIGNATURE_HEADER, signature)
         .send()
@@ -165,7 +170,12 @@ async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Jso
         }
     };
 
-    match agent::run(&state.llm, &cfg, &tools, &ctx, req.messages, conversation_id.as_deref(), parent).await {
+    let mut messages = req.messages;
+    if let Some(t) = req.thread.as_ref().and_then(eval_thread) {
+        let at = messages.iter().rposition(|m| m.role == "user").unwrap_or(messages.len());
+        messages.insert(at, Message::text("user", t));
+    }
+    match agent::run(&state.llm, &cfg, &tools, &ctx, messages, conversation_id.as_deref(), parent).await {
         Ok(run) => {
             state.limits.add_tokens(cfg.id, day, run.input_tokens + run.output_tokens);
             let mut body = completion_body(cfg.id, &run.answer, run.input_tokens, run.output_tokens);
@@ -203,6 +213,19 @@ fn completion_body(coworker: &str, answer: &str, input_tokens: u64, output_token
             "total_tokens": input_tokens + output_tokens
         }
     })
+}
+
+/// The eval thread (ADR 0011) as the labelled message, fitted to the same budget as production.
+fn eval_thread(v: &serde_json::Value) -> Option<String> {
+    let v = match v {
+        serde_json::Value::String(s) if !s.trim().is_empty() => serde_json::from_str(s).ok()?,
+        other => other.clone(),
+    };
+    let posts: Vec<coworker_core::thread::Post> = serde_json::from_value(v).ok()?;
+    if posts.is_empty() {
+        return None;
+    }
+    coworker_core::thread::message(&coworker_core::thread::fit(posts, coworker_core::thread::DEFAULT_BUDGET_TOKENS))
 }
 
 async fn models() -> Json<serde_json::Value> {

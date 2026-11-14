@@ -22,6 +22,8 @@ use futures::StreamExt;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, Semaphore};
+use tracing::Instrument;
+use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 /// How long a job waits before it comes back after an outage, and how long the worker pauses.
 const RETRY_DELAY: Duration = Duration::from_secs(30);
@@ -99,6 +101,16 @@ impl Worker {
                 return;
             }
         };
+        // One span per job, in the question's trace (started by the connector's intake span).
+        let span = tracing::info_span!("worker job", otel.name = %format!("worker job {}", job.coworker), otel.kind = "consumer");
+        let _ = span.set_parent(coworker_core::telemetry::parent_from(job.traceparent.as_deref()));
+        span.set_attribute("coworker.job_id", job.job_id.clone());
+        span.set_attribute("coworker.source", job.source.clone());
+        span.set_attribute("messaging.delivery_count", msg.info().map(|i| i.delivered).unwrap_or(1));
+        self.run_job(job, msg).instrument(span).await;
+    }
+
+    async fn run_job(self: Arc<Self>, job: Job, msg: Arc<jetstream::Message>) {
         let mut st = queue::get_status(&self.status, &job.job_id).await;
         if st.state == "done" {
             // Already answered (a redelivery after the reply was published).
@@ -184,6 +196,7 @@ impl Worker {
             .http
             .post(format!("{}/tokens", self.gateway))
             .bearer_auth(&self.secret)
+            .header("traceparent", coworker_core::telemetry::current_traceparent().unwrap_or_default())
             .json(&serde_json::json!({ "post_id": job.post_id, "coworker": job.coworker, "job_id": job.job_id }))
             .send()
             .await
@@ -204,11 +217,19 @@ impl Worker {
         let token = body["token"].as_str().unwrap_or_default().to_string();
         let question = body["question"].as_str().unwrap_or_default().to_string();
         let ctx = RunContext { coworker: cfg.id.into(), requester: body["requester"].as_str().map(str::to_string), channel: body["channel"].as_str().map(str::to_string) };
-        let tools = match gateway_registry(Gateway { http: self.http.clone(), url: format!("{}/mcp", self.gateway), token, traceparent: None }).await {
+        let tools = match gateway_registry(Gateway { http: self.http.clone(), url: format!("{}/mcp", self.gateway), token, traceparent: coworker_core::telemetry::current_traceparent() }).await {
             Ok(t) => t,
             Err(e) => return Outcome::Unavailable(format!("gateway: {e}")),
         };
-        match agent::run(&self.llm, &cfg, &tools, &ctx, vec![Message::text("user", question)], Some(&job.root_id), opentelemetry::Context::new()).await {
+        // The thread so far (ADR 0011), read from Mattermost by the token service, as one labelled
+        // message before the question. Never instructions, never earlier tool results.
+        let thread: coworker_core::thread::Thread = serde_json::from_value(body["thread"].clone()).unwrap_or_default();
+        let mut messages = Vec::new();
+        if let Some(t) = coworker_core::thread::message(&thread) {
+            messages.push(Message::text("user", t));
+        }
+        messages.push(Message::text("user", question));
+        match agent::run(&self.llm, &cfg, &tools, &ctx, messages, Some(&job.root_id), tracing::Span::current().context()).await {
             Ok(run) => Outcome::Answered(run.answer),
             Err(e) => {
                 let why = e.to_string();
@@ -233,6 +254,7 @@ impl Worker {
             root_id: job.root_id.clone(),
             message: message.to_string(),
             kind: kind.into(),
+            traceparent: coworker_core::telemetry::current_traceparent(),
         };
         let mut headers = async_nats::HeaderMap::new();
         headers.insert("Nats-Msg-Id", job.job_id.as_str());

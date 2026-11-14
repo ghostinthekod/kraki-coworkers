@@ -18,4 +18,5 @@ pub mod offlimits;
 pub mod queue;
 pub mod source;
 pub mod telemetry;
+pub mod thread;
 pub mod token;

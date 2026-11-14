@@ -122,18 +122,25 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
 .pill.muted { background: var(--surface-2); color: var(--muted); }
 
 /* The walkthrough: numbered steps, because order matters. Each step: do, then what you should see. */
-ol.steps { list-style: none; padding: 0; margin: 18px 0 0; counter-reset: step; display: grid; gap: 16px; }
+ol.steps { list-style: none; padding: 0; margin: 18px 0 0; counter-reset: step; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+ol.steps > li, .step-grid > * { min-width: 0; }
 ol.steps > li { counter-increment: step; max-width: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px 16px 62px; position: relative; }
 ol.steps > li::before { content: counter(step); position: absolute; left: 16px; top: 14px; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-family: var(--font-display); font-weight: 600; display: grid; place-items: center; }
 ol.steps h4 { margin: 2px 0 6px; font-family: var(--font-display); font-size: 17px; }
 .as { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin-left: 6px; }
 .see { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .see > b { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ok); }
-.step-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 18px; align-items: start; }
-@media (max-width: 1100px) { .step-grid { grid-template-columns: minmax(0, 1fr); } }
+.step-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .shot { margin: 0; }
-.shot img { display: block; width: 100%; max-width: 640px; border: 1px solid var(--line); border-radius: 8px; }
-.shot figcaption { font-size: 13px; }
+.shot img { display: block; width: 100%; height: auto; max-width: 900px; border: 1px solid var(--line); border-radius: 8px; cursor: zoom-in; }
+.shot figcaption::after { content: " Click to enlarge."; }
+figure.diagram img { cursor: zoom-in; }
+/* Click-to-zoom: the image at full size over the page; scroll to pan, click or Esc to close. */
+#zoom { position: fixed; inset: 0; z-index: 50; background: rgba(10, 14, 20, 0.88); overflow: auto; display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); cursor: zoom-out; }
+#zoom[hidden] { display: none; }
+#zoom img { max-width: none; border-radius: 6px; background: #fff; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4); }
+#zoom .hint { position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); color: #fff; font-size: 13px; background: rgba(0, 0, 0, 0.5); padding: 4px 10px; border-radius: 999px; }
+.shot figcaption { font-size: 13px; max-width: 900px; }
 .check { list-style: none; padding: 0; }
 .check li { padding-left: 26px; position: relative; }
 .check li::before { content: ""; position: absolute; left: 2px; top: 6px; width: 13px; height: 13px; border: 1.5px solid var(--muted); border-radius: 3px; }
@@ -392,7 +399,7 @@ kbd { font-family: var(--font-mono); font-size: 0.82em; border: 1px solid var(--
     <div class="part" id="test">
       <p class="eyebrow">Part 2</p>
       <h2>Test it in Mattermost</h2>
-      <p>About 15 minutes. You play two people: <code>admin</code>, the channel admin who creates the coworker, and <code>lee.kowalski</code>, an ordinary member of the Checkout team who becomes its co-owner. The screenshots were taken on 2026-11-14 with a coworker named Checkie.</p>
+      <p>About 15 minutes. You play two people: <code>admin</code>, the channel admin who creates the coworker, and <code>lee.kowalski</code>, an ordinary member of the Checkout team who becomes its co-owner. The screenshots were taken on 2026-11-14 with a coworker named Checkie (<code>@checkie2</code>). Click any screenshot or diagram to see it full size.</p>
     </div>
 
     <section id="before">
@@ -411,7 +418,7 @@ kbd { font-family: var(--font-mono); font-size: 0.82em; border: 1px solid var(--
           </tbody>
         </table>
       </div>
-      <div class="callout warn"><strong>Pick a new mention name</strong>A mention name can be used once: a deleted coworker's bot keeps its name. The screenshots use <code>checkie</code>; choose something like <code>checkout-helper</code> or add your initials.</div>
+      <div class="callout warn"><strong>Pick a new mention name</strong>A mention name can be used once: a deleted coworker's bot keeps its name. The screenshots use <code>checkie2</code>; choose something like <code>checkout-helper</code> or add your initials.</div>
     </section>
 
     <section id="walkthrough">
@@ -424,7 +431,7 @@ kbd { font-family: var(--font-mono); font-size: 0.82em; border: 1px solid var(--
               <p>Open <b>Team Eng Checkout</b> and send <code>/kraki create</code>. Also try <code>/kraki help</code>.</p>
               <div class="see"><b>You should see</b><p>A message only you can see: "Only a channel admin of ~Team Eng Checkout can create a coworker here." Help shows a table of commands.</p></div>
             </div>
-            <figure class="shot"><img src="phase-4/01-create-refused.jpg" width="640" height="400" alt="Mattermost: the reply to Lee's /kraki create says only a channel admin can create a coworker here." loading="lazy"><figcaption>The refusal is visible only to Lee.</figcaption></figure>
+            <figure class="shot"><img src="phase-4/01-create-refused.png" width="1011" height="860" alt="Mattermost: the reply to Lee's /kraki create says only a channel admin can create a coworker here." loading="lazy"><figcaption>The refusal is visible only to Lee.</figcaption></figure>
           </div>
         </li>
         <li>
@@ -443,7 +450,7 @@ kbd { font-family: var(--font-mono); font-size: 0.82em; border: 1px solid var(--
               <p>Press <b>Create</b>.</p>
               <div class="see"><b>You should see</b><p>"@yourname added to the channel by @admin", then the coworker's own post: "Hi, I'm …" with owner, template, version 1, what it reads, and three buttons.</p></div>
             </div>
-            <figure class="shot"><img src="phase-4/02-setup-card.jpg" width="640" height="400" alt="Mattermost: the new coworker Checkie posts its setup card with Edit instructions, Choose what I read and Pause buttons, followed by a change note." loading="lazy"><figcaption>The setup card. The note under it comes from step 4.</figcaption></figure>
+            <figure class="shot"><img src="phase-4/02-setup-card.png" width="1011" height="860" alt="Mattermost: the new coworker Checkie posts its setup card with Edit instructions, Choose what I read and Pause buttons, followed by a change note." loading="lazy"><figcaption>The setup card. The note under it comes from step 4.</figcaption></figure>
           </div>
         </li>
         <li>
@@ -459,9 +466,9 @@ kbd { font-family: var(--font-mono); font-size: 0.82em; border: 1px solid var(--
               <p>Notice what is <em>not</em> offered: no HR or People Ops projects, no <code>~payroll</code>. They are off limits, and Lee isn't in most channels anyway.</p>
               <div class="see"><b>You should see</b><p>A note "· version 3 · @lee.kowalski: now reads wiki · code (Gitea) · Redmine: eng, it · channels: ~team-eng-checkout, ~eng-all", and a private hint that a channel admin of ~eng-all must <code>/invite</code> the bot before it answers there.</p></div>
             </div>
-            <figure class="shot"><img src="phase-4/03-scope-dialog.jpg" width="640" height="400" alt="Mattermost dialog 'What Checkie reads' with wiki and code checked, Engineering and IT Helpdesk chosen as Redmine projects, and Eng All as another channel." loading="lazy"><figcaption>The scope dialog, filled in.</figcaption></figure>
+            <figure class="shot"><img src="phase-4/03-scope-dialog.png" width="624" height="727" alt="Mattermost dialog 'What Checkie reads' with wiki and code checked, Engineering and IT Helpdesk chosen as Redmine projects, and Eng All as another channel." loading="lazy"><figcaption>The scope dialog, filled in.</figcaption></figure>
           </div>
-          <figure class="shot" style="margin-top:14px"><img src="phase-4/04-scope-saved.jpg" width="640" height="400" alt="Mattermost: the version 3 note listing the new scope, and a private hint about inviting the bot to Eng All." loading="lazy"><figcaption>After saving: the version 3 note and the hint about answering in other channels.</figcaption></figure>
+          <figure class="shot" style="margin-top:14px"><img src="phase-4/04-scope-saved.png" width="1011" height="860" alt="Mattermost: the version 3 note listing the new scope, and a private hint about inviting the bot to Eng All." loading="lazy"><figcaption>After saving: the version 3 note and the hint about answering in other channels.</figcaption></figure>
         </li>
         <li>
           <h4>Ask it something <span class="as">as Lee</span></h4>
@@ -471,7 +478,7 @@ kbd { font-family: var(--font-mono); font-size: 0.82em; border: 1px solid var(--
               <pre><code>@yourname who owns checkout, and is there a runbook?</code></pre>
               <div class="see"><b>You should see</b><p>⏳ on your post within a few seconds, then "1 reply" and ✅ after 15–30 seconds. Open the thread: it names <b>team-eng-checkout</b> from CODEOWNERS, says there is no <code>docs/runbook.md</code>, and lists its sources.</p></div>
             </div>
-            <figure class="shot"><img src="phase-4/05-answer.jpg" width="640" height="400" alt="Mattermost thread: Checkie answers that team-eng-checkout owns checkout, there is no runbook file, and lists CODEOWNERS as a source." loading="lazy"><figcaption>The answer, read as Lee, with sources.</figcaption></figure>
+            <figure class="shot"><img src="phase-4/05-answer.png" width="1280" height="860" alt="Mattermost thread: Checkie answers that team-eng-checkout owns checkout, there is no runbook file, and lists CODEOWNERS as a source." loading="lazy"><figcaption>The answer in the thread on the right, read as Lee, with its sources.</figcaption></figure>
           </div>
         </li>
         <li>
@@ -487,7 +494,7 @@ kbd { font-family: var(--font-mono); font-size: 0.82em; border: 1px solid var(--
               <div class="see"><b>You should see</b><p>A note "· version 5 · paused: no answers until it is resumed". Your mention gets one reply right away: "I'm paused at the moment, so I can't answer. @admin can resume me with <code>/kraki resume …</code>". No ⏳, because no job was created.</p></div>
               <p>Send <code>/kraki resume yourname</code> to bring it back (version 6).</p>
             </div>
-            <figure class="shot"><img src="phase-4/06-paused.jpg" width="640" height="400" alt="Mattermost: the version 4 note saying Checkie is paused, and Lee's mention with one reply." loading="lazy"><figcaption>Paused (version 4 in this run), and the mention that got the paused note.</figcaption></figure>
+            <figure class="shot"><img src="phase-4/06-paused.png" width="1280" height="860" alt="Mattermost: the version 4 note saying Checkie is paused, and Lee's mention with one reply." loading="lazy"><figcaption>Paused (version 4 in this run, because step 7 was skipped), and the paused reply in the mention's thread.</figcaption></figure>
           </div>
         </li>
         <li>
@@ -533,6 +540,31 @@ kbd { font-family: var(--font-mono); font-size: 0.82em; border: 1px solid var(--
   </main>
 </div>
 
+<div id="zoom" hidden role="dialog" aria-label="Enlarged image"><span class="hint">Click or press Esc to close</span><img alt=""></div>
+<script>
+// Click-to-zoom for screenshots and diagrams: the image at its full size, scrollable.
+(function () {
+  var box = document.getElementById('zoom');
+  var big = box.querySelector('img');
+  function open(img) {
+    big.src = img.currentSrc || img.src;
+    big.alt = img.alt;
+    var w = img.naturalWidth || img.width;
+    // Screenshots are 2x: show them at their CSS size, which is sharp; SVGs at their own size.
+    big.style.width = (/\.png$/.test(img.src) ? Math.round(w / 2) : w) + 'px';
+    box.hidden = false;
+    box.scrollTo(0, 0);
+  }
+  function close() { box.hidden = true; big.removeAttribute('src'); }
+  document.querySelectorAll('.shot img, figure.diagram img').forEach(function (img) {
+    img.tabIndex = 0;
+    img.addEventListener('click', function () { open(img); });
+    img.addEventListener('keydown', function (e) { if (e.key === 'Enter') open(img); });
+  });
+  box.addEventListener('click', close);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !box.hidden) close(); });
+})();
+</script>
 <script>
 // Highlight the contents entry for the section in view; collapse the contents on narrow screens.
 (function () {

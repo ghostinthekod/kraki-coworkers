@@ -18,6 +18,7 @@ How we build the coworker platform described in [architecture.html](architecture
 | 1 | Read-only coworker with one hard-coded config | A, B, C, D, F; P1–P4 | yes |
 | 2 | Guardrails and red team | P5, red-team suite; no false flags on A–F | yes |
 | 3 | Mattermost integration | 2–3 smoke cases through real chat | thin version |
+| 3.1 | Audit log and alerts | repeat-alert smoke case; A–F unchanged | yes |
 | 4 | Config and setup | evals against a team's own config | design only |
 | 5 | Writes with approval, and schedules | E1–E3, P6, S1, S2 | design only |
 | 6 | Production path | none | written up |
@@ -100,6 +101,17 @@ How we build the coworker platform described in [architecture.html](architecture
 
 **First-version scope:** one coworker, one channel, created by a script instead of `/coworker create`.
 
+## Phase 3.1: Audit log and alerts
+
+**Goal:** every access and refusal is on record, and platform admins see repeated refused attempts as they happen.
+
+**Build:**
+- Audit events from the token service, gateway, agent and connector, delivered through the NATS stream `AUDIT` into an append-only Postgres table; the gateway fails closed (ADR 0013).
+- A small `auditor` service: stores events, drops data older than 24 months, and raises repeat and spike alerts in a private platform-admin channel (ADR 0013).
+- An alerts page served by the auditor: list, detail with the events behind each alert and links to traces, and a "handled" button (ADR 0015).
+
+**Done when:** 3 off-limits requests by one person make one alert in the admin channel and on the page, and no audit row holds content.
+
 ## Phase 4: Config and setup
 
 **Goal:** any team can set up its own coworker.
@@ -113,6 +125,8 @@ How we build the coworker platform described in [architecture.html](architecture
 - Team instructions checked when saved.
 
 **Done when:** a channel admin creates a coworker without help, and the eval suite runs against that team's config.
+
+**Status (2026-11-14): built.** `/kraki` (the command's name), configs in NATS KV (ADR 0015), Keycloak for the worker pool. Checked by `cargo xtask smoke-setup` and an eval run pinned to a stored config version (tickets P4-01 to P4-03).
 
 ## Phase 5: Writes with approval, and schedules
 

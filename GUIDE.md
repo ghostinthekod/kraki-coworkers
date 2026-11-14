@@ -1,6 +1,6 @@
 # Guide
 
-This page tells you what we added to the Foo stack, where each part runs, and how to reach it. The design itself is in [docs/architecture.html](docs/architecture.html).
+This page tells you what we added to the Foo stack, where each part runs, and how to reach it. The design itself is in [docs/architecture.html](docs/architecture.html). To click through it instead, open [docs/explainer.html](docs/explainer.html) from the repo: the parts, the decisions, the build story phase by phase, and step-by-step walkthroughs.
 
 ## 1. The extra tools
 
@@ -183,6 +183,7 @@ Plain `cargo xtask eval` runs the `default` set. A run records its set's name an
 | Path | What |
 |---|---|
 | [docs/architecture.html](docs/architecture.html) | The design, with diagrams |
+| [docs/explainer.html](docs/explainer.html) | The same design, clickable: structure, decisions, build story, walkthroughs (rebuild: `cargo xtask explainer`) |
 | [docs/adr/](docs/adr/) | Architecture decisions 0001–0008 |
 | [docs/plan.md](docs/plan.md), [docs/tickets/](docs/tickets/README.md) | Phases and tickets |
 | `crates/agent` | The agent (model loop, reply format, guardrails) and the queue worker (`ROLE=worker`) |

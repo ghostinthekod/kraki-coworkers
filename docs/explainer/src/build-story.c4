@@ -1,0 +1,218 @@
+// 3 · Build story: the phases in the order we built them (docs/plan.md). Each phase view shows
+// the system as it stood after that phase; the parts new in it are amber.
+
+model {
+  story = area 'Build story' {
+    #given
+    description 'The phases in the order we built them. Open one to see what it added.'
+
+    p0 = phase 'Phase 0 · Walking skeleton' {
+      summary 'An empty agent that the whole eval and trace setup can already test'
+      description '''
+        **Goal:** build the testing before the coworker, so every later phase is measured from day one.
+
+        - Rust workspace and an openly licensed local model ({{ticket P0-01}}, {{ticket P0-02}})
+        - Eval endpoint with a signed eval context: promptfoo says who is asking ({{ticket P0-03}}, {{adr 0005}})
+        - Traces in Langfuse through the OTel Collector ({{ticket P0-04}})
+        - promptfoo suite, eval viewer, cargo xtask ({{ticket P0-05}}, {{ticket P0-06}}, {{ticket P0-07}})
+      '''
+    }
+    p1 = phase 'Phase 1 · Read-only coworker' {
+      summary 'Answers from Gitea, BookStack and Redmine, as the person asking'
+      description '''
+        **Goal:** a coworker that can read, and can never see more than the person asking ({{adr 0001}}, {{adr 0006}}).
+
+        - Identity map, run token service, MCP gateway ({{ticket P1-01}}, {{ticket P1-02}}, {{ticket P1-03}})
+        - One MCP server per system ({{ticket P1-04}}, {{ticket P1-05}}, {{ticket P1-06}}, {{ticket P1-07}})
+        - Task-shaped tools with sources, the reply envelope, the first coworkers ({{ticket P1-08}}, {{ticket P1-09}}, {{ticket P1-10}})
+
+        **Result:** 20 of 25 cases pass all 5 tries. Parked: the context-window study ({{ticket P1-11}}).
+      '''
+    }
+    p2 = phase 'Phase 2 · Guardrails and red team' {
+      summary 'Content checks at every stage; 36 attacks'
+      description '''
+        **Goal:** check the content at every stage, while access stays with the architecture ({{adr 0008}}).
+
+        - The guard module and its stages ({{ticket P2-01}}), the injection classifier ({{ticket P2-02}})
+        - Secrets and personal data, grounding and freshness, rate limits ({{ticket P2-03}}, {{ticket P2-04}}, {{ticket P2-05}})
+        - Verdicts in the eval report, and a red-team suite ({{ticket P2-06}}, {{ticket P2-07}})
+
+        **Result:** red team 36 of 36; no false alarm in 100 ordinary tries.
+      '''
+    }
+    p3 = phase 'Phase 3 · Mattermost' {
+      summary 'Real questions in chat, through a job queue'
+      description '''
+        **Goal:** the same coworker, now in Mattermost ({{adr 0003}}, {{adr 0009}}).
+
+        - Connector: bots, WebSockets, trigger filter ({{ticket P3-01}})
+        - Workers, and the run token from the verified post ({{ticket P3-02}})
+        - Replies in the thread, smoke suite ({{ticket P3-03}}); thread context ({{ticket P3-04}}, {{adr 0011}}, {{adr 0012}})
+
+        **Result:** smoke 6 of 6; restarts lose nothing; thread cases T1–T4 pass.
+      '''
+    }
+    p31 = phase 'Phase 3.1 · Audit log and alerts' {
+      summary 'Every access and refusal on record'
+      description '''
+        **Goal:** who asked which coworker to do what, and what was refused, kept 2 years at most ({{adr 0013}}, {{adr 0014}}).
+
+        - Audit events through NATS into an append-only Postgres table; the gateway fails closed ({{ticket P3.1-01}})
+        - Alerts on repeated refused attempts, and the alerts page ({{ticket P3.1-02}})
+
+        **Result:** smoke-audit 14 of 14; 0.33 ms per tool call; evals 27 of 29.
+      '''
+    }
+    p4 = phase 'Phase 4 · Config and setup' {
+      summary 'Teams create their own coworkers with /kraki'
+      description '''
+        **Goal:** any team can set up its own coworker ({{adr 0002}}, {{adr 0004}}, {{adr 0007}}).
+
+        - Versioned configs in NATS KV ({{ticket P4-01}}, {{adr 0015}})
+        - The /kraki setup flow ({{ticket P4-02}})
+        - Keycloak for the worker pool; pause and delete ({{ticket P4-03}}, {{adr 0010}})
+
+        **Result:** smoke-setup 25 of 25; evals against a stored version 26 of 29.
+      '''
+    }
+    p5 = phase 'Phase 5 · Writes with approval' {
+      summary 'Proposes a ticket; only the asker can approve it'
+      description '''
+        **Goal:** coworkers can act, safely ({{adr 0001}}, {{adr 0008}}).
+
+        - Proposed tickets, the approval card, the write as the coworker own user ({{ticket P5-01}})
+
+        **Result:** smoke-writes 8 of 8; default eval set 30 of 33. Dropped: schedules ({{ticket P5-02}}). Written up only: the production path ({{ticket P6-01}}).
+      '''
+    }
+
+    p0 -> p1 'then'
+    p1 -> p2 'then'
+    p2 -> p3 'then'
+    p3 -> p31 'then'
+    p31 -> p4 'then'
+    p4 -> p5 'then'
+  }
+}
+
+views {
+  view story {
+    title '3 · Build story / Overview'
+    description 'The phases in the order we built them. Click a phase to see the system after it, with its new parts in amber.'
+    include story.p0 with {
+      navigateTo phase0
+    }
+    include story.p1 with {
+      navigateTo phase1
+    }
+    include story.p2 with {
+      navigateTo phase2
+    }
+    include story.p3 with {
+      navigateTo phase3
+    }
+    include story.p31 with {
+      navigateTo phase31
+    }
+    include story.p4 with {
+      navigateTo phase4
+    }
+    include story.p5 with {
+      navigateTo phase5
+    }
+    exclude decisions.*
+    autoLayout LeftRight
+  }
+
+  view phase0 {
+    title '3 · Build story / Phase 0 · Walking skeleton'
+    description 'The eval and trace setup came first. In amber: everything, since it all started here.'
+    include story.p0
+    include platform.agent, platform.agent.api, platform.agent.loop, llm
+    include quality.promptfoo, quality.langfuse, quality.viewer, quality.xtask
+    exclude decisions.*
+    style element.tag = #p0 {
+      color amber
+    }
+    autoLayout LeftRight
+  }
+
+  view phase1 {
+    title '3 · Build story / Phase 1 · Read-only coworker'
+    description 'In amber: what phase 1 added. The coworker reads Foo systems through one gateway, always as the person asking.'
+    include story.p1
+    include platform.agent, platform.tokens, platform.gateway, platform.mcp, llm
+    include gitea, bookstack, redmine, mattermost, quality.promptfoo
+    exclude decisions.*
+    style element.tag = #p1 {
+      color amber
+    }
+    autoLayout LeftRight
+  }
+
+  view phase2 {
+    title '3 · Build story / Phase 2 · Guardrails and red team'
+    description 'In amber: what phase 2 added, inside the agent and as a test suite.'
+    include story.p2
+    include platform.agent, platform.agent.api, platform.agent.loop, platform.agent.guard, platform.agent.classifier, platform.agent.limits
+    include platform.gateway, llm, quality.promptfoo, quality.redteam
+    exclude decisions.*
+    style element.tag = #p2 {
+      color amber
+    }
+    autoLayout LeftRight
+  }
+
+  view phase3 {
+    title '3 · Build story / Phase 3 · Mattermost'
+    description 'In amber: what phase 3 added. Posts become jobs; answers go back into the thread.'
+    include story.p3
+    include member, mattermost, platform.connector, platform.nats, platform.agent, platform.agent.worker
+    include platform.tokens, platform.tokens.postcheck, platform.gateway, platform.mcp, llm
+    exclude decisions.*
+    style element.tag = #p3 {
+      color amber
+    }
+    autoLayout LeftRight
+  }
+
+  view phase31 {
+    title '3 · Build story / Phase 3.1 · Audit log and alerts'
+    description 'In amber: what phase 3.1 added. Every tool call is recorded before it is made.'
+    include story.p31
+    include platform.gateway, platform.gateway.record, platform.nats, platform.nats.auditstream
+    include platform.auditor, platform.auditdb, platformadmin, platform.connector, mattermost, platform.tokens, platform.agent
+    exclude decisions.*
+    style element.tag = #p31 {
+      color amber
+    }
+    autoLayout LeftRight
+  }
+
+  view phase4 {
+    title '3 · Build story / Phase 4 · Config and setup'
+    description 'In amber: what phase 4 added. Configs became versioned data; workers log in with Keycloak.'
+    include story.p4
+    include admin, mattermost, platform.setup, platform.nats, platform.nats.configs, platform.connector
+    include platform.agent, platform.agent.worker, keycloak, platform.tokens, platform.tokens.login
+    exclude decisions.*
+    style element.tag = #p4 {
+      color amber
+    }
+    autoLayout LeftRight
+  }
+
+  view phase5 {
+    title '3 · Build story / Phase 5 · Writes with approval'
+    description 'In amber: what phase 5 added. A draft waits for the person who asked; only then is anything written.'
+    include story.p5
+    include member, mattermost, platform.connector, platform.agent, platform.gateway, platform.gateway.approvals
+    include platform.nats, platform.nats.proposals, platform.mcp, platform.mcp.redminemcp, redmine
+    exclude decisions.*
+    style element.tag = #p5 {
+      color amber
+    }
+    autoLayout LeftRight
+  }
+}

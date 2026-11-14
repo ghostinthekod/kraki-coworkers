@@ -7,4 +7,5 @@ evaluation/eval-results/
 /models/
 
 # LikeC4 explainer build output (docs/explainer/README.md)
+docs/explainer/build/
 docs/explainer/dist/

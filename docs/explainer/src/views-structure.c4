@@ -1,0 +1,76 @@
+// 1 · Structure: from the big picture down into the parts. A scoped view (`view x of y`) is
+// where a click on y goes, so the boxes lead into each other.
+
+views {
+  view index {
+    title '1 · Structure / The big picture'
+    description 'Start here. Who uses the platform and which Foo systems it reads. Click the platform to go inside; the menu (top left) has the decisions, the build story and the walkthroughs.'
+    include member, admin, platformadmin, mattermost, gitea, bookstack, redmine, llm, keycloak
+    include platform, quality
+    exclude decisions.*
+    autoLayout TopBottom
+  }
+
+  view blocks of platform {
+    title '1 · Structure / Building blocks'
+    description 'The services inside the platform. Click the agent, the run token service, the gateway, the MCP servers or NATS to see inside.'
+    include platform.agent, platform.tokens, platform.gateway, platform.mcp, platform.connector, platform.nats, platform.setup, platform.auditor, platform.auditdb
+    include mattermost, llm, keycloak
+    exclude decisions.*
+    autoLayout LeftRight
+  }
+
+  view agent of platform.agent {
+    title '1 · Structure / Inside the agent'
+    description 'Two ways in, one model loop. The guardrails check the question, every tool result and the reply.'
+    include *
+    include llm, platform.gateway, platform.tokens, platform.nats, quality.promptfoo
+    exclude decisions.*
+    autoLayout LeftRight
+  }
+
+  view tokens of platform.tokens {
+    title '1 · Structure / Inside the run token service'
+    description 'What it checks before it signs a run token. The worker names no person: everything about the person comes from Mattermost.'
+    include *
+    include platform.agent.worker, platform.agent.api, keycloak, platform.mcp.mattermostmcp, platform.nats.configs
+    exclude decisions.*
+    autoLayout LeftRight
+  }
+
+  view gateway of platform.gateway {
+    title '1 · Structure / Inside the MCP gateway'
+    description 'Every tool call passes these steps in order. A refused call never reaches a Foo system, and no call is made without its audit record.'
+    include *
+    include platform.agent.loop, platform.mcp, platform.nats.auditstream, platform.nats.proposals, mattermost
+    exclude decisions.*
+    autoLayout LeftRight
+  }
+
+  view mcp of platform.mcp {
+    title '1 · Structure / Inside the MCP servers'
+    description 'One server per system, each holding only its own key, each reading as the person asking.'
+    include *
+    include platform.gateway, platform.tokens, gitea, redmine, bookstack, mattermost
+    exclude decisions.*
+    autoLayout LeftRight
+  }
+
+  view nats of platform.nats {
+    title '1 · Structure / Inside NATS'
+    description 'Streams and buckets: jobs and replies, coworker configs, audit events, write proposals.'
+    include *
+    include platform.connector, platform.agent.worker, platform.setup, platform.auditor, platform.gateway, platform.tokens
+    exclude decisions.*
+    autoLayout LeftRight
+  }
+
+  view qualitytools of quality {
+    title '1 · Structure / Quality tools'
+    description 'How we test the coworkers without a person in the loop: evals, red team, traces, the viewer.'
+    include *
+    include platform.agent.api, platform.agent
+    exclude decisions.*
+    autoLayout LeftRight
+  }
+}

@@ -10,6 +10,7 @@
 mod audit;
 mod audit_smoke;
 mod bootstrap;
+mod explainer;
 mod models;
 mod redteam;
 mod runname;
@@ -111,6 +112,12 @@ enum Task {
         #[arg(long, default_value_t = 50)]
         limit: u32,
     },
+    /// Build docs/explainer.html, the clickable explainer, from docs/explainer/src, the ADRs and the tickets
+    Explainer {
+        /// Only check the ids and that every ADR and finished ticket appears; don't build
+        #[arg(long)]
+        check: bool,
+    },
     /// Audit log and alerts through the real stack: 3 refused questions give one alert (P3.1)
     SmokeAudit {
         /// Seconds to wait for each answer
@@ -195,6 +202,7 @@ fn main() -> ExitCode {
         Task::Models => models::download().map(|_| true),
         Task::Smoke { filter, timeout } => smoke::run(filter.as_deref(), std::time::Duration::from_secs(timeout)),
         Task::Audit { requester, coworker, event, run, since, limit } => audit::run(&audit::Filter { requester, coworker, event, run, since, limit }),
+        Task::Explainer { check } => explainer::run(check),
         Task::SmokeAudit { timeout } => audit_smoke::run(std::time::Duration::from_secs(timeout)),
         Task::SmokeWrites { timeout } => writes_smoke::run(std::time::Duration::from_secs(timeout)),
         Task::SmokeSetup { timeout } => setup_smoke::run(std::time::Duration::from_secs(timeout)),

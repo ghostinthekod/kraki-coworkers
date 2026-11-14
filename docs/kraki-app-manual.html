@@ -1,0 +1,358 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kraki App Manual</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: the help guide of docs/user-manual.html (same palette and type), with small phone
+   mock-ups of the app's three screens, drawn in the app's own slate colours and real labels. */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --fg: #141a22;
+  --muted: #586273;
+  --line: #d9dee6;
+  --accent: #1f5fbf;
+  --accent-soft: #e6eefa;
+  --warn: #9a5b00;
+  --warn-soft: #fdf1df;
+  --no: #b3261e;
+  --no-soft: #fbe9e7;
+  /* The app's colours (seed slate #475569, Material 3). */
+  --app-bg: #f8fafc;
+  --app-surface: #ffffff;
+  --app-tint: #e2e8f0;
+  --app-primary: #475569;
+  --app-on-primary: #ffffff;
+  --app-fg: #0f172a;
+  --app-muted: #64748b;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4; --line: #29313d;
+    --accent: #7fa8ff; --accent-soft: #1a2640; --warn: #f0b45c; --warn-soft: #2b2214; --no: #f28b82; --no-soft: #2e1715;
+    --app-bg: #0f172a; --app-surface: #1e293b; --app-tint: #334155; --app-primary: #cbd5e1; --app-on-primary: #0f172a;
+    --app-fg: #f1f5f9; --app-muted: #94a3b8; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4; --line: #29313d;
+  --accent: #7fa8ff; --accent-soft: #1a2640; --warn: #f0b45c; --warn-soft: #2b2214; --no: #f28b82; --no-soft: #2e1715;
+  --app-bg: #0f172a; --app-surface: #1e293b; --app-tint: #334155; --app-primary: #cbd5e1; --app-on-primary: #0f172a;
+  --app-fg: #f1f5f9; --app-muted: #94a3b8; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--surface-2); padding: 0.1em 0.35em; border-radius: 5px; overflow-wrap: anywhere; }
+pre { font-family: var(--font-mono); font-size: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; overflow-x: auto; margin: 10px 0; }
+pre code { background: none; padding: 0; font-size: inherit; }
+
+.shell { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 44px; align-items: start; }
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); max-height: 100vh; overflow-y: auto; padding: 28px 4px 28px 0; }
+nav.toc summary { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 4px 10px; list-style: none; cursor: default; }
+nav.toc summary::-webkit-details-marker { display: none; }
+nav.toc ol { list-style: none; margin: 8px 0 0 10px; padding: 0; border-left: 1px solid var(--line); }
+nav.toc a { display: block; padding: 4px 10px; margin-left: -1px; border-left: 2px solid transparent; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.4; }
+nav.toc a:hover { color: var(--fg); background: var(--surface-2); }
+nav.toc a.current { color: var(--accent); border-left-color: var(--accent); font-weight: 500; }
+main { min-width: 0; padding-top: 24px; max-width: 880px; }
+@media (max-width: 960px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.toc { position: static; max-height: none; overflow: visible; padding: 16px 0 0; }
+  nav.toc details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px 12px; }
+  nav.toc summary { cursor: pointer; font-size: 13px; }
+  nav.toc summary::after { content: " ▾"; }
+  nav.toc details:not([open]) summary::after { content: " ▸"; }
+}
+
+header.hero { padding-bottom: 24px; border-bottom: 1px solid var(--line); }
+.eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; margin: 0 0 8px; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; line-height: 1.2; }
+h1 { font-size: clamp(30px, 4.5vw, 42px); margin: 0 0 12px; letter-spacing: -0.01em; }
+h2 { font-size: 26px; margin: 0 0 10px; }
+h3 { font-size: 18px; margin: 24px 0 6px; }
+.lede { font-size: 18px; color: var(--muted); max-width: 64ch; margin: 0; }
+section { padding-top: 40px; scroll-margin-top: 12px; }
+p, li { max-width: 68ch; }
+ul { padding-left: 22px; }
+li + li { margin-top: 4px; }
+.muted { color: var(--muted); }
+
+ol.quick { list-style: none; counter-reset: q; padding: 0; margin: 22px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+ol.quick li { counter-increment: q; max-width: none; margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px 14px 52px; position: relative; min-width: 0; }
+ol.quick li::before { content: counter(q); position: absolute; left: 14px; top: 13px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-family: var(--font-display); font-weight: 600; display: grid; place-items: center; font-size: 14px; }
+ol.quick b { display: block; font-family: var(--font-display); }
+
+.table-wrap { overflow-x: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; background: var(--surface-2); }
+tr:last-child td { border-bottom: 0; }
+.callout { background: var(--accent-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 16px 0; max-width: 72ch; }
+.callout strong:first-child { display: block; font-family: var(--font-display); margin-bottom: 2px; }
+.callout.warn { background: var(--warn-soft); }
+
+/* Phone mock-ups: the three screens, side by side; they stack on a phone. */
+.phones { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; margin: 20px 0 6px; }
+figure.phone { margin: 0; display: grid; gap: 8px; justify-items: center; min-width: 0; }
+figure.phone figcaption { font-size: 13px; color: var(--muted); text-align: center; max-width: 30ch; }
+.screen { width: 100%; max-width: 260px; aspect-ratio: 9 / 17; border: 8px solid var(--fg); border-radius: 28px; background: var(--app-bg); color: var(--app-fg); overflow: hidden; display: flex; flex-direction: column; font-size: 12px; line-height: 1.4; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-weight: 600; font-size: 14px; background: var(--app-surface); border-bottom: 1px solid var(--app-tint); }
+.bar .grow { flex: 1; }
+.bar .icon { color: var(--app-muted); font-weight: 400; }
+.app-body { flex: 1; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.center { align-items: center; justify-content: center; text-align: center; }
+.kav { width: 52px; height: 52px; border-radius: 50%; background: var(--app-primary); color: var(--app-on-primary); display: grid; place-items: center; font-weight: 700; font-size: 20px; font-family: var(--font-display); }
+.kav.sm { width: 22px; height: 22px; font-size: 11px; }
+.field { width: 100%; border: 1px solid var(--app-tint); border-radius: 8px; padding: 7px 9px; color: var(--app-muted); background: var(--app-surface); text-align: left; }
+.pill { width: 100%; border-radius: 999px; padding: 7px; background: var(--app-primary); color: var(--app-on-primary); font-weight: 600; text-align: center; }
+.tile { background: var(--app-surface); border-radius: 14px; padding: 8px 10px; display: grid; gap: 2px; }
+.tile .t { font-weight: 600; display: flex; justify-content: space-between; gap: 6px; }
+.tile .t span { color: var(--app-muted); font-weight: 400; font-size: 11px; }
+.tile .p { color: var(--app-muted); }
+.tile .think { color: var(--app-primary); font-weight: 500; }
+.fab { margin-top: auto; align-self: flex-end; border-radius: 16px; padding: 8px 12px; background: var(--app-tint); font-weight: 600; }
+.msg { max-width: 86%; border-radius: 14px; padding: 7px 9px; }
+.msg.me { align-self: flex-end; background: var(--app-primary); color: var(--app-on-primary); }
+.msg.bot { align-self: flex-start; background: var(--app-surface); }
+.msg.bot b { font-weight: 700; }
+.msg .src { margin-top: 4px; color: var(--app-muted); text-decoration: underline; }
+.btns { display: flex; gap: 6px; margin-top: 6px; }
+.btns span { border-radius: 999px; padding: 3px 10px; font-weight: 600; border: 1px solid var(--app-primary); }
+.btns span.go { background: var(--app-primary); color: var(--app-on-primary); }
+.inputbar { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--app-tint); background: var(--app-surface); }
+.inputbar .field { flex: 1; }
+.send { width: 26px; height: 26px; border-radius: 50%; background: var(--app-primary); color: var(--app-on-primary); display: grid; place-items: center; font-size: 12px; }
+.dots { display: inline-flex; gap: 3px; vertical-align: middle; margin-right: 4px; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--app-primary); display: block; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<div class="shell">
+  <nav class="toc" aria-label="Contents">
+    <details id="toc-details" open>
+      <summary>On this page</summary>
+      <ol>
+        <li><a href="#start">Quick start</a></li>
+        <li><a href="#screens">The three screens</a></li>
+        <li><a href="#signin">Signing in and out</a></li>
+        <li><a href="#chats">Your chats</a></li>
+        <li><a href="#asking">Asking and following up</a></li>
+        <li><a href="#answers">Answers</a></li>
+        <li><a href="#approve">Approving a ticket</a></li>
+        <li><a href="#rules">Same Kraki, same rules</a></li>
+        <li><a href="#mattermost">How it relates to Mattermost</a></li>
+        <li><a href="#trouble">If something looks off</a></li>
+        <li><a href="#run">For testers: running the app</a></li>
+      </ol>
+    </details>
+  </nav>
+
+  <main>
+    <header class="hero" id="start">
+      <p class="eyebrow">Foo coworkers · the Kraki app</p>
+      <h1>Kraki in your pocket</h1>
+      <p class="lede">The Kraki app is a small chat app for one thing: talking to Kraki. Sign in with your Foo account, start a chat, ask. Kraki answers exactly as it does in Mattermost, from the wiki, code and tickets, with sources, and only with what you could open yourself.</p>
+      <ol class="quick">
+        <li><b>Sign in</b>With your Foo (Mattermost) username or email and password.</li>
+        <li><b>Tap New chat</b>Type a question, or tap one of the suggestions.</li>
+        <li><b>Read the answer</b>"Kraki is thinking" while it works; the answer appears in the chat, usually within half a minute.</li>
+        <li><b>Follow up</b>Keep asking in the same chat: Kraki remembers that conversation.</li>
+      </ol>
+    </header>
+
+    <section id="screens">
+      <h2>The three screens</h2>
+      <p>Simplified drawings of the app, with its real labels.</p>
+      <div class="phones">
+        <figure class="phone">
+          <div class="screen" role="img" aria-label="Sign-in screen: Kraki avatar, Hi, I'm Kraki, fields for username or email, password and server address, and a Sign in button.">
+            <div class="app-body center">
+              <div class="kav">K</div>
+              <b style="font-size:15px">Hi, I'm Kraki</b>
+              <span style="color:var(--app-muted)">Your coworker for code, tickets and the wiki. Sign in with your Foo account.</span>
+              <div class="field">Username or email</div>
+              <div class="field">Password</div>
+              <div class="field">Server address</div>
+              <div class="pill">Sign in</div>
+            </div>
+          </div>
+          <figcaption><b>Sign in.</b> The server address is usually filled in for you.</figcaption>
+        </figure>
+        <figure class="phone">
+          <div class="screen" role="img" aria-label="Chats screen: a list of chats, one showing Kraki is thinking, and a New chat button.">
+            <div class="bar"><span class="grow">Chats</span><span class="icon">◉</span></div>
+            <div class="app-body">
+              <div class="tile"><div class="t">Who owns billing?<span>10:12</span></div><div class="p">team-eng-billing owns billing, per its CODEOWNERS file…</div></div>
+              <div class="tile"><div class="t">Is there a runbook for…<span>09:40</span></div><div class="think"><span class="dots"><i></i><i></i><i></i></span>Kraki is thinking</div></div>
+              <div class="tile"><div class="t">Open PRs in api-gateway<span>Mon</span></div><div class="p">You: and how long have they waited?</div></div>
+              <div class="fab">＋ New chat</div>
+            </div>
+          </div>
+          <figcaption><b>Chats.</b> Each row is one conversation. Swipe left to delete.</figcaption>
+        </figure>
+        <figure class="phone">
+          <div class="screen" role="img" aria-label="A chat: your question, Kraki's answer with a source link, and the Message Kraki input with a Send button.">
+            <div class="bar"><span>‹</span><span class="kav sm">K</span><span class="grow">Kraki</span><span class="icon">⋮</span></div>
+            <div class="app-body">
+              <div class="msg me">Who owns billing?</div>
+              <div class="msg bot"><b>team-eng-billing</b> owns billing, per its CODEOWNERS file.<div class="src">foo/billing: CODEOWNERS</div></div>
+              <div class="msg me">and ledger?</div>
+              <div class="msg bot"><span class="dots"><i></i><i></i><i></i></span></div>
+            </div>
+            <div class="inputbar"><div class="field">Message Kraki…</div><div class="send">➤</div></div>
+          </div>
+          <figcaption><b>A chat.</b> Your questions on the right, Kraki's answers on the left.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="signin">
+      <h2>Signing in and out</h2>
+      <ul>
+        <li><strong>Your account is your Mattermost account.</strong> Use the same username (or email) and password as for Foo chat. There is no separate Kraki account.</li>
+        <li><strong>Server address</strong> is where Foo's Mattermost runs. It is filled in with the right address for most setups; change it only if you were told to. The app remembers the last server you used.</li>
+        <li><strong>You stay signed in.</strong> The app keeps your session in the phone's secure storage (Keychain on iPhone, Keystore on Android), so you don't sign in each time.</li>
+        <li><strong>Sign out</strong> from the account icon at the top right of the Chats screen. It shows who you are signed in as.</li>
+      </ul>
+    </section>
+
+    <section id="chats">
+      <h2>Your chats</h2>
+      <p>The Chats screen lists your conversations with Kraki, newest first. Each shows its first question, the time of the last message, and a preview of the last reply (yours start with "You:").</p>
+      <ul>
+        <li><strong>"Kraki is thinking"</strong> in a row means Kraki is still working on that chat.</li>
+        <li><strong>Pull down</strong> to refresh the list.</li>
+        <li><strong>Delete a chat</strong> by swiping it to the left, long-pressing it, tapping its bin icon, or with ⋮ → <em>Delete chat</em> inside it. The app asks first: "Delete this chat? … and Kraki's answers will be deleted from Mattermost. This can't be undone."</li>
+      </ul>
+      <div class="callout"><strong>No chats yet?</strong>The screen says "Tap "New chat" to ask Kraki something." That's all there is to it.</div>
+    </section>
+
+    <section id="asking">
+      <h2>Asking and following up</h2>
+      <ul>
+        <li><strong>New chat</strong> opens an empty chat: "What can I help with?" with a few suggestions to tap, such as <em>Who owns the api-gateway service?</em>, <em>What are the open PRs in foo/api-gateway?</em> and <em>Is there a runbook for gateway 5xx errors?</em></li>
+        <li><strong>Type into "Message Kraki…"</strong> and tap Send. No <code>@kraki</code> needed: everything you write in the app goes to Kraki.</li>
+        <li><strong>Follow up in the same chat.</strong> Kraki reads the earlier messages of that chat, so "and ledger?" works after "who owns billing?".</li>
+        <li><strong>Start a new chat for a new topic.</strong> Each chat is its own conversation; Kraki doesn't carry anything over from other chats.</li>
+      </ul>
+      <p class="muted">The kinds of questions Kraki answers well (who owns what, runbooks, whether a doc is still right, policies, open PRs, ticket trends) are in <a href="user-manual.html#what">the Kraki user manual</a>.</p>
+    </section>
+
+    <section id="answers">
+      <h2>Answers</h2>
+      <ul>
+        <li>While Kraki works, three dots show in the chat.</li>
+        <li>Answers are formatted (bold, lists, links), like in Mattermost. Text can be selected and copied.</li>
+        <li><strong>Sources</strong> are listed under the answer. Tap one to open it in your browser.</li>
+        <li>A note in italics means a source may be out of date, or that a page contained instructions aimed at AI tools, which Kraki ignored.</li>
+      </ul>
+      <p class="muted">The answer is the same one Kraki would post in Mattermost: the app only shows it.</p>
+    </section>
+
+    <section id="approve">
+      <h2>Approving a ticket</h2>
+      <p>Ask Kraki to file a ticket, for example "file a ticket to write a credential rotation runbook for api-gateway", and it drafts one. The draft appears in the chat with <strong>Approve</strong> and <strong>Reject</strong> buttons.</p>
+      <ul>
+        <li>Nothing is filed until you tap <strong>Approve</strong>. Only you, the person who asked, can approve it.</li>
+        <li>After Approve, the draft changes to say it was filed, with the ticket number. Reject, or 24 hours without a decision, files nothing.</li>
+        <li>The buttons disappear once a decision is made, so a ticket can't be filed twice.</li>
+      </ul>
+    </section>
+
+    <section id="rules">
+      <h2>Same Kraki, same rules</h2>
+      <p>The app is another way to reach the same Kraki. Everything in <a href="user-manual.html">the Kraki user manual</a> applies:</p>
+      <ul>
+        <li>It looks everything up <strong>as you</strong>, so it never shows you more than you could open yourself.</li>
+        <li>It never reads off-limits places (payroll, HR cases, executive and private security channels, the confidential People Ops book, the Security and People projects).</li>
+        <li>It can't see dashboards, Looker, Salesforce, the shared drive or calendars, and can't do things outside chat.</li>
+        <li>It changes nothing without your approval, and the audit log records each question's metadata, never the question itself.</li>
+      </ul>
+      <p>Because a chat in the app is a direct message, only you see the answers. That's the right place for questions about things only you can open.</p>
+    </section>
+
+    <section id="mattermost">
+      <h2>How it relates to Mattermost</h2>
+      <p>The app is a small Mattermost client. Your chats with Kraki live in Mattermost, in your direct message with <code>@kraki</code>:</p>
+      <ul>
+        <li>Each chat in the app is one <strong>thread</strong> in that direct message. Open Mattermost and you'll find the same conversations there.</li>
+        <li>Deleting a chat in the app deletes that thread in Mattermost too.</li>
+        <li>The app talks only to Kraki. For channels, other people, files or the <code>/kraki</code> setup commands, use Mattermost.</li>
+      </ul>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>In the app</th><th>Not in the app (use Mattermost)</th></tr></thead>
+          <tbody>
+            <tr><td>Chats with Kraki, follow-ups, answers with sources</td><td>Channels, other people, group messages</td></tr>
+            <tr><td>Approving or rejecting a ticket draft</td><td>Push notifications</td></tr>
+            <tr><td>Deleting a chat</td><td>Files and images</td></tr>
+            <tr><td>Signing in with your Foo account</td><td><code>/kraki create</code> and the other setup commands</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="trouble">
+      <h2>If something looks off</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>You see</th><th>What it means and what to do</th></tr></thead>
+          <tbody>
+            <tr><td>"Can't reach …" on sign-in</td><td>The app can't contact the server address. Check the address, and that you are on a network that can reach Foo's Mattermost.</td></tr>
+            <tr><td>A message about your password on sign-in</td><td>Mattermost refused the username or password. Use the same ones as for Foo chat.</td></tr>
+            <tr><td>"Connecting…" bar at the top</td><td>The live connection dropped. The app reconnects by itself and then fetches anything it missed, so no answer is lost.</td></tr>
+            <tr><td>"Couldn't send. Check your connection."</td><td>Your message didn't reach the server. Try again when you're back online.</td></tr>
+            <tr><td>"Couldn't delete: …"</td><td>The chat wasn't deleted; the message says why. Try again.</td></tr>
+            <tr><td>No "thinking" dots, but no answer either</td><td>Kraki's chat service may be catching up after a break. Your question isn't lost: the answer appears when it's done. After 3 minutes Kraki posts "I'm delayed, but I have your question."</td></tr>
+            <tr><td>A source link doesn't open</td><td>Some test setups serve the wiki, Gitea and Redmine only on the computer running them, not on the phone.</td></tr>
+            <tr><td>An old chat is missing from the list</td><td>The list shows chats from your most recent messages with Kraki. Older chats are still in Mattermost, in your direct message with <code>@kraki</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="run">
+      <h2>For testers: running the app</h2>
+      <p>The app is in <code>mobile/</code> on the branch <code>claude/distracted-wilson-fb46fb</code> (not merged yet). It needs the local stack running (<code>cargo xtask up</code>) and a seed account, for example <code>lee.kowalski</code> with the seed password from the repo README.</p>
+      <h3>In a browser (quickest)</h3>
+      <p>From <code>mobile/</code>, run the app and the small development proxy that puts the app and Mattermost on one address:</p>
+      <pre><code>flutter run -d web-server</code></pre>
+      <pre><code>dart run tool/web_dev_proxy.dart</code></pre>
+      <p>Then open <code>http://localhost:8098</code> and sign in.</p>
+      <h3>On a phone</h3>
+      <p>Mattermost has to be reachable from the phone, for example with Tailscale (<code>tailscale serve --bg 8065</code>), and Mattermost's site URL must match that address. Then:</p>
+      <pre><code>flutter run --dart-define=FOO_MM_URL=https://&lt;machine&gt;.&lt;tailnet&gt;.ts.net</code></pre>
+      <p class="muted">The step-by-step setup is in <code>mobile/README.md</code>. So far the app has been tried in a browser against the local stack; it hasn't been run on an Android or iOS device yet.</p>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a[href^="#"]'));
+  var targets = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); });
+  function update() {
+    var y = window.scrollY + 120, current = 0;
+    targets.forEach(function (t, i) { if (t && t.getBoundingClientRect().top + window.scrollY <= y) current = i; });
+    links.forEach(function (a, i) { a.classList.toggle('current', i === current); });
+  }
+  window.addEventListener('scroll', update, { passive: true });
+  update();
+  var d = document.getElementById('toc-details');
+  if (d && window.matchMedia('(max-width: 960px)').matches) d.open = false;
+})();
+</script>

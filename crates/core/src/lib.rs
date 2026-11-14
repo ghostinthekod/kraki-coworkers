@@ -7,6 +7,7 @@
 //! * [`mcp`]: the subset of MCP (JSON-RPC over HTTP) the gateway and servers speak.
 //! * [`source`]: source records every tool result carries (ADR 0005, 0008).
 //! * [`offlimits`]: the platform-wide off-limits list (ADR 0006).
+//! * [`telemetry`]: logs and spans for the gateway and MCP servers, joined to the run trace.
 
 pub mod config;
 pub mod context;
@@ -14,4 +15,5 @@ pub mod eval;
 pub mod mcp;
 pub mod offlimits;
 pub mod source;
+pub mod telemetry;
 pub mod token;

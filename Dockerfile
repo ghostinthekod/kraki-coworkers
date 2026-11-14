@@ -5,6 +5,11 @@ FROM rust:1-slim-trixie AS build
 ARG PACKAGE
 ARG BIN
 WORKDIR /src
+# For the injection classifier (ADR 0008): ort downloads ONNX Runtime at build time over native
+# TLS (OpenSSL headers, build only) and links it statically (needs the C++ standard library; the
+# runtime image already has libstdc++6).
+RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev g++ \
+    && rm -rf /var/lib/apt/lists/*
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY xtask xtask

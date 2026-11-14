@@ -22,6 +22,8 @@ use coworker_core::mcp::{self, ToolDef, ToolResult};
 use coworker_core::token::{RunClaims, TokenKey};
 use serde_json::{Value, json};
 use std::sync::Arc;
+use tracing::Instrument;
+use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 /// One system's tools.
 pub trait System: Send + Sync {
@@ -43,6 +45,8 @@ struct AppState {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let service = format!("coworker-mcp-{}", std::env::var("SYSTEM").unwrap_or_default());
+    let telemetry = coworker_core::telemetry::init(&service)?;
     let system: Arc<dyn System> = match std::env::var("SYSTEM").unwrap_or_default().as_str() {
         "gitea" => Arc::new(gitea::Gitea::from_env()?),
         "redmine" => Arc::new(redmine::Redmine::from_env()?),
@@ -54,8 +58,11 @@ async fn main() -> anyhow::Result<()> {
     let app = router(state);
     let addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());
     let listener = tokio::net::TcpListener::bind(&addr).await?;
-    eprintln!("mcp-{} listening on {addr}", system.name());
+    tracing::info!(%addr, system = system.name(), "MCP server listening");
     axum::serve(listener, app).await?;
+    if let Some(p) = telemetry {
+        let _ = p.shutdown();
+    }
     Ok(())
 }
 
@@ -90,7 +97,14 @@ async fn handle(State(state): State<AppState>, headers: HeaderMap, Json(req): Js
                 return Json(mcp::error(&req.id, mcp::INVALID_PARAMS, &format!("unknown tool `{name}`")));
             }
             let args = req.params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-            let result = system.call(&claims, name, args).await;
+            // One span per call, under the gateway's span (P2-06).
+            let tp = headers.get("traceparent").and_then(|v| v.to_str().ok());
+            let span = tracing::info_span!("mcp tool call", otel.name = %format!("mcp-{} {name}", system.name()), otel.kind = "server");
+            let _ = span.set_parent(coworker_core::telemetry::parent_from(tp));
+            span.set_attribute("coworker.system", system.name());
+            span.set_attribute("coworker.tool", name.to_string());
+            let result = system.call(&claims, name, args).instrument(span.clone()).await;
+            span.set_attribute("coworker.outcome", result.kind());
             tracing::info!(system = system.name(), tool = name, requester = ?claims.sub, coworker = %claims.act, outcome = result.kind(), "tool call");
             mcp::ok(&req.id, result.to_mcp())
         }

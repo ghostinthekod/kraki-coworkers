@@ -1,5 +1,7 @@
 //! The MCP gateway (ADR 0001, 0006): every tool call the agent makes passes through here.
 
+use tracing::Instrument;
+use tracing_opentelemetry::OpenTelemetrySpanExt;
 use crate::{AppState, SYSTEMS, system_of};
 use axum::{Json, extract::State, http::HeaderMap};
 use coworker_core::mcp::{self, Outcome, ToolDef, ToolResult};
@@ -130,11 +132,29 @@ pub async fn handle(State(state): State<AppState>, headers: HeaderMap, Json(req)
             let name = req.params["name"].as_str().unwrap_or_default().to_string();
             let args = req.params.get("arguments").cloned().unwrap_or_else(|| json!({}));
             let started = std::time::Instant::now();
-            let result = match (check_call(&claims, &name, &args), system_of(&name)) {
-                (Some(refused), _) => refused,
-                (None, None) => ToolResult::invalid(format!("unknown tool `{name}`")),
-                (None, Some(system)) => post_process(&claims, call_server(&state, system, &token, &name, args.clone(), traceparent.as_deref()).await),
-            };
+            // One span per call, under the agent's execute_tool span (P2-06).
+            let span = tracing::info_span!("gateway tool call", otel.name = %format!("gateway {name}"), otel.kind = "server");
+            let _ = span.set_parent(coworker_core::telemetry::parent_from(traceparent.as_deref()));
+            span.set_attribute("coworker.tool", name.clone());
+            span.set_attribute("coworker.id", claims.act.clone());
+            span.set_attribute("coworker.run_id", claims.run_id.clone());
+            let result = async {
+                match (check_call(&claims, &name, &args), system_of(&name)) {
+                    (Some(refused), _) => refused,
+                    (None, None) => ToolResult::invalid(format!("unknown tool `{name}`")),
+                    (None, Some(system)) => {
+                        tracing::Span::current().set_attribute("coworker.system", system);
+                        let next = coworker_core::telemetry::current_traceparent().or_else(|| traceparent.clone());
+                        post_process(&claims, call_server(&state, system, &token, &name, args.clone(), next.as_deref()).await)
+                    }
+                }
+            }
+            .instrument(span.clone())
+            .await;
+            span.set_attribute("coworker.outcome", result.kind());
+            if let coworker_core::mcp::Outcome::Rejected(why) = &result.outcome {
+                span.set_attribute("coworker.rejected", why.clone());
+            }
             // Audit log (ADR 0001): one line per call; arguments only, never content.
             tracing::info!(
                 event = "tool_call",

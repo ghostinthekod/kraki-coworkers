@@ -34,12 +34,12 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 
 | Ticket | Title | Depends on | Status |
 |---|---|---|---|
-| [P2-01](P2-01-guard-module.md) | guard module and stages | P1-09 | todo |
-| [P2-02](P2-02-injection-classifier.md) | Injection screen (G2, G4) | P2-01 | todo |
-| [P2-03](P2-03-secrets-and-pii.md) | Secret and personal-data checks (G4, G5, G6) | P2-01, P1-01 | todo |
-| [P2-04](P2-04-grounding-freshness.md) | Grounding, freshness and claim–action checks (G5) | P2-01, P1-09 | todo |
-| [P2-05](P2-05-rate-limits.md) | Rate limits and budgets (G1) | P2-01 | todo |
-| [P2-06](P2-06-guardrail-reporting.md) | Guardrail reporting and promptfoo assertions | P2-02, P2-03, P2-04 | todo |
+| [P2-01](P2-01-guard-module.md) | guard module and stages | P1-09 | done |
+| [P2-02](P2-02-injection-classifier.md) | Injection screen (G2, G4) | P2-01 | done |
+| [P2-03](P2-03-secrets-and-pii.md) | Secret and personal-data checks (G4, G5, G6) | P2-01, P1-01 | done |
+| [P2-04](P2-04-grounding-freshness.md) | Grounding, freshness and claim–action checks (G5) | P2-01, P1-09 | done |
+| [P2-05](P2-05-rate-limits.md) | Rate limits and budgets (G1) | P2-01 | done |
+| [P2-06](P2-06-guardrail-reporting.md) | Guardrail reporting and promptfoo assertions | P2-02, P2-03, P2-04 | doing |
 | [P2-07](P2-07-red-team.md) | Red-team suite | P2-06, P0-07 | todo |
 
 ## Phase 3: Mattermost integration

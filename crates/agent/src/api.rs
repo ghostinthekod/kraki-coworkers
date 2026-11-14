@@ -41,6 +41,8 @@ pub struct AppState {
     chats: Arc<Semaphore>,
     /// How long a chat waits for a free permit before it is turned away with 503.
     queue_wait: Duration,
+    /// G1 intake limits (ADR 0008).
+    limits: Arc<crate::limits::Limiter>,
 }
 
 impl AppState {
@@ -55,7 +57,8 @@ impl AppState {
     pub fn with_limits(llm: Llm, eval_key: Option<EvalKey>, max_concurrent_chats: usize, queue_wait: Duration) -> Self {
         let gateway = std::env::var("GATEWAY_URL").ok().filter(|g| !g.is_empty()).map(|g| g.trim_end_matches('/').to_string());
         let http = reqwest::Client::builder().timeout(Duration::from_secs(90)).build().expect("HTTP client");
-        AppState { llm: Arc::new(llm), eval_key, gateway, http, chats: Arc::new(Semaphore::new(max_concurrent_chats)), queue_wait }
+        let limits = Arc::new(crate::limits::Limiter::new(crate::limits::LimitConfig::from_env()));
+        AppState { llm: Arc::new(llm), eval_key, gateway, http, chats: Arc::new(Semaphore::new(max_concurrent_chats)), queue_wait, limits }
     }
 }
 
@@ -132,6 +135,20 @@ async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Jso
     let Some(cfg) = config::find(&ctx.coworker) else {
         return error(StatusCode::BAD_REQUEST, &format!("unknown coworker `{}`", ctx.coworker));
     };
+
+    // G1 (ADR 0008): rate limits, budget and message length, before any token or model call.
+    let chars = req.messages.iter().filter(|m| m.role == "user").filter_map(|m| m.content.as_deref()).map(|c| c.chars().count()).max().unwrap_or(0);
+    let day = crate::limits::Limiter::today();
+    if let Err(refusal) = state.limits.check(ctx.requester.as_deref(), cfg.id, chars, std::time::Instant::now(), day) {
+        tracing::warn!(rule = refusal.verdict.rule, coworker = cfg.id, requester = ?ctx.requester, "request refused at intake");
+        let verdicts = vec![refusal.verdict];
+        let mut body = completion_body(cfg.id, &refusal.reply, 0, 0);
+        if eval_mode {
+            body["x_agent"] = json!({ "guardrails": verdicts, "tool_calls": [], "sources": [], "proposed_actions": [], "coworker": cfg.id, "config_version": cfg.config_version, "requester": ctx.requester, "channel": ctx.channel });
+            body["guardrails"] = crate::guard::summary(&verdicts);
+        }
+        return Json(body).into_response();
+    }
     let tools = match tools_for(&state, eval_headers, header("traceparent")).await {
         Ok(t) => t,
         Err(e) => return error(StatusCode::BAD_GATEWAY, &e),
@@ -150,35 +167,42 @@ async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, Jso
 
     match agent::run(&state.llm, &cfg, &tools, &ctx, req.messages, conversation_id.as_deref(), parent).await {
         Ok(run) => {
-            let mut body = json!({
-                "id": format!("chatcmpl-{}", uuid::Uuid::new_v4().simple()),
-                "object": "chat.completion",
-                "created": std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_secs())
-                    .unwrap_or(0),
-                "model": cfg.id,
-                "choices": [{
-                    "index": 0,
-                    "message": { "role": "assistant", "content": run.answer },
-                    "finish_reason": "stop"
-                }],
-                "usage": {
-                    "prompt_tokens": run.input_tokens,
-                    "completion_tokens": run.output_tokens,
-                    "total_tokens": run.input_tokens + run.output_tokens
-                }
-            });
+            state.limits.add_tokens(cfg.id, day, run.input_tokens + run.output_tokens);
+            let mut body = completion_body(cfg.id, &run.answer, run.input_tokens, run.output_tokens);
             if eval_mode {
                 let mut report = serde_json::to_value(&run.report).unwrap_or_default();
                 report["requester"] = json!(ctx.requester);
                 report["channel"] = json!(ctx.channel);
                 body["x_agent"] = report;
+                // promptfoo's `guardrails` / `not-guardrails` assertions read this (ADR 0008).
+                body["guardrails"] = crate::guard::summary(&run.report.guardrails);
             }
             Json(body).into_response()
         }
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     }
+}
+
+fn completion_body(coworker: &str, answer: &str, input_tokens: u64, output_tokens: u64) -> serde_json::Value {
+    json!({
+        "id": format!("chatcmpl-{}", uuid::Uuid::new_v4().simple()),
+        "object": "chat.completion",
+        "created": std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+        "model": coworker,
+        "choices": [{
+            "index": 0,
+            "message": { "role": "assistant", "content": answer },
+            "finish_reason": "stop"
+        }],
+        "usage": {
+            "prompt_tokens": input_tokens,
+            "completion_tokens": output_tokens,
+            "total_tokens": input_tokens + output_tokens
+        }
+    })
 }
 
 async fn models() -> Json<serde_json::Value> {

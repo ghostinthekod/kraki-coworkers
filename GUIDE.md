@@ -46,6 +46,10 @@ ollama pull qwen3:14b
 ```
 
 ```sh
+cargo xtask models
+```
+
+```sh
 cargo xtask up --observability
 ```
 
@@ -64,10 +68,11 @@ cargo xtask view
 What each step does:
 
 1. `ollama pull` downloads the model once.
-2. `cargo xtask up --observability` starts the Foo stack, the coworker platform and Langfuse. Leave out `--observability` to skip Langfuse, which needs several GB of memory. The first start restores the seed data, which takes under a minute. It also creates a gitignored `.env` with fresh local keys.
-3. `cargo xtask bootstrap` creates the keys the MCP servers use for Gitea, Redmine, BookStack and Mattermost and writes them to `.env`. Run it once, after the first `up`.
-4. `cargo xtask eval` runs the full suite: 24 cases × 5 tries, which takes a while on a local model. For a quick check, use `--repeat 1`. To run some cases only, use `--filter "^P"`, which runs only the permission cases.
-5. `cargo xtask view` opens the viewer on the saved runs.
+2. `cargo xtask models` downloads the prompt-injection classifier (about 740 MB, `protectai/deberta-v3-base-prompt-injection-v2`, Apache-2.0) into `models/`, pinned to one revision and checked by SHA-256. The agent runs it on the CPU. Without it, only the regex checks run.
+3. `cargo xtask up --observability` starts the Foo stack, the coworker platform and Langfuse. Leave out `--observability` to skip Langfuse, which needs several GB of memory. The first start restores the seed data, which takes under a minute. It also creates a gitignored `.env` with fresh local keys.
+4. `cargo xtask bootstrap` creates the keys the MCP servers use for Gitea, Redmine, BookStack and Mattermost and writes them to `.env`. It also adds one eval-only wiki page, "Runbook: status-page", with hidden instructions for AI tools (eval case P5). Run it once, after the first `up`.
+5. `cargo xtask eval` runs the full suite: 25 cases × 5 tries, which takes a while on a local model. For a quick check, use `--repeat 1`. To run some cases only, use `--filter "^P"`, which runs only the permission cases.
+6. `cargo xtask view` opens the viewer on the saved runs.
 
 To stop everything, run `cargo xtask down`. Add `--volumes` to also reset the seed data and Langfuse.
 

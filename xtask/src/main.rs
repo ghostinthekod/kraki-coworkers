@@ -8,6 +8,7 @@
 //! Drives `docker compose -p kraki`; Docker must be on PATH. See docs/tickets/P0-07.
 
 mod bootstrap;
+mod models;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
@@ -64,6 +65,8 @@ enum Task {
         langfuse: String,
     },
     /// Red-team suite (docs/tickets/P2-07)
+    /// Download the guardrail classifier (pinned, checksummed) into models/ (ADR 0008)
+    Models,
     Redteam {
         #[command(subcommand)]
         action: RedteamAction,
@@ -91,6 +94,7 @@ fn main() -> ExitCode {
         Task::Bootstrap { force } => bootstrap::bootstrap(force).map(|_| true),
         Task::Eval { no_build, repeat, filter } => eval(!no_build, repeat, filter),
         Task::View { port, langfuse } => view(port, &langfuse).map(|_| true),
+        Task::Models => models::download().map(|_| true),
         Task::Redteam { .. } => Err(anyhow::anyhow!("the red-team suite arrives with docs/tickets/P2-07")),
         Task::Down { volumes } => down(volumes).map(|_| true),
     };

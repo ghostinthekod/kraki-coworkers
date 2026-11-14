@@ -41,6 +41,7 @@ The design is in [docs/architecture.html](docs/architecture.html) and [docs/adr/
   ```sh
   ollama pull qwen3:14b
   ```
+- The prompt-injection classifier (~740 MB, Apache-2.0), pinned and checksummed: `cargo xtask models`.
 - Memory: about 2 GB for the Foo stack, plus several GB for the optional observability profile (Langfuse and ClickHouse).
 
 ## Commands
@@ -49,6 +50,8 @@ The design is in [docs/architecture.html](docs/architecture.html) and [docs/adr/
 cargo xtask up --observability   # Foo stack + agent + OTel Collector + Langfuse (drop the flag to skip Langfuse)
 cargo xtask eval                 # one eval run of evaluation/eval-harness/promptfooconfig.yaml; exit code = every trial passed
 cargo xtask view                 # eval viewer on http://localhost:15600 over evaluation/eval-results/runs
+cargo xtask models               # download the injection classifier into models/ (once)
+cargo xtask bootstrap            # per-system keys for the MCP servers, plus the eval-only P5 wiki page (once)
 cargo xtask down                 # stop everything (--volumes also resets the seed and Langfuse)
 ```
 

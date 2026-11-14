@@ -6,7 +6,7 @@ Every model the platform runs, with its licence. Rule (ADR 0008): **Apache-2.0 o
 |---|---|---|---|---|---|
 | Coworker model (default) | `qwen3:14b` (Ollama) | Apache-2.0 | 9.3 GB (Q4) | host Ollama, GPU | in use |
 | Coworker model (alternative) | `gpt-oss:20b` (Ollama `gpt-oss:latest`) | Apache-2.0 | 13 GB (MXFP4) | host Ollama, GPU | candidate, not yet evaluated |
-| Injection screen (phase 2) | `protectai/deberta-v3-base-prompt-injection-v2` | Apache-2.0, not gated | ~0.2B | CPU, ONNX Runtime | planned (P2-02); project archived, pin a copy |
+| Injection screen (phase 2) | `protectai/deberta-v3-base-prompt-injection-v2` | Apache-2.0, not gated | ~0.2B | CPU, ONNX Runtime | in use: revision `90c9989b`, SHA-256 checked by `cargo xtask models`; project archived, so this copy is ours |
 | Toxicity screen (optional, phase 2) | `ibm-granite/granite-guardian-hap-38m` | Apache-2.0, not gated | 38M | CPU | planned |
 
 **Not used:**

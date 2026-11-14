@@ -4,3 +4,4 @@ docs/diagrams/.build/
 /target/
 evaluation/eval-results/
 .env
+/models/

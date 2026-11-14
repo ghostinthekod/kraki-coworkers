@@ -12,6 +12,9 @@ mod api;
 
 mod reply;
 mod genai;
+mod classifier;
+mod guard;
+mod limits;
 mod llm;
 mod telemetry;
 mod tools;
@@ -23,6 +26,8 @@ async fn main() -> anyhow::Result<()> {
     let eval_key = coworker_core::eval::EvalKey::from_env()?;
     let llm = llm::Llm::from_env()?;
     tracing::info!(provider = llm.provider_name(), model = %llm.model(), "LLM backend configured");
+    // Load the injection classifier now, not on the first request (ADR 0008).
+    let _ = classifier::global();
 
     let app = api::router(api::AppState::new(llm, eval_key));
     let addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());

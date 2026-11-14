@@ -12,3 +12,5 @@ serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 # Blocking HTTP for `bootstrap` (system admin APIs).
 ureq = { version = "2", features = ["json"] }
+# Checksums of downloaded model files (`models`).
+sha2 = "0.10"

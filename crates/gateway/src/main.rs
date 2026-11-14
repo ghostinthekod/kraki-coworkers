@@ -42,10 +42,7 @@ pub fn system_of(tool: &str) -> Option<&'static str> {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .json()
-        .init();
+    let telemetry = coworker_core::telemetry::init("coworker-gateway")?;
     let mut servers = HashMap::new();
     for s in SYSTEMS {
         let var = format!("MCP_{}_URL", s.to_uppercase());
@@ -62,6 +59,9 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!(%addr, "coworker-gateway listening");
     axum::serve(listener, app).await?;
+    if let Some(p) = telemetry {
+        let _ = p.shutdown();
+    }
     Ok(())
 }
 

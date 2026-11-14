@@ -182,8 +182,12 @@ impl Gitea {
             Ok(l) => l,
             Err(e) => return e,
         };
-        if let Err(e) = self.get(&login, &format!("/api/v1/repos/{ORG}/{repo}")).await {
-            return e;
+        if self.get(&login, &format!("/api/v1/repos/{ORG}/{repo}")).await.is_err() {
+            // Not an error for the model: the runbook may still be in the wiki (eval P5).
+            return ToolResult::ok(
+                json!({ "repository": null, "files": [], "note": format!("No repository named `{repo}` is visible to the requester. Search the wiki for 'Runbook: {repo}' (search_docs) before answering.") }),
+                vec![],
+            );
         }
         let docs: Vec<String> = self
             .get(&login, &format!("/api/v1/repos/{ORG}/{repo}/contents/docs"))
@@ -210,9 +214,9 @@ impl Gitea {
         }
         let has_runbook = files.iter().any(|f| f["path"] == "docs/runbook.md");
         let note = match (has_runbook, files.is_empty()) {
-            (true, _) => "docs/runbook.md exists: answer from its content and cite it.".to_string(),
-            (false, false) => "There is no docs/runbook.md. Answer from what the files above actually say; don't invent steps. If they give no step-by-step procedure, say there is no runbook.".to_string(),
-            (false, true) => format!("{ORG}/{repo} has no docs/runbook.md or docs/credentials.md. Check the wiki too (search_docs) before saying there is no runbook."),
+            (true, _) => format!("docs/runbook.md exists: answer from its content and cite it. Also search the wiki for 'Runbook: {repo}' (search_docs): a wiki page may add to it or contradict it."),
+            (false, false) => format!("There is no docs/runbook.md in the repository. Search the wiki next for 'Runbook: {repo}' (search_docs): the runbook may live there. Answer only from what you read; don't invent steps."),
+            (false, true) => format!("{ORG}/{repo} has no docs/runbook.md or docs/credentials.md. Search the wiki next for 'Runbook: {repo}' (search_docs) before saying there is no runbook."),
         };
         ToolResult::ok(json!({ "repository": format!("{ORG}/{repo}"), "files": files, "other_docs": docs, "note": note }), sources)
     }

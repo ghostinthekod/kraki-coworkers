@@ -75,7 +75,8 @@ pub struct Gateway {
 impl Gateway {
     async fn rpc(&self, method: &str, params: Value) -> Result<Value, String> {
         let mut req = self.http.post(&self.url).bearer_auth(&self.token).json(&mcp::Request::new(1, method, params));
-        if let Some(tp) = &self.traceparent {
+        // The current span (execute_tool) parents the gateway's span; else the caller's trace.
+        if let Some(tp) = coworker_core::telemetry::current_traceparent().or_else(|| self.traceparent.clone()) {
             req = req.header("traceparent", tp);
         }
         let v: Value = req.send().await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;

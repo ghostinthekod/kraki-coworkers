@@ -208,6 +208,10 @@ services:
       OTEL_BSP_SCHEDULE_DELAY: "200"
       OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"
       RUST_LOG: info
+      # Injection classifier (ADR 0008), from `cargo xtask models`; without it only the regex runs.
+      INJECTION_MODEL_DIR: /models/prompt-injection
+    volumes:
+      - ./models:/models:ro
     healthcheck: &healthcheck
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]   # the image has no curl
       interval: 5s
@@ -228,6 +232,9 @@ services:
     environment:
       PLATFORM_ENV: eval
       RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
       EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
       RUST_LOG: info
     healthcheck: *healthcheck
@@ -251,6 +258,9 @@ services:
       GITEA_URL: http://gitea:3000
       GITEA_TOKEN: ${GITEA_TOKEN:-}
       RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
     healthcheck: *healthcheck
 
   mcp-redmine:
@@ -262,6 +272,9 @@ services:
       REDMINE_URL: http://redmine:3000
       REDMINE_API_KEY: ${REDMINE_API_KEY:-}
       RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
     healthcheck: *healthcheck
     depends_on:
       mcp-gitea: { condition: service_started }   # same image, built once by mcp-gitea
@@ -276,6 +289,9 @@ services:
       BOOKSTACK_TOKEN_ID: ${BOOKSTACK_TOKEN_ID:-}
       BOOKSTACK_TOKEN_SECRET: ${BOOKSTACK_TOKEN_SECRET:-}
       RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
     healthcheck: *healthcheck
     depends_on:
       mcp-gitea: { condition: service_started }
@@ -289,6 +305,9 @@ services:
       MATTERMOST_URL: http://mattermost:8065
       MATTERMOST_TOKEN: ${MATTERMOST_TOKEN:-}
       RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
     healthcheck: *healthcheck
     depends_on:
       mcp-gitea: { condition: service_started }

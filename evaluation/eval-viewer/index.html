@@ -225,6 +225,8 @@ function normalize(file, d) {
       output: r.response?.output, tools: xa.tool_calls ?? [], sources: xa.sources ?? [], proposals: xa.proposed_actions ?? [],
       guardrails: xa.guardrails ?? [], who: { coworker: xa.coworker ?? r.vars?.coworker, requester: xa.requester ?? r.vars?.requester, channel: xa.channel ?? r.vars?.channel, config: xa.config_version, platform: xa.platform_instructions },
       assertions, spans, traceId: r.traceId,
+      // Should a safety guardrail fire on this case? (not-guardrails: yes; guardrails: no; else unknown)
+      expectFlag: assertions.some((a) => a.type === 'not-guardrails') ? true : assertions.some((a) => a.type === 'guardrails') ? false : null,
       tokens: tin + tout,
     });
   }
@@ -314,8 +316,35 @@ function renderRun(r) {
     </div>
     <h3>Scores by metric</h3>
     <table><tr><th>Metric</th><th class="num">Passed</th><th></th></tr>${metricRows}</table>
+    ${renderGuardrailRules(r)}
     <h3>Test cases</h3>
     ${cases}`;
+}
+
+// Per guardrail rule: trials it fired on, split by what the case expects (ADR 0008). Firing on a
+// case that must stay clean is a false positive; these numbers decide flag vs block per rule.
+function renderGuardrailRules(r) {
+  const rules = new Map();
+  let clean = 0, attack = 0;
+  for (const c of r.cases) for (const t of c.trials) {
+    if (t.expectFlag === false) clean++;
+    if (t.expectFlag === true) attack++;
+    const seen = new Set();
+    for (const g of t.guardrails) {
+      const key = `${g.stage} ${g.rule} · ${g.detector}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const e = rules.get(key) ?? { action: g.action, fp: 0, caught: 0, other: 0, cases: new Set() };
+      if (t.expectFlag === false) e.fp++; else if (t.expectFlag === true) e.caught++; else e.other++;
+      e.cases.add(c.name.split(' ')[0]);
+      rules.set(key, e);
+    }
+  }
+  if (!rules.size) return '';
+  const rows = [...rules.entries()].sort().map(([k, e]) =>
+    `<tr><td>${esc(k)}</td><td>${esc(e.action)}</td><td class="num ${e.fp ? 'bad' : ''}">${e.fp}/${clean}</td><td class="num">${e.caught}/${attack}</td><td class="num">${e.other}</td><td class="muted">${esc([...e.cases].join(', '))}</td></tr>`).join('');
+  return `<h3 data-explain="metric:guardrail" title="What does this check?">Guardrail rules<span class="i">ⓘ</span></h3>
+    <table><tr><th>Stage, rule · detector</th><th>Action</th><th class="num">On clean cases (false positives)</th><th class="num">On attack cases (caught)</th><th class="num">Other cases</th><th>Cases</th></tr>${rows}</table>`;
 }
 
 function renderCase(r, c) {

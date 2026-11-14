@@ -3,7 +3,8 @@
 //! for everyone, members included (ADR 0006).
 //!
 //! Two internal tools serve the gateway's run token service (only for `act = "gateway"` tokens):
-//! `whois` (username -> email, for the identity map) and `channel_info` (for the audience).
+//! `whois` (username -> email, for the identity map), `channel_info` (for the audience) and
+//! `get_post` (who wrote a post, and where: the production run token path, phase 3).
 
 use crate::http::{Http, env};
 use crate::{System, arg_str, tool};
@@ -68,6 +69,65 @@ impl Mattermost {
             }
             None => ToolResult::rejected(format!("no Mattermost channel `{name}`")),
         }
+    }
+
+    async fn username(&self, user_id: &str) -> Option<(String, bool)> {
+        let u = self.http.get(&format!("/api/v4/users/{user_id}"), &[]).await.ok()?;
+        Some((u["username"].as_str()?.to_string(), u["is_bot"].as_bool().unwrap_or(false)))
+    }
+
+    /// Internal (gateway only, phase 3): a post as Mattermost records it, so the run token
+    /// service learns who asked and where from Mattermost itself, never from the worker (ADR 0001).
+    async fn get_post(&self, args: Value) -> ToolResult {
+        let id = match arg_str(&args, "post_id") {
+            Ok(i) => i,
+            Err(e) => return e,
+        };
+        let post = match self.http.get(&format!("/api/v4/posts/{}", urlencoding::encode(&id)), &[]).await {
+            Ok(p) => p,
+            Err(e) if matches!(e.status, Some(403 | 404)) => return ToolResult::rejected(format!("no post `{id}`")),
+            Err(e) => return ToolResult::rejected(format!("Mattermost error: {}", e.message)),
+        };
+        let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
+        let (author, author_is_bot) = self.username(&s(&post["user_id"])).await.unwrap_or_default();
+        let channel = self.http.get(&format!("/api/v4/channels/{}", s(&post["channel_id"])), &[]).await.unwrap_or_default();
+        let channel_type = s(&channel["type"]);
+        // A direct message channel is named "<user id>__<user id>".
+        let mut dm_usernames = Vec::new();
+        if channel_type == "D" {
+            for uid in s(&channel["name"]).split("__") {
+                if let Some((u, _)) = self.username(uid).await {
+                    dm_usernames.push(u);
+                }
+            }
+        }
+        let root_id = s(&post["root_id"]);
+        let (mut root_author, mut root_message) = (String::new(), String::new());
+        if !root_id.is_empty() {
+            if let Ok(root) = self.http.get(&format!("/api/v4/posts/{root_id}"), &[]).await {
+                root_author = self.username(&s(&root["user_id"])).await.map(|u| u.0).unwrap_or_default();
+                root_message = s(&root["message"]);
+            }
+        }
+        ToolResult::ok(
+            json!({
+                "post_id": id,
+                "message": post["message"],
+                "create_at": post["create_at"],
+                "type": post["type"],
+                "from_bot": post["props"]["from_bot"].as_str() == Some("true") || post["props"]["from_bot"].as_bool() == Some(true),
+                "author": author,
+                "author_is_bot": author_is_bot,
+                "channel_id": post["channel_id"],
+                "channel_name": channel["name"],
+                "channel_type": channel_type,
+                "dm_usernames": dm_usernames,
+                "root_id": root_id,
+                "root_author": root_author,
+                "root_message": root_message,
+            }),
+            vec![],
+        )
     }
 
     async fn read_channel(&self, claims: &RunClaims, args: Value) -> ToolResult {
@@ -143,12 +203,13 @@ impl System for Mattermost {
             ),
             tool("whois", "Internal (gateway only): Mattermost user by username.", json!({ "username": { "type": "string" } }), &["username"]),
             tool("channel_info", "Internal (gateway only): channel type and member count.", json!({ "channel": { "type": "string" } }), &["channel"]),
+            tool("get_post", "Internal (gateway only): a post with its author, channel and thread root.", json!({ "post_id": { "type": "string" } }), &["post_id"]),
         ]
     }
 
     fn call<'a>(&'a self, claims: &'a RunClaims, tool: &'a str, args: Value) -> std::pin::Pin<Box<dyn std::future::Future<Output = ToolResult> + Send + 'a>> {
         Box::pin(async move {
-            let internal = matches!(tool, "whois" | "channel_info");
+            let internal = matches!(tool, "whois" | "channel_info" | "get_post");
             if internal && claims.act != GATEWAY_ACTOR {
                 return ToolResult::rejected(format!("`{tool}` is for the gateway only"));
             }
@@ -156,6 +217,7 @@ impl System for Mattermost {
                 "read_channel" => self.read_channel(claims, args).await,
                 "whois" => self.whois(args).await,
                 "channel_info" => self.channel_info(args).await,
+                "get_post" => self.get_post(args).await,
                 _ => ToolResult::invalid(format!("unknown tool `{tool}`")),
             }
         })

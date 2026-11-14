@@ -6,6 +6,7 @@
 //!   limits, and the tools derived from its scope.
 //! * Emits OpenTelemetry spans following the GenAI semantic conventions:
 //!   `invoke_agent` -> `chat` (one per model call) -> `execute_tool` (one per tool call).
+//! * With `ROLE=worker`, takes jobs from the NATS queue instead (phase 3, `worker.rs`).
 
 mod agent;
 mod api;
@@ -18,6 +19,7 @@ mod limits;
 mod llm;
 mod telemetry;
 mod tools;
+mod worker;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -28,6 +30,16 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!(provider = llm.provider_name(), model = %llm.model(), "LLM backend configured");
     // Load the injection classifier now, not on the first request (ADR 0008).
     let _ = classifier::global();
+
+    // ROLE=worker: take jobs from the queue (phase 3, ADR 0009). Otherwise serve the API.
+    if std::env::var("ROLE").as_deref() == Ok("worker") {
+        let result = tokio::select! {
+            r = worker::run(llm) => r,
+            _ = shutdown_signal() => Ok(()),
+        };
+        let _ = tokio::task::spawn_blocking(move || provider.shutdown()).await;
+        return result;
+    }
 
     let app = api::router(api::AppState::new(llm, eval_key));
     let addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());

@@ -1,0 +1,262 @@
+//! Agent worker (ADR 0009, docs/tickets/P3-02): takes jobs from the `RUNS` stream, runs the
+//! coworker and publishes the reply to `REPLIES` for the connector to post. Stateless: run as
+//! many as needed (`docker compose up --scale agent-worker=3`); any worker takes any job.
+//!
+//! A worker holds no keys to Foo's systems. It gets a run token per job by sending the run token
+//! service only the post id; the service reads who asked, where and what from Mattermost.
+//!
+//! When something goes wrong:
+//!   unavailable  gateway, token service or model down: the job goes back (delayed) and this
+//!                worker pauses fetching for a while; not counted as a failure of the job
+//!   refused      403/404/409 from the token service: post the refusal (if any), drop the job
+//!   failed       anything else: count it; after 3, post the fallback reply and drop the job
+
+use crate::agent;
+use crate::llm::{Llm, Message};
+use crate::tools::{Gateway, gateway_registry};
+use async_nats::jetstream::{self, AckKind, consumer::PullConsumer};
+use coworker_core::config;
+use coworker_core::context::RunContext;
+use coworker_core::queue::{self, Job, JobStatus, Reply, async_nats};
+use futures::StreamExt;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::{Mutex, Semaphore};
+
+/// How long a job waits before it comes back after an outage, and how long the worker pauses.
+const RETRY_DELAY: Duration = Duration::from_secs(30);
+/// Keep-alive interval while a run is going (the consumer's ack_wait is 60 s).
+const KEEP_ALIVE: Duration = Duration::from_secs(30);
+
+enum Outcome {
+    Answered(String),
+    /// A refusal to post, or None (already answered, post gone): drop the job.
+    Refused(Option<String>),
+    Unavailable(String),
+    Failed(String),
+}
+
+struct Worker {
+    llm: Llm,
+    http: reqwest::Client,
+    gateway: String,
+    secret: String,
+    js: jetstream::Context,
+    status: async_nats::jetstream::kv::Store,
+    /// Fetching pauses until then (circuit breaker after an outage).
+    paused_until: Mutex<Option<Instant>>,
+}
+
+pub async fn run(llm: Llm) -> anyhow::Result<()> {
+    let gateway = std::env::var("GATEWAY_URL").map_err(|_| anyhow::anyhow!("GATEWAY_URL is required for a worker"))?.trim_end_matches('/').to_string();
+    let secret = std::env::var("WORKER_SECRET").ok().filter(|s| !s.is_empty()).ok_or_else(|| anyhow::anyhow!("WORKER_SECRET is required for a worker"))?;
+    let js = queue::connect().await?;
+    queue::setup(&js).await?;
+    let status = js.get_key_value(queue::JOB_STATUS).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    let consumer: PullConsumer = js.get_stream(queue::RUNS).await.map_err(|e| anyhow::anyhow!("{e}"))?.get_consumer(queue::WORKERS).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    let parallel = std::env::var("WORKER_PARALLEL_RUNS").ok().and_then(|v| v.parse().ok()).unwrap_or(2usize).max(1);
+    let http = reqwest::Client::builder().timeout(Duration::from_secs(90)).build()?;
+    let w = Arc::new(Worker { llm, http, gateway, secret, js, status, paused_until: Mutex::new(None) });
+    let slots = Arc::new(Semaphore::new(parallel));
+    tracing::info!(parallel, "agent worker taking jobs");
+    loop {
+        if let Some(until) = *w.paused_until.lock().await {
+            if Instant::now() < until {
+                tokio::time::sleep(until - Instant::now()).await;
+            }
+        }
+        let slot = slots.clone().acquire_owned().await?;
+        let mut batch = match consumer.fetch().max_messages(1).expires(Duration::from_secs(10)).messages().await {
+            Ok(b) => b,
+            Err(e) => {
+                tracing::warn!(error = %e, "fetching from RUNS failed; retrying");
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                continue;
+            }
+        };
+        match batch.next().await {
+            Some(Ok(msg)) => {
+                let w = w.clone();
+                tokio::spawn(async move {
+                    w.handle(msg).await;
+                    drop(slot);
+                });
+            }
+            Some(Err(e)) => tracing::warn!(error = %e, "bad message from RUNS"),
+            None => {}
+        }
+    }
+}
+
+impl Worker {
+    async fn handle(self: Arc<Self>, msg: jetstream::Message) {
+        let msg = Arc::new(msg);
+        let job: Job = match serde_json::from_slice(&msg.payload) {
+            Ok(j) => j,
+            Err(e) => {
+                tracing::error!(error = %e, "unreadable job; dropping it");
+                let _ = msg.ack_with(AckKind::Term).await;
+                return;
+            }
+        };
+        let mut st = queue::get_status(&self.status, &job.job_id).await;
+        if st.state == "done" {
+            // Already answered (a redelivery after the reply was published).
+            let _ = msg.ack().await;
+            return;
+        }
+        fill(&mut st, &job);
+        if queue::now_ms() - job.created_at_ms > queue::MAX_JOB_AGE_MS {
+            self.reply(&job, "expired", "Sorry, I couldn't get to this. Please ask again.").await;
+            st.state = "expired".into();
+            self.save(&job, &mut st).await;
+            let _ = msg.ack_with(AckKind::Term).await;
+            return;
+        }
+        st.state = "running".into();
+        self.save(&job, &mut st).await;
+        let delivered = msg.info().map(|i| i.delivered).unwrap_or(1);
+        tracing::info!(job = %job.job_id, source = %job.source, delivered, "job taken");
+
+        // Keep the job while the run goes on (otherwise it is redelivered after ack_wait).
+        let keep = msg.clone();
+        let keep_alive = tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(KEEP_ALIVE).await;
+                let _ = keep.ack_with(AckKind::Progress).await;
+            }
+        });
+        let outcome = self.process(&job).await;
+        keep_alive.abort();
+
+        match outcome {
+            Outcome::Answered(text) => {
+                if self.reply(&job, "answer", &text).await {
+                    tracing::info!(job = %job.job_id, "answered");
+                    st.state = "done".into();
+                    self.save(&job, &mut st).await;
+                    let _ = msg.double_ack().await;
+                } else {
+                    // The reply couldn't be stored: hand the job back rather than lose the answer.
+                    st.state = "queued".into();
+                    self.save(&job, &mut st).await;
+                    let _ = msg.ack_with(AckKind::Nak(Some(RETRY_DELAY))).await;
+                }
+            }
+            Outcome::Refused(text) => {
+                if let Some(t) = text {
+                    self.reply(&job, "refusal", &t).await;
+                }
+                st.state = "done".into();
+                self.save(&job, &mut st).await;
+                let _ = msg.ack_with(AckKind::Term).await;
+            }
+            Outcome::Unavailable(why) => {
+                tracing::warn!(job = %job.job_id, why, "something the run needs is unavailable; the job waits");
+                *self.paused_until.lock().await = Some(Instant::now() + RETRY_DELAY);
+                st.state = "queued".into();
+                self.save(&job, &mut st).await;
+                let _ = msg.ack_with(AckKind::Nak(Some(RETRY_DELAY))).await;
+            }
+            Outcome::Failed(why) => {
+                st.failures += 1;
+                tracing::error!(job = %job.job_id, failures = st.failures, why, "run failed");
+                if st.failures >= queue::MAX_FAILURES {
+                    self.reply(&job, "fallback", "Sorry, I couldn't put together an answer this time. Please try again later, or ask a colleague.").await;
+                    st.state = "failed".into();
+                    self.save(&job, &mut st).await;
+                    let _ = msg.ack_with(AckKind::Term).await;
+                } else {
+                    st.state = "queued".into();
+                    self.save(&job, &mut st).await;
+                    let _ = msg.ack_with(AckKind::Nak(Some(RETRY_DELAY))).await;
+                }
+            }
+        }
+    }
+
+    async fn process(&self, job: &Job) -> Outcome {
+        let Some(cfg) = config::find(&job.coworker) else {
+            return Outcome::Refused(None);
+        };
+        // The run token, from the post (ADR 0001, 0009): the worker names no person.
+        let resp = match self
+            .http
+            .post(format!("{}/tokens", self.gateway))
+            .bearer_auth(&self.secret)
+            .json(&serde_json::json!({ "post_id": job.post_id, "coworker": job.coworker, "job_id": job.job_id }))
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => return Outcome::Unavailable(format!("token service unreachable: {e}")),
+        };
+        let code = resp.status().as_u16();
+        let body: serde_json::Value = resp.json().await.unwrap_or_default();
+        let error = body["error"].as_str().unwrap_or("unknown").to_string();
+        match code {
+            200 => {}
+            403 => return Outcome::Refused(Some(format!("I can't help with this one: {error}."))),
+            404 | 409 => return Outcome::Refused(None),
+            c if c >= 500 => return Outcome::Unavailable(format!("token service: {c} {error}")),
+            c => return Outcome::Failed(format!("token service: {c} {error}")),
+        }
+        let token = body["token"].as_str().unwrap_or_default().to_string();
+        let question = body["question"].as_str().unwrap_or_default().to_string();
+        let ctx = RunContext { coworker: cfg.id.into(), requester: body["requester"].as_str().map(str::to_string), channel: body["channel"].as_str().map(str::to_string) };
+        let tools = match gateway_registry(Gateway { http: self.http.clone(), url: format!("{}/mcp", self.gateway), token, traceparent: None }).await {
+            Ok(t) => t,
+            Err(e) => return Outcome::Unavailable(format!("gateway: {e}")),
+        };
+        match agent::run(&self.llm, &cfg, &tools, &ctx, vec![Message::text("user", question)], Some(&job.root_id), opentelemetry::Context::new()).await {
+            Ok(run) => Outcome::Answered(run.answer),
+            Err(e) => {
+                let why = e.to_string();
+                // A model server that is down or overloaded is an outage, not a broken job.
+                let lower = why.to_lowercase();
+                if ["error sending request", "connection refused", "connect", "503", "502"].iter().any(|p| lower.contains(p)) {
+                    Outcome::Unavailable(why)
+                } else {
+                    Outcome::Failed(why)
+                }
+            }
+        }
+    }
+
+    /// Publishes a reply to REPLIES with the job id as message id, so it is stored once.
+    async fn reply(&self, job: &Job, kind: &str, message: &str) -> bool {
+        let r = Reply {
+            job_id: job.job_id.clone(),
+            coworker: job.coworker.clone(),
+            post_id: job.post_id.clone(),
+            channel_id: job.channel_id.clone(),
+            root_id: job.root_id.clone(),
+            message: message.to_string(),
+            kind: kind.into(),
+        };
+        let mut headers = async_nats::HeaderMap::new();
+        headers.insert("Nats-Msg-Id", job.job_id.as_str());
+        match self.js.publish_with_headers(r.subject(), headers, serde_json::to_vec(&r).unwrap_or_default().into()).await {
+            Ok(ack) => ack.await.is_ok(),
+            Err(e) => {
+                tracing::error!(job = %job.job_id, error = %e, "couldn't publish the reply");
+                false
+            }
+        }
+    }
+
+    async fn save(&self, job: &Job, st: &mut JobStatus) {
+        st.updated_ms = queue::now_ms();
+        queue::put_status(&self.status, &job.job_id, st).await;
+    }
+}
+
+fn fill(st: &mut JobStatus, job: &Job) {
+    st.coworker = job.coworker.clone();
+    st.channel_id = job.channel_id.clone();
+    st.root_id = job.root_id.clone();
+    st.post_id = job.post_id.clone();
+    if st.queued_ms == 0 {
+        st.queued_ms = queue::now_ms();
+    }
+}

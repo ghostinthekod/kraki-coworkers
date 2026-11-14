@@ -1,59 +1,205 @@
-//! Run token service (ADR 0001). Phase 1 issues tokens from the signed eval context only
-//! (ADR 0005); phase 3 adds the production path from a verified Mattermost post (P3-02).
+//! Run token service (ADR 0001). Two ways in, one token out:
+//!
+//! * **Production** (phase 3, P3-02): an agent worker sends only a post id, the coworker and its
+//!   job id, with its worker login. The service reads the post from Mattermost itself and takes
+//!   the author and channel from Mattermost's record, so a worker can never name a person.
+//! * **Eval** (ADR 0005): the signed eval context, only where `EVAL_CONTEXT_KEY` is set.
+//!
+//! Both then look up the requester's email (identity map), the audience (channel type) and the
+//! coworker's scope, and sign a 15-minute run token.
 
 use crate::AppState;
 use crate::gateway::call_server;
-use axum::{Json, extract::State, http::HeaderMap, http::StatusCode};
-use coworker_core::config;
+use axum::{Json, body::Bytes, extract::State, http::HeaderMap, http::StatusCode};
+use coworker_core::config::{self, CoworkerConfig};
 use coworker_core::eval::{self, EvalError};
 use coworker_core::mcp::Outcome;
+use coworker_core::offlimits;
 use coworker_core::token::{Audience, RunClaims, now};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 /// Run tokens live 15 minutes (ADR 0001).
 pub const TOKEN_TTL_SECS: u64 = 15 * 60;
-/// The actor of the gateway's own tokens, used only for internal lookups (whois, channel_info).
+/// The actor of the gateway's own tokens, used only for internal lookups (whois, channel_info, get_post).
 pub const GATEWAY_ACTOR: &str = "gateway";
+/// Posts older than this get no token (ADR 0009: jobs may wait through an outage).
+const MAX_POST_AGE_MS: i64 = 24 * 3600 * 1000;
+/// Tokens per job: a run that outlives its token, or a retry after an outage (ADR 0009).
+const MAX_TOKENS_PER_JOB: u32 = 3;
 
-fn err(status: StatusCode, message: &str) -> (StatusCode, Json<Value>) {
+type Refusal = (StatusCode, Json<Value>);
+
+fn err(status: StatusCode, message: &str) -> Refusal {
+    tracing::warn!(event = "token_refused", status = status.as_u16(), reason = message);
     (status, Json(json!({ "error": message })))
 }
 
-/// `POST /tokens` with `X-Eval-Context` + `X-Eval-Context-Signature` (eval environment only).
-pub async fn issue(State(state): State<AppState>, headers: HeaderMap) -> (StatusCode, Json<Value>) {
+/// `POST /tokens`. A worker login (`Authorization: Bearer`) and a JSON body take the production
+/// path; otherwise the eval context headers.
+pub async fn issue(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Refusal {
+    let bearer = headers.get("authorization").and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).map(str::to_string);
+    match bearer {
+        Some(b) => from_post(&state, &b, &body).await.unwrap_or_else(|e| e),
+        None => from_eval_context(&state, &headers).await.unwrap_or_else(|e| e),
+    }
+}
+
+async fn from_eval_context(state: &AppState, headers: &HeaderMap) -> Result<Refusal, Refusal> {
     let header = |n: &str| headers.get(n).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
     let ctx = match eval::verify_context(state.eval_key.as_ref(), &header(eval::CONTEXT_HEADER), &header(eval::SIGNATURE_HEADER)) {
         Ok(c) => c,
-        Err(EvalError::Disabled) => return err(StatusCode::FORBIDDEN, "this gateway issues no tokens from eval contexts"),
-        Err(EvalError::BadSignature) => return err(StatusCode::FORBIDDEN, "eval context signature is invalid"),
-        Err(EvalError::BadContext(why)) => return err(StatusCode::BAD_REQUEST, &why),
+        Err(EvalError::Disabled) => return Err(err(StatusCode::FORBIDDEN, "this gateway issues no tokens from eval contexts")),
+        Err(EvalError::BadSignature) => return Err(err(StatusCode::FORBIDDEN, "eval context signature is invalid")),
+        Err(EvalError::BadContext(why)) => return Err(err(StatusCode::BAD_REQUEST, &why)),
     };
-    let Some(cfg) = config::find(&ctx.coworker) else {
-        return err(StatusCode::BAD_REQUEST, &format!("unknown coworker `{}`", ctx.coworker));
-    };
-    let internal = state.key.sign(&gateway_claims());
+    let cfg = config::find(&ctx.coworker).ok_or_else(|| err(StatusCode::BAD_REQUEST, &format!("unknown coworker `{}`", ctx.coworker)))?;
+    let channel = ctx.channel.clone().filter(|c| !c.is_empty() && c != "dm");
+    let claims = claims_for(state, &cfg, ctx.requester.clone(), channel).await?;
+    Ok(signed(state, &claims, json!({})))
+}
 
+#[derive(Deserialize)]
+struct PostRequest {
+    post_id: String,
+    coworker: String,
+    job_id: String,
+}
+
+/// The production path (P3-02): everything about the person comes from Mattermost.
+async fn from_post(state: &AppState, bearer: &str, body: &[u8]) -> Result<Refusal, Refusal> {
+    // Who is calling: an agent worker. Interim shared secret until Keycloak (P4-03, ADR 0010).
+    let Some(secret) = state.worker_secret.as_deref() else {
+        return Err(err(StatusCode::FORBIDDEN, "this gateway accepts no worker logins (WORKER_SECRET unset)"));
+    };
+    if !constant_time_eq(bearer.as_bytes(), secret.as_bytes()) {
+        return Err(err(StatusCode::UNAUTHORIZED, "not a known worker"));
+    }
+    let req: PostRequest = serde_json::from_slice(body).map_err(|e| err(StatusCode::BAD_REQUEST, &format!("expected {{post_id, coworker, job_id}}: {e}")))?;
+    let cfg = config::find(&req.coworker).ok_or_else(|| err(StatusCode::BAD_REQUEST, &format!("unknown coworker `{}`", req.coworker)))?;
+    let bot = cfg.bot.ok_or_else(|| err(StatusCode::BAD_REQUEST, &format!("coworker `{}` has no bot", cfg.id)))?;
+
+    // The post, as Mattermost records it.
+    let internal = state.key.sign(&gateway_claims());
+    let post = match call_server(state, "mattermost", &internal, "get_post", json!({ "post_id": req.post_id }), None).await.outcome {
+        Outcome::Ok(v) => v,
+        _ => return Err(err(StatusCode::NOT_FOUND, "no such post")),
+    };
+    let s = |k: &str| post[k].as_str().unwrap_or_default().to_string();
+    let check = post_checks(&post, bot, &cfg, coworker_core::queue::now_ms());
+    if let Err((status, why)) = check {
+        return Err(err(status, &why));
+    }
+
+    // One job per post (ADR 0009): the first token creates the record; later tokens only for the
+    // same job, while it isn't done, at most 3.
+    let queue = state.queue.as_ref().ok_or_else(|| err(StatusCode::SERVICE_UNAVAILABLE, "the job queue (NATS) is not connected"))?;
+    let key = coworker_core::queue::kv_key(&format!("{}.{}", req.post_id, cfg.id));
+    if queue.post_tokens.create(&key, format!("{}|1", req.job_id).into()).await.is_err() {
+        let entry = queue.post_tokens.entry(&key).await.ok().flatten().ok_or_else(|| err(StatusCode::SERVICE_UNAVAILABLE, "post-tokens unreadable"))?;
+        let value = String::from_utf8_lossy(&entry.value).to_string();
+        let (job, n) = value.split_once('|').map(|(j, n)| (j.to_string(), n.parse::<u32>().unwrap_or(MAX_TOKENS_PER_JOB))).unwrap_or_default();
+        if job != req.job_id {
+            return Err(err(StatusCode::CONFLICT, "this post already belongs to another job"));
+        }
+        if coworker_core::queue::get_status(&queue.job_status, &req.job_id).await.state == "done" {
+            return Err(err(StatusCode::CONFLICT, "this post was already answered"));
+        }
+        if n >= MAX_TOKENS_PER_JOB {
+            return Err(err(StatusCode::CONFLICT, "too many tokens for this job"));
+        }
+        queue
+            .post_tokens
+            .update(&key, format!("{job}|{}", n + 1).into(), entry.revision)
+            .await
+            .map_err(|_| err(StatusCode::CONFLICT, "another token for this job was issued at the same time"))?;
+    }
+
+    let channel = if s("channel_type") == "D" { None } else { Some(s("channel_name")) };
+    let claims = claims_for(state, &cfg, Some(s("author")), channel.clone()).await?;
+    let question = strip_mention(&s("message"), bot);
+    tracing::info!(event = "token_from_post", post = %req.post_id, job = %req.job_id, coworker = %cfg.id, requester = %s("author"));
+    Ok(signed(state, &claims, json!({ "question": question, "requester": s("author"), "channel": channel.unwrap_or_else(|| "dm".into()) })))
+}
+
+/// The checks on the post itself (ADR 0001, 0006, 0009, 0010). Pure, so it is unit-tested.
+fn post_checks(post: &Value, bot: &str, cfg: &CoworkerConfig, now_ms: i64) -> Result<(), (StatusCode, String)> {
+    let s = |k: &str| post[k].as_str().unwrap_or_default();
+    if post["author_is_bot"].as_bool() == Some(true) || post["from_bot"].as_bool() == Some(true) || !s("type").is_empty() {
+        return Err((StatusCode::FORBIDDEN, "bots and system messages get no token".into()));
+    }
+    let dm_with_bot = s("channel_type") == "D" && post["dm_usernames"].as_array().is_some_and(|a| a.iter().any(|u| u.as_str() == Some(bot)));
+    let addressed = mentions(s("message"), bot) || dm_with_bot || s("root_author") == bot || mentions(s("root_message"), bot);
+    if !addressed {
+        return Err((StatusCode::FORBIDDEN, "the post is not addressed to this coworker".into()));
+    }
+    if s("channel_type") != "D" {
+        let name = s("channel_name");
+        if offlimits::mattermost_channel(name) {
+            return Err((StatusCode::FORBIDDEN, offlimits::refusal("The channel", &format!("#{name}"))));
+        }
+        if !cfg.scope.mattermost_channels.iter().any(|c| c == name) {
+            return Err((StatusCode::FORBIDDEN, format!("#{name} is not one of this coworker's channels")));
+        }
+    }
+    let age = now_ms - post["create_at"].as_i64().unwrap_or(0);
+    if age > MAX_POST_AGE_MS {
+        return Err((StatusCode::FORBIDDEN, "the post is more than 24 hours old".into()));
+    }
+    Ok(())
+}
+
+/// `@bot` as a whole word (not `@bot-two`).
+fn mentions(text: &str, bot: &str) -> bool {
+    let lower = text.to_lowercase();
+    let needle = format!("@{}", bot.to_lowercase());
+    lower.match_indices(&needle).any(|(i, _)| !lower[i + needle.len()..].chars().next().is_some_and(|c| c.is_alphanumeric() || "._-".contains(c)))
+}
+
+/// The question without the bot's mention: "@kraki who owns X?" -> "who owns X?".
+fn strip_mention(text: &str, bot: &str) -> String {
+    let re = regex_lite_strip(text, bot);
+    if re.trim().is_empty() { text.trim().to_string() } else { re.trim().to_string() }
+}
+
+fn regex_lite_strip(text: &str, bot: &str) -> String {
+    let needle = format!("@{bot}");
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.to_lowercase().find(&needle.to_lowercase()) {
+        out.push_str(&rest[..i]);
+        rest = &rest[i + needle.len()..];
+    }
+    out.push_str(rest);
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Identity map and audience, then the claims (shared by both paths).
+async fn claims_for(state: &AppState, cfg: &CoworkerConfig, requester: Option<String>, channel: Option<String>) -> Result<RunClaims, Refusal> {
+    let internal = state.key.sign(&gateway_claims());
     // Identity map: the requester's email links their accounts in the other systems.
-    let email = match &ctx.requester {
-        Some(username) => match call_server(&state, "mattermost", &internal, "whois", json!({ "username": username }), None).await.outcome {
+    let email = match &requester {
+        Some(username) => match call_server(state, "mattermost", &internal, "whois", json!({ "username": username }), None).await.outcome {
             Outcome::Ok(v) => v["email"].as_str().map(str::to_string),
-            _ => return err(StatusCode::FORBIDDEN, &format!("unknown requester `{username}`")),
+            _ => return Err(err(StatusCode::FORBIDDEN, &format!("unknown requester `{username}`"))),
         },
         None => None,
     };
-
     // Audience: who will see the reply.
-    let audience = match ctx.channel.as_deref() {
-        None | Some("dm") | Some("") => Audience { kind: if ctx.requester.is_some() { "dm" } else { "none" }.into(), channel: None, channel_type: Some("D".into()) },
-        Some(ch) => match call_server(&state, "mattermost", &internal, "channel_info", json!({ "channel": ch }), None).await.outcome {
+    let audience = match channel.as_deref() {
+        None => Audience { kind: if requester.is_some() { "dm" } else { "none" }.into(), channel: None, channel_type: Some("D".into()) },
+        Some(ch) => match call_server(state, "mattermost", &internal, "channel_info", json!({ "channel": ch }), None).await.outcome {
             Outcome::Ok(v) => Audience { kind: "channel".into(), channel: Some(ch.to_string()), channel_type: v["type"].as_str().map(str::to_string) },
-            _ => return err(StatusCode::BAD_REQUEST, &format!("unknown channel `{ch}`")),
+            _ => return Err(err(StatusCode::BAD_REQUEST, &format!("unknown channel `{ch}`"))),
         },
     };
-
     let iat = now();
-    let claims = RunClaims {
-        sub: ctx.requester.clone(),
+    Ok(RunClaims {
+        sub: requester,
         email,
         act: cfg.id.into(),
         config_version: cfg.config_version,
@@ -64,9 +210,16 @@ pub async fn issue(State(state): State<AppState>, headers: HeaderMap) -> (Status
         run_id: uuid::Uuid::new_v4().simple().to_string(),
         iat,
         exp: iat + TOKEN_TTL_SECS,
-    };
+    })
+}
+
+fn signed(state: &AppState, claims: &RunClaims, extra: Value) -> Refusal {
     tracing::info!(event = "token_issued", run_id = %claims.run_id, coworker = %claims.act, requester = ?claims.sub, audience = ?claims.audience.channel);
-    (StatusCode::OK, Json(json!({ "token": state.key.sign(&claims), "run_id": claims.run_id, "expires_in": TOKEN_TTL_SECS })))
+    let mut body = json!({ "token": state.key.sign(claims), "run_id": claims.run_id, "expires_in": TOKEN_TTL_SECS });
+    if let (Value::Object(b), Value::Object(e)) = (&mut body, extra) {
+        b.extend(e);
+    }
+    (StatusCode::OK, Json(body))
 }
 
 /// A short token for the gateway's own internal lookups.
@@ -84,5 +237,55 @@ pub fn gateway_claims() -> RunClaims {
         run_id: "gateway".into(),
         iat,
         exp: iat + 60,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn post(over: Value) -> Value {
+        let mut p = json!({
+            "message": "@kraki who owns api-gateway?", "create_at": 1_000_000, "type": "", "from_bot": false,
+            "author": "lee.kowalski", "author_is_bot": false, "channel_name": "eng-all", "channel_type": "O",
+            "dm_usernames": [], "root_id": "", "root_author": "", "root_message": ""
+        });
+        if let (Value::Object(a), Value::Object(b)) = (&mut p, over) {
+            a.extend(b);
+        }
+        p
+    }
+
+    #[test]
+    fn a_mention_in_a_coworker_channel_passes() {
+        let cfg = config::find("eng-api-gateway").unwrap();
+        assert!(post_checks(&post(json!({})), "kraki", &cfg, 1_000_500).is_ok());
+    }
+
+    #[test]
+    fn refusals() {
+        let cfg = config::find("eng-api-gateway").unwrap();
+        let why = |over: Value, now: i64| post_checks(&post(over), "kraki", &cfg, now).unwrap_err().1;
+        assert!(why(json!({ "author_is_bot": true }), 1_000_500).contains("bots"));
+        assert!(why(json!({ "message": "who owns api-gateway?" }), 1_000_500).contains("not addressed"));
+        assert!(why(json!({ "message": "@kraki-two hi" }), 1_000_500).contains("not addressed"));
+        assert!(why(json!({ "channel_name": "payroll" }), 1_000_500).contains("off limits"));
+        assert!(why(json!({ "channel_name": "random" }), 1_000_500).contains("not one of this coworker's channels"));
+        assert!(why(json!({}), 1_000_000 + MAX_POST_AGE_MS + 1).contains("24 hours"));
+    }
+
+    #[test]
+    fn dms_and_threads_count_as_addressed() {
+        let cfg = config::find("eng-api-gateway").unwrap();
+        let dm = post(json!({ "message": "who owns api-gateway?", "channel_type": "D", "channel_name": "x__y", "dm_usernames": ["lee.kowalski", "kraki"] }));
+        assert!(post_checks(&dm, "kraki", &cfg, 1_000_500).is_ok());
+        let thread = post(json!({ "message": "and billing?", "root_author": "kraki" }));
+        assert!(post_checks(&thread, "kraki", &cfg, 1_000_500).is_ok());
+    }
+
+    #[test]
+    fn the_question_loses_the_mention() {
+        assert_eq!(strip_mention("@kraki  who owns api-gateway?", "kraki"), "who owns api-gateway?");
+        assert_eq!(strip_mention("hey @Kraki, runbook?", "kraki"), "hey , runbook?");
     }
 }

@@ -14,6 +14,8 @@ pub mod context;
 pub mod eval;
 pub mod mcp;
 pub mod offlimits;
+#[cfg(feature = "queue")]
+pub mod queue;
 pub mod source;
 pub mod telemetry;
 pub mod token;

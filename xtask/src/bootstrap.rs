@@ -40,6 +40,17 @@ pub fn bootstrap(force: bool) -> Result<()> {
         env_set("BOOKSTACK_TOKEN_ID", &id)?;
         env_set("BOOKSTACK_TOKEN_SECRET", &secret)?;
     }
+    for bot in BOTS {
+        let key = bot_token_key(bot.coworker);
+        if need(&key) {
+            step(&format!("Mattermost: bot @{} for coworker {}, its token, team and channels (phase 3)", bot.username, bot.coworker));
+            env_set(&key, &mattermost_bot(bot)?)?;
+        }
+    }
+    if need("WORKER_SECRET") {
+        step("Agent workers: shared secret for the run token service (until Keycloak, P4-03)");
+        env_set("WORKER_SECRET", &format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple()))?;
+    }
     step("BookStack: add the eval-only page with hidden instructions (case P5, ADR 0008)");
     eval_injection_page()?;
     println!("\nCredentials are in .env (gitignored). Restart the platform to pick them up: cargo xtask up");
@@ -87,6 +98,63 @@ fn mattermost() -> Result<String> {
         .context("creating the Mattermost token")?
         .into_json()?;
     token["token"].as_str().map(str::to_string).context("Mattermost returned no token")
+}
+
+/// A coworker's Mattermost bot (phase 3). Keep in step with `bot` in crates/core/src/config.rs.
+struct Bot {
+    coworker: &'static str,
+    username: &'static str,
+    display_name: &'static str,
+    team: &'static str,
+    channels: &'static [&'static str],
+}
+
+const BOTS: &[Bot] = &[Bot {
+    coworker: "eng-api-gateway",
+    username: "kraki",
+    display_name: "Kraki",
+    team: "foo",
+    channels: &["team-eng-api-gateway", "eng-all", "incidents"],
+}];
+
+/// `.env` key of a coworker's bot token, read by the connector: BOT_TOKEN_ENG_API_GATEWAY.
+fn bot_token_key(coworker: &str) -> String {
+    format!("BOT_TOKEN_{}", coworker.to_uppercase().replace('-', "_"))
+}
+
+/// Creates (or finds) the bot, adds it to its team and channels, and returns a new access token.
+/// Uses the platform's Mattermost admin token from `.env`.
+fn mattermost_bot(bot: &Bot) -> Result<String> {
+    let admin = env_get("MATTERMOST_TOKEN").context("MATTERMOST_TOKEN missing; run the Mattermost step first")?;
+    let auth = format!("Bearer {admin}");
+    let get = |path: &str| -> Result<Value> { Ok(ureq::get(&format!("{MM}{path}")).set("Authorization", &auth).call().with_context(|| format!("GET {path}"))?.into_json()?) };
+    let post = |path: &str, body: Value| ureq::post(&format!("{MM}{path}")).set("Authorization", &auth).send_json(body);
+    // Bots need these settings (also set by the Mattermost step; repeated so this step stands alone).
+    ureq::put(&format!("{MM}/api/v4/config/patch"))
+        .set("Authorization", &auth)
+        .send_json(json!({ "ServiceSettings": { "EnableUserAccessTokens": true, "EnableBotAccountCreation": true } }))
+        .context("Mattermost config patch")?;
+    let user_id = match post("/api/v4/bots", json!({ "username": bot.username, "display_name": bot.display_name, "description": format!("AI coworker {}", bot.coworker) })) {
+        Ok(r) => r.into_json::<Value>()?["user_id"].as_str().unwrap_or_default().to_string(),
+        // Already there (a second bootstrap): look it up.
+        Err(_) => get(&format!("/api/v4/users/username/{}", bot.username))?["id"].as_str().unwrap_or_default().to_string(),
+    };
+    if user_id.is_empty() {
+        bail!("couldn't create or find bot @{}", bot.username);
+    }
+    let team_id = get(&format!("/api/v4/teams/name/{}", bot.team))?["id"].as_str().unwrap_or_default().to_string();
+    // Joining twice is harmless; Mattermost returns the existing membership.
+    let _ = post(&format!("/api/v4/teams/{team_id}/members"), json!({ "team_id": team_id, "user_id": user_id }));
+    for ch in bot.channels {
+        let channel = get(&format!("/api/v4/teams/{team_id}/channels/name/{ch}"))?;
+        let cid = channel["id"].as_str().unwrap_or_default();
+        post(&format!("/api/v4/channels/{cid}/members"), json!({ "user_id": user_id })).with_context(|| format!("adding @{} to ~{ch}", bot.username))?;
+        println!("  @{} is in ~{ch}", bot.username);
+    }
+    let token: Value = post(&format!("/api/v4/users/{user_id}/tokens"), json!({ "description": "coworker connector" }))
+        .context("creating the bot's access token")?
+        .into_json()?;
+    token["token"].as_str().map(str::to_string).context("Mattermost returned no bot token")
 }
 
 fn gitea() -> Result<String> {

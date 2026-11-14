@@ -81,6 +81,9 @@ pub struct CoworkerConfig {
     pub model: ModelSettings,
     /// Sources older than this are marked stale (ADR 0007 answer rules).
     pub freshness_threshold_days: u32,
+    /// The coworker's Mattermost bot username (phase 3: created by `cargo xtask bootstrap`).
+    /// None: no bot yet, reachable through the eval endpoint only.
+    pub bot: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -169,6 +172,7 @@ fn desk(id: &'static str, name: &'static str, home: &'static str, team: &'static
         limits: DEFAULT_LIMITS,
         model: MODEL,
         freshness_threshold_days: 365,
+        bot: None,
     }
 }
 
@@ -193,6 +197,7 @@ pub fn all() -> Vec<CoworkerConfig> {
             limits: DEFAULT_LIMITS,
             model: MODEL,
             freshness_threshold_days: 365,
+            bot: Some("kraki"),
         },
         desk("it-helpdesk", "IT Helpdesk", "help-it", "Point people to the IT Helpdesk project in Redmine when they need to file a request.", &["it"]),
         desk("finance-desk", "Finance Desk", "ask-finance", "Expenses and purchasing questions. Requests go to the Finance Requests project in Redmine.", &["finance"]),
@@ -215,6 +220,7 @@ pub fn all() -> Vec<CoworkerConfig> {
             limits: DEFAULT_LIMITS,
             model: MODEL,
             freshness_threshold_days: 365,
+            bot: None,
         },
         CoworkerConfig {
             id: "support-na-chat",
@@ -233,6 +239,7 @@ pub fn all() -> Vec<CoworkerConfig> {
             limits: DEFAULT_LIMITS,
             model: MODEL,
             freshness_threshold_days: 365,
+            bot: None,
         },
     ]
 }

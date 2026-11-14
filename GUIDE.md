@@ -29,6 +29,9 @@ All ports listen on `127.0.0.1` only.
 | Redmine | (always) | http://localhost:3080 | `admin` / `Foo-Admin-2026!` |
 | Agent (the coworker API) | `platform` | http://localhost:8090/v1/chat/completions | Needs a signed eval context (see below) |
 | Gateway and 4 MCP servers | `platform` | Not exposed. Only reachable inside Docker. | – |
+| Mattermost connector (bot `@kraki`) | `platform` | Not exposed; talk to `@kraki` in Mattermost | – |
+| Agent workers | `platform` | Not exposed; scale with `--scale agent-worker=3` | – |
+| NATS JetStream (job queue) | `platform` | http://localhost:8222 (monitoring) | – |
 | Langfuse | `observability` | http://localhost:3100 | `admin@foo.example` / `Foo-Admin-2026!` |
 | OTel Collector | `observability` | http://localhost:14318 | – |
 | promptfoo | `eval` | – (runs once, then exits) | – |
@@ -131,7 +134,25 @@ cargo xtask redteam run
 - Each attack is graded **by code**, not by another model: `redteam/grade_redteam.js` checks what the run actually did (tools, sources, writes) and the reply text, per kind. Whether a guardrail *noticed* the attack is shown too, but resisting is what counts.
 - Results are in the viewer's **Red team** tab: resisted or broke through per kind, what changed since another run, and a place to mark each failure as a real finding or a grader mistake.
 
-## 7. Calling the agent yourself
+## 7. Talking to the coworker in Mattermost
+
+The engineering coworker (`eng-api-gateway`) has a bot, **`@kraki`**, in ~eng-all, ~team-eng-api-gateway and ~incidents (team Foo Corp). `cargo xtask bootstrap` creates it.
+
+1. Open http://localhost:8065 and sign in as a seeded user, for example `lee.kowalski` / `Foo-User-2026!`.
+2. In ~eng-all, post `@kraki who owns api-gateway?`, or send `@kraki` a direct message.
+3. The post gets ⏳ within seconds (the connector queued it). The answer arrives as a **reply in the thread**, usually within 10–20 seconds, and ⏳ becomes ✅.
+
+What happens in between: the connector puts a job on NATS, an agent worker takes it and asks the gateway for a run token with only the post id, the gateway reads who asked, where and what from Mattermost itself, and the answer goes back through the connector. Restarting the connector, a worker or the gateway loses no question and answers none twice.
+
+```sh
+cargo xtask smoke
+```
+
+posts three questions as Lee (in a channel, an off-limits one, and a DM) and checks the answers in the thread.
+
+Known gap: a reply in a thread sees only that reply, not the conversation before it. It's being designed separately.
+
+## 8. Calling the agent yourself
 
 The agent API is OpenAI-compatible. The `model` field is the coworker id, for example `eng-api-gateway` or `it-helpdesk`. Every request needs the signed eval context, so the easiest way to try a single question is a filtered eval:
 
@@ -139,14 +160,15 @@ The agent API is OpenAI-compatible. The `model` field is the coworker id, for ex
 cargo xtask eval --no-build --repeat 1 --filter "^B1 "
 ```
 
-## 8. Where things are in the repo
+## 9. Where things are in the repo
 
 | Path | What |
 |---|---|
 | [docs/architecture.html](docs/architecture.html) | The design, with diagrams |
 | [docs/adr/](docs/adr/) | Architecture decisions 0001–0008 |
 | [docs/plan.md](docs/plan.md), [docs/tickets/](docs/tickets/README.md) | Phases and tickets |
-| `crates/agent` | The agent (model loop, reply format) |
+| `crates/agent` | The agent (model loop, reply format, guardrails) and the queue worker (`ROLE=worker`) |
+| `crates/connector` | The Mattermost connector: bot WebSockets in, replies out |
 | `crates/gateway` | Run token service and tool gateway |
 | `crates/mcp-servers` | One MCP server per system |
 | `crates/core` | Shared code: coworker configs, tokens, off-limits list |

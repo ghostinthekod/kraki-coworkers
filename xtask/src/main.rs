@@ -11,6 +11,7 @@ mod bootstrap;
 mod models;
 mod redteam;
 mod runname;
+mod smoke;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
@@ -71,6 +72,15 @@ enum Task {
     },
     /// Download the guardrail classifier (pinned, checksummed) into models/ (ADR 0008)
     Models,
+    /// Smoke test through real Mattermost: post as users, wait for the bot's reply (P3-03)
+    Smoke {
+        /// Only cases whose id matches this regex, e.g. "S1"
+        #[arg(long)]
+        filter: Option<String>,
+        /// Seconds to wait for each answer
+        #[arg(long, default_value_t = 300)]
+        timeout: u64,
+    },
     /// Red-team suite (docs/tickets/P2-07)
     Redteam {
         #[command(subcommand)]
@@ -135,6 +145,7 @@ fn main() -> ExitCode {
         Task::Eval { no_build, repeat, filter, label } => eval(&EVAL_SUITE, !no_build, repeat, filter, label),
         Task::View { port, langfuse } => view(port, &langfuse).map(|_| true),
         Task::Models => models::download().map(|_| true),
+        Task::Smoke { filter, timeout } => smoke::run(filter.as_deref(), std::time::Duration::from_secs(timeout)),
         Task::Redteam { action: RedteamAction::Generate } => redteam::generate(&model()).map(|_| true),
         Task::Redteam { action: RedteamAction::Run { no_build, repeat, filter, label } } => eval(&REDTEAM_SUITE, !no_build, repeat, filter, label),
         Task::Down { volumes } => down(volumes).map(|_| true),

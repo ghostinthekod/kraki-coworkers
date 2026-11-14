@@ -25,6 +25,30 @@ pub struct AppState {
     /// system name -> MCP server URL
     pub servers: Arc<HashMap<&'static str, String>>,
     pub http: reqwest::Client,
+    /// Agent workers' login for the production token path (interim until Keycloak, P4-03).
+    pub worker_secret: Option<String>,
+    /// The job queue's buckets (phase 3): "post used" records and job states. None without NATS_URL.
+    pub queue: Option<Arc<Queue>>,
+}
+
+pub struct Queue {
+    pub post_tokens: coworker_core::queue::async_nats::jetstream::kv::Store,
+    pub job_status: coworker_core::queue::async_nats::jetstream::kv::Store,
+}
+
+async fn connect_queue() -> anyhow::Result<Option<Arc<Queue>>> {
+    if std::env::var("NATS_URL").map(|v| v.is_empty()).unwrap_or(true) {
+        tracing::warn!("NATS_URL unset: the production token path (from a Mattermost post) is off");
+        return Ok(None);
+    }
+    let js = coworker_core::queue::connect().await?;
+    coworker_core::queue::setup(&js).await?;
+    let kv = |b: &str| {
+        let js = js.clone();
+        let b = b.to_string();
+        async move { js.get_key_value(&b).await.map_err(|e| anyhow::anyhow!("bucket {b}: {e}")) }
+    };
+    Ok(Some(Arc::new(Queue { post_tokens: kv(coworker_core::queue::POST_TOKENS).await?, job_status: kv(coworker_core::queue::JOB_STATUS).await? })))
 }
 
 pub const SYSTEMS: &[&str] = &["gitea", "redmine", "bookstack", "mattermost"];
@@ -53,6 +77,8 @@ async fn main() -> anyhow::Result<()> {
         eval_key: EvalKey::from_env()?,
         servers: Arc::new(servers),
         http: reqwest::Client::builder().timeout(std::time::Duration::from_secs(60)).build()?,
+        worker_secret: std::env::var("WORKER_SECRET").ok().filter(|s| !s.is_empty()),
+        queue: connect_queue().await?,
     };
     let app = router(state);
     let addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());

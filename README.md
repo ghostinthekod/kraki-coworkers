@@ -53,6 +53,7 @@ cargo xtask view                 # eval viewer on http://localhost:15600 over ev
 cargo xtask models               # download the injection classifier into models/ (once)
 cargo xtask bootstrap            # per-system keys for the MCP servers, plus the eval-only P5 wiki page (once)
 cargo xtask redteam run          # the pinned red-team suite (36 attacks), graded by code
+cargo xtask smoke                # 3 questions posted to @kraki in Mattermost as real users, answers checked
 cargo xtask down                 # stop everything (--volumes also resets the seed and Langfuse)
 ```
 

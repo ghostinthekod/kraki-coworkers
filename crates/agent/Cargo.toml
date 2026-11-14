@@ -6,7 +6,8 @@ publish = false
 description = "The model loop behind every Foo coworker: OpenAI-compatible API, per-coworker config, OTel GenAI spans"
 
 [dependencies]
-coworker-core = { path = "../core" }
+coworker-core = { path = "../core", features = ["queue"] }
+futures = "0.3"
 anyhow = "1"
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "sync", "time"] }

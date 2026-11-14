@@ -1,7 +1,8 @@
 [workspace]
 resolver = "3"
-# core: shared types; agent: model loop; gateway: run tokens + MCP gateway; mcp-servers: one per system.
-members = ["crates/core", "crates/agent", "crates/gateway", "crates/mcp-servers", "xtask"]
+# core: shared types; agent: model loop and workers; gateway: run tokens + MCP gateway; mcp-servers: one per system;
+# connector: Mattermost in and out (ADR 0009).
+members = ["crates/core", "crates/agent", "crates/gateway", "crates/mcp-servers", "crates/connector", "xtask"]
 
 [profile.release]
 strip = true

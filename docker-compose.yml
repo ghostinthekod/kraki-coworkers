@@ -221,6 +221,24 @@ services:
       gateway:
         condition: service_healthy
 
+  # Job queue (ADR 0009): JetStream streams RUNS and REPLIES, and the KV buckets. The services
+  # create what they need at start (coworker_core::queue::setup).
+  nats:
+    profiles: [platform]
+    image: nats:2.11-alpine
+    restart: unless-stopped
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports:
+      - "127.0.0.1:4222:4222"   # for debugging with the nats CLI
+      - "127.0.0.1:8222:8222"   # monitoring
+    volumes:
+      - natsdata:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   # Run token service + MCP gateway (ADR 0001, 0006). Holds no system credentials.
   gateway:
     profiles: [platform]
@@ -237,6 +255,9 @@ services:
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
       OTEL_BSP_SCHEDULE_DELAY: "200"
       EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
+      # Production token path (phase 3): workers' login and the post-tokens bucket.
+      WORKER_SECRET: ${WORKER_SECRET:-}
+      NATS_URL: nats://nats:4222
       RUST_LOG: info
     healthcheck: *healthcheck
     depends_on:
@@ -244,6 +265,59 @@ services:
       mcp-redmine: { condition: service_healthy }
       mcp-bookstack: { condition: service_healthy }
       mcp-mattermost: { condition: service_healthy }
+      nats: { condition: service_healthy }
+
+  # Agent workers (ADR 0009): take jobs from NATS, any worker any job. Same image as the agent.
+  # Scale with: docker compose -p kraki --profile platform up -d --scale agent-worker=3
+  agent-worker:
+    profiles: [platform]
+    image: foo/coworker-agent:dev
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      ROLE: worker
+      PLATFORM_ENV: eval
+      LLM_MODE: ${LLM_MODE:-openai}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:14b}
+      GATEWAY_URL: http://gateway:8080
+      WORKER_SECRET: ${WORKER_SECRET:-}
+      NATS_URL: nats://nats:4222
+      WORKER_PARALLEL_RUNS: "1"
+      INJECTION_MODEL_DIR: /models/prompt-injection
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: coworker-agent-worker
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"
+      RUST_LOG: info
+    volumes:
+      - ./models:/models:ro
+    depends_on:
+      agent: { condition: service_healthy }   # same image, built by the agent service
+      gateway: { condition: service_healthy }
+      nats: { condition: service_healthy }
+
+  # Mattermost connector (ADR 0009): the only service with bot tokens. One active; a second
+  # instance (--scale connector=2) waits as the standby.
+  connector:
+    profiles: [platform]
+    build:
+      <<: *build
+      args: { PACKAGE: coworker-connector, BIN: coworker-connector }
+    image: foo/coworker-connector:dev
+    restart: unless-stopped
+    environment:
+      MATTERMOST_URL: http://mattermost:8065
+      NATS_URL: nats://nats:4222
+      BOT_TOKEN_ENG_API_GATEWAY: ${BOT_TOKEN_ENG_API_GATEWAY:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      RUST_LOG: info
+    depends_on:
+      nats: { condition: service_healthy }
+      mattermost: { condition: service_started }
 
   # One MCP server per system, each with only its own system's credential (ADR 0001).
   # Credentials come from `cargo xtask bootstrap` (.env).
@@ -518,3 +592,4 @@ volumes:
   wikidb:
   wikidata:
   redminefiles:
+  natsdata:

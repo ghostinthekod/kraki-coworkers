@@ -1,0 +1,58 @@
+import '../api/mm_types.dart';
+
+/// One post in a chat, as the chat screen shows it.
+class Message {
+  const Message({
+    required this.id,
+    required this.text,
+    required this.fromKraki,
+    required this.createdAt,
+    this.thinking = false,
+  });
+
+  final String id;
+
+  /// Markdown for Kraki's answers, plain text for the person's own posts.
+  final String text;
+  final bool fromKraki;
+  final DateTime createdAt;
+
+  /// Kraki has put ⏳ on this post and not yet ✅: an answer is on its way.
+  final bool thinking;
+
+  /// The posts of the thread rooted at [rootId], oldest first. System
+  /// messages and deleted posts are left out.
+  static List<Message> threadFrom(
+    Iterable<MmPost> posts,
+    String rootId, {
+    required String krakiId,
+  }) {
+    final inThread = posts
+        .where((p) => (p.id == rootId || p.rootId == rootId) &&
+            !p.isSystem &&
+            !p.isDeleted)
+        .toList()
+      ..sort((a, b) {
+        final byTime = a.createAt.compareTo(b.createAt);
+        return byTime != 0 ? byTime : a.id.compareTo(b.id);
+      });
+    return [
+      for (final p in inThread)
+        Message(
+          id: p.id,
+          text: p.message,
+          fromKraki: p.userId == krakiId,
+          createdAt: DateTime.fromMillisecondsSinceEpoch(p.createAt),
+          thinking: isKrakiThinkingOn(p, krakiId),
+        ),
+    ];
+  }
+}
+
+/// True when Kraki has started on [post] and not finished: its ⏳ reaction is
+/// there and its ✅ is not. The connector removes ⏳ and adds ✅ when it
+/// answers, so either change ends "thinking".
+bool isKrakiThinkingOn(MmPost post, String krakiId) =>
+    post.userId != krakiId &&
+    post.hasReaction(krakiId, kThinkingEmoji) &&
+    !post.hasReaction(krakiId, kDoneEmoji);

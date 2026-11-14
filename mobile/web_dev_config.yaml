@@ -1,0 +1,6 @@
+# Fixed port for `flutter run -d web-server`, so tool/web_dev_proxy.dart knows
+# where the app is. Open the app through the proxy (http://localhost:8098),
+# not on this port: see mobile/README.md.
+server:
+  host: localhost
+  port: 8099

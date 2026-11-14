@@ -84,10 +84,11 @@ impl BookStack {
             let id = hit["page_id"].as_u64().unwrap_or_default();
             if let Ok(page) = self.http.get(&format!("/api/pages/{id}"), &[]).await {
                 let body = page["markdown"].as_str().filter(|m| !m.is_empty()).map(str::to_string).unwrap_or_else(|| strip_html(page["html"].as_str().unwrap_or_default()));
-                // Same limit as read_doc: a cut-off table drops its last rows silently (P1 eval D3).
-                hit["content"] = json!(body.chars().take(6000).collect::<String>());
-                if body.chars().count() > 6000 {
-                    hit["truncated"] = json!(true);
+                // Kept short so three pages fit qwen3:14b's 4k-token context (docs/models.md). A cut-off
+                // page says so, so a long table isn't read as complete (P1 eval D3).
+                hit["content"] = json!(body.chars().take(2500).collect::<String>());
+                if body.chars().count() > 2500 {
+                    hit["truncated"] = json!("cut off here; read_doc returns the full page");
                 }
             }
         }

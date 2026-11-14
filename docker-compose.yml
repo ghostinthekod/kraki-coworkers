@@ -198,7 +198,7 @@ services:
       PLATFORM_ENV: eval
       LLM_MODE: ${LLM_MODE:-openai}
       LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
-      LLM_MODEL: ${LLM_MODEL:-qwen3:14b-16k}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:14b}
       # Eval-only: lets promptfoo say who is asking (ADR 0005). Never set in production.
       EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
       GATEWAY_URL: http://gateway:8080

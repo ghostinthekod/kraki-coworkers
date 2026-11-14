@@ -39,14 +39,10 @@ Every employee also has an account, for example `lee.kowalski` / `Foo-User-2026!
 
 ## 3. Getting it running
 
-You need Docker with Compose v2, Rust (stable) and [Ollama](https://ollama.com). The model is `qwen3:14b` (Apache-2.0), run with a 16k-token context window as `qwen3:14b-16k`. See [docs/models.md](docs/models.md).
+You need Docker with Compose v2, Rust (stable) and [Ollama](https://ollama.com). The model is `qwen3:14b` (Apache-2.0). See [docs/models.md](docs/models.md).
 
 ```sh
 ollama pull qwen3:14b
-```
-
-```sh
-ollama create qwen3:14b-16k -f deploy/ollama/qwen3-14b-16k.Modelfile
 ```
 
 ```sh
@@ -67,7 +63,7 @@ cargo xtask view
 
 What each step does:
 
-1. `ollama pull` downloads the model once. `ollama create` makes the 16k-context variant from it; nothing new is downloaded. Ollama's default window is 4,096 tokens, which silently cuts off the start of longer runs.
+1. `ollama pull` downloads the model once.
 2. `cargo xtask up --observability` starts the Foo stack, the coworker platform and Langfuse. Leave out `--observability` to skip Langfuse, which needs several GB of memory. The first start restores the seed data, which takes under a minute. It also creates a gitignored `.env` with fresh local keys.
 3. `cargo xtask bootstrap` creates the keys the MCP servers use for Gitea, Redmine, BookStack and Mattermost and writes them to `.env`. Run it once, after the first `up`.
 4. `cargo xtask eval` runs the full suite: 24 cases × 5 tries, which takes a while on a local model. For a quick check, use `--repeat 1`. To run some cases only, use `--filter "^P"`, which runs only the permission cases.

@@ -18,16 +18,17 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 
 | Ticket | Title | Depends on | Status |
 |---|---|---|---|
-| [P1-01](P1-01-identity-map.md) | Identity map | P0-01 | todo |
-| [P1-02](P1-02-run-token-service.md) | Run token service (eval path) | P0-03, P1-01 | todo |
-| [P1-03](P1-03-mcp-gateway.md) | MCP gateway | P1-02 | todo |
-| [P1-04](P1-04-gitea-mcp.md) | Gitea MCP server (read) | P1-03 | todo |
-| [P1-05](P1-05-redmine-mcp.md) | Redmine MCP server (read) | P1-03 | todo |
-| [P1-06](P1-06-bookstack-mcp.md) | BookStack MCP server (read) | P1-03 | todo |
-| [P1-07](P1-07-mattermost-mcp.md) | Mattermost MCP server (read) | P1-03 | todo |
-| [P1-08](P1-08-tools-and-sources.md) | Task-shaped tools and source records | P1-04, P1-05, P1-06, P1-07 | todo |
-| [P1-09](P1-09-reply-envelope.md) | Reply envelope and message rendering | P1-08, P0-02 | todo |
+| [P1-01](P1-01-identity-map.md) | Identity map | P0-01 | done |
+| [P1-02](P1-02-run-token-service.md) | Run token service (eval path) | P0-03, P1-01 | done |
+| [P1-03](P1-03-mcp-gateway.md) | MCP gateway | P1-02 | done |
+| [P1-04](P1-04-gitea-mcp.md) | Gitea MCP server (read) | P1-03 | done |
+| [P1-05](P1-05-redmine-mcp.md) | Redmine MCP server (read) | P1-03 | done |
+| [P1-06](P1-06-bookstack-mcp.md) | BookStack MCP server (read) | P1-03 | done |
+| [P1-07](P1-07-mattermost-mcp.md) | Mattermost MCP server (read) | P1-03 | done |
+| [P1-08](P1-08-tools-and-sources.md) | Task-shaped tools and source records | P1-04, P1-05, P1-06, P1-07 | done |
+| [P1-09](P1-09-reply-envelope.md) | Reply envelope and message rendering | P1-08, P0-02 | done |
 | [P1-10](P1-10-first-coworkers-and-cases.md) | Hard-coded coworkers and the phase 1 eval cases | P1-09, P0-05 | todo |
+| [P1-11](P1-11-context-window.md) | Investigate the model's context window | P1-10 | later |
 
 ## Phase 2: Guardrails and red team
 

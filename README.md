@@ -40,7 +40,6 @@ The design is in [docs/architecture.html](docs/architecture.html) and [docs/adr/
 - [Ollama](https://ollama.com) on the host, with an openly licensed model pulled (see [docs/models.md](docs/models.md)):
   ```sh
   ollama pull qwen3:14b
-  ollama create qwen3:14b-16k -f deploy/ollama/qwen3-14b-16k.Modelfile   # same model, 16k-token context
   ```
 - Memory: about 2 GB for the Foo stack, plus several GB for the optional observability profile (Langfuse and ClickHouse).
 

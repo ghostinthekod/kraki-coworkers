@@ -11,6 +11,7 @@ Every verdict visible in evals, traces and the viewer.
 
 - [ ] Span events per verdict; classifier calls as their own spans.
 - [ ] promptfoo `guardrails` / `not-guardrails` assertions; false-positive rate per rule in the viewer.
+- [ ] Spans per tool call in the gateway and MCP servers, joined to the run trace (moved from P1-03).
 
 ## Done when
 

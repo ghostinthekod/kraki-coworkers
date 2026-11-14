@@ -29,6 +29,8 @@ use tracing::Instrument;
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 const HOURGLASS: &str = "hourglass_flowing_sand";
+/// How long after queueing the job ⏳ is added (see queue_job).
+const HOURGLASS_DELAY: Duration = Duration::from_millis(1500);
 /// The "coworker" whose replies are the auditor's alerts.
 const ALERTS: &str = "_alerts";
 const DONE: &str = "white_check_mark";
@@ -410,7 +412,17 @@ impl Connector {
             }
             Ok(_) => {
                 tracing::info!(job = %job.job_id, source, channel = channel_name, "job queued");
-                let _ = self.mm_send(bot, reqwest::Method::POST, "/api/v4/reactions", Some(json!({ "user_id": bot.user_id, "post_id": post_id, "emoji_name": HOURGLASS }))).await;
+                // ⏳ a moment later, in the background. Added at once, it often reaches the
+                // asker's web app before the app has the post's id back from its own send, and
+                // the app drops a reaction for a post it doesn't know yet: the asker never saw ⏳.
+                let (http, url, token) = (self.http.clone(), format!("{}/api/v4/reactions", self.mm), bot.token.clone());
+                let body = json!({ "user_id": bot.user_id, "post_id": post_id, "emoji_name": HOURGLASS });
+                tokio::spawn(async move {
+                    tokio::time::sleep(HOURGLASS_DELAY).await;
+                    if let Err(e) = http.post(url).bearer_auth(token).json(&body).send().await {
+                        tracing::warn!(error = %e, "couldn't add the ⏳ reaction");
+                    }
+                });
             }
             Err(e) => {
                 tracing::error!(job = %job.job_id, error = %e, "NATS didn't confirm the job; the cursor stays, catch-up retries");

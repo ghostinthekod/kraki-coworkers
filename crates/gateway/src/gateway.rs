@@ -43,13 +43,15 @@ pub fn check_call(claims: &RunClaims, tool: &str, args: &Value) -> Option<ToolRe
     if !claims.scope.tools().contains(&tool) {
         return Some(ToolResult::rejected(format!("`{tool}` is not available to this coworker")));
     }
-    if let Some(ch) = args.get("channel").and_then(Value::as_str) {
-        let ch = ch.trim_start_matches('#');
-        if offlimits::mattermost_channel(ch) {
+    if let Some(raw) = args.get("channel").and_then(Value::as_str) {
+        let ch = offlimits::channel_name(raw);
+        if offlimits::mattermost_channel(&ch) {
             return Some(ToolResult::rejected(offlimits::refusal("The channel", &format!("#{ch}"))));
         }
-        if !claims.scope.mattermost_channels.iter().any(|c| c == ch) {
-            return Some(ToolResult::rejected(format!("#{ch} is outside this coworker's channels")));
+        if !claims.scope.mattermost_channels.iter().any(|c| *c == ch) {
+            // Name the channels it may read, so the model can retry with the exact name.
+            let allowed: Vec<String> = claims.scope.mattermost_channels.iter().map(|c| format!("#{c}")).collect();
+            return Some(ToolResult::rejected(format!("#{ch} is not one of this coworker's channels; it may read {}", allowed.join(", "))));
         }
     }
     if let Some(p) = args.get("project").and_then(Value::as_str) {
@@ -61,6 +63,26 @@ pub fn check_call(claims: &RunClaims, tool: &str, args: &Value) -> Option<ToolRe
         }
     }
     None
+}
+
+/// A tool as this run may use it: `read_channel` takes only the exact names of the coworker's
+/// channels, so the model picks one instead of guessing the spelling from the question.
+fn narrow(mut t: coworker_core::mcp::ToolDef, claims: &RunClaims) -> coworker_core::mcp::ToolDef {
+    if t.name == "read_channel" && !claims.scope.mattermost_channels.is_empty() {
+        let names = &claims.scope.mattermost_channels;
+        t.input_schema["properties"]["channel"]["enum"] = json!(names);
+        t.input_schema["properties"]["channel"]["description"] = json!(format!("The channel's exact name; one of: {}", names.join(", ")));
+    }
+    t
+}
+
+/// The model's arguments in the systems' own form: a channel written "#Team Labs" becomes
+/// "team-labs" before any check or call.
+pub fn tidy_args(mut args: Value) -> Value {
+    if let Some(ch) = args.get("channel").and_then(Value::as_str) {
+        args["channel"] = json!(offlimits::channel_name(ch));
+    }
+    args
 }
 
 /// After the call: mark stale sources, and apply the audience rule (ADR 0001): private content
@@ -123,14 +145,14 @@ pub async fn handle(State(state): State<AppState>, headers: HeaderMap, Json(req)
             let mut tools = Vec::new();
             for s in SYSTEMS {
                 if allowed.iter().any(|t| system_of(t) == Some(s)) {
-                    tools.extend(list_server_tools(&state, s, &token).await.into_iter().filter(|t| allowed.contains(&t.name.as_str())));
+                    tools.extend(list_server_tools(&state, s, &token).await.into_iter().filter(|t| allowed.contains(&t.name.as_str())).map(|t| narrow(t, &claims)));
                 }
             }
             mcp::ok(&req.id, json!({ "tools": tools }))
         }
         "tools/call" => {
             let name = req.params["name"].as_str().unwrap_or_default().to_string();
-            let args = req.params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let args = tidy_args(req.params.get("arguments").cloned().unwrap_or_else(|| json!({})));
             let started = std::time::Instant::now();
             // One span per call, under the agent's execute_tool span (P2-06).
             let span = tracing::info_span!("gateway tool call", otel.name = %format!("gateway {name}"), otel.kind = "server");
@@ -255,6 +277,18 @@ mod tests {
         assert!(check_call(&c, "query_tickets", &json!({ "project": "finance" })).is_some());
         assert!(check_call(&c, "read_channel", &json!({ "channel": "eng-all" })).is_none());
         assert!(check_call(&c, "who_owns", &json!({ "service": "billing" })).is_none());
+    }
+
+    #[test]
+    fn channel_names_are_tidied_and_refusals_name_the_allowed_channels() {
+        assert_eq!(tidy_args(json!({ "channel": "#Eng All", "limit": 1 })), json!({ "channel": "eng-all", "limit": 1 }));
+        assert_eq!(offlimits::channel_name("~team-labs-prototyping"), "team-labs-prototyping");
+        let c = claims("eng-all");
+        assert!(check_call(&c, "read_channel", &tidy_args(json!({ "channel": "#Eng All" }))).is_none());
+        let refused = check_call(&c, "read_channel", &json!({ "channel": "teams-labs" })).unwrap();
+        assert!(matches!(&refused.outcome, Outcome::Rejected(r) if r.contains("it may read #eng-all")));
+        // Off limits stays off limits whatever the spelling.
+        assert!(matches!(check_call(&c, "read_channel", &tidy_args(json!({ "channel": "#Payroll" }))).unwrap().outcome, Outcome::Rejected(r) if r.contains("off limits")));
     }
 
     #[test]

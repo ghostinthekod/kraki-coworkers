@@ -153,7 +153,7 @@ impl Mattermost {
 
     async fn read_channel(&self, claims: &RunClaims, args: Value) -> ToolResult {
         let name = match arg_str(&args, "channel") {
-            Ok(c) => c.trim_start_matches('#').to_string(),
+            Ok(c) => offlimits::channel_name(&c),
             Err(e) => return e,
         };
         if offlimits::mattermost_channel(&name) {
@@ -176,18 +176,34 @@ impl Mattermost {
                 return ToolResult::rejected(format!("{username} is not a member of #{name}, so I can't read it for them"));
             }
         }
-        let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(30).min(100);
-        let posts = match self.http.get(&format!("/api/v4/channels/{cid}/posts?per_page={limit}"), &[]).await {
+        let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(30).clamp(1, 100) as usize;
+        // Replies come in the same list as top-level posts, newest first. Fetch a wider page than
+        // asked for, so `limit: 1` still finds the newest top-level post when the very newest
+        // post is a reply in a thread.
+        let page = (limit * 10).clamp(50, 200);
+        let posts = match self.http.get(&format!("/api/v4/channels/{cid}/posts?per_page={page}"), &[]).await {
             Ok(v) => v,
             Err(e) => return ToolResult::rejected(format!("Mattermost error: {}", e.message)),
         };
         let mut items = Vec::new();
+        let mut names: std::collections::HashMap<String, String> = std::collections::HashMap::new();
         for id in posts["order"].as_array().cloned().unwrap_or_default() {
-            let p = &posts["posts"][id.as_str().unwrap_or_default()];
-            if p["root_id"].as_str().is_some_and(|r| !r.is_empty()) {
-                continue; // root posts only; threads come with read_thread later
+            if items.len() >= limit {
+                break;
             }
-            items.push(json!({ "message": p["message"], "at_ms": p["create_at"], "user_id": p["user_id"] }));
+            let p = &posts["posts"][id.as_str().unwrap_or_default()];
+            if p["root_id"].as_str().is_some_and(|r| !r.is_empty()) || p["type"].as_str().is_some_and(|t| !t.is_empty()) {
+                continue; // top-level posts only (replies stay in their threads); no system messages
+            }
+            let uid = p["user_id"].as_str().unwrap_or_default().to_string();
+            if !names.contains_key(&uid) {
+                let (name, _) = self.username(&uid).await.unwrap_or_default();
+                names.insert(uid.clone(), name);
+            }
+            // Replies: Mattermost's own count when it gives one, else those in the fetched page.
+            let in_page = posts["posts"].as_object().map(|m| m.values().filter(|r| r["root_id"] == p["id"]).count()).unwrap_or(0) as u64;
+            let replies = p["reply_count"].as_u64().unwrap_or(0).max(in_page);
+            items.push(json!({ "author": names[&uid], "message": p["message"], "posted": crate::utc_from_ms(p["create_at"].as_i64().unwrap_or(0)), "replies": replies }));
         }
         let source = Source {
             id: format!("mattermost:channel:{name}"),

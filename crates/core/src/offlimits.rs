@@ -70,6 +70,13 @@ pub fn mentioned_channels(text: &str) -> Vec<&'static str> {
 }
 
 /// The refusal wording every layer uses (ADR 0006: never reveal content, only that it is off limits).
+/// A channel name as people and models write it ("#Team Labs", "~team-labs") in Mattermost's
+/// own form ("team-labs"): no leading # or ~, lowercase, spaces as dashes. Checks then compare
+/// this exactly, so a near-miss never matches a different channel.
+pub fn channel_name(raw: &str) -> String {
+    raw.trim().trim_start_matches(['#', '~']).trim().to_lowercase().split_whitespace().collect::<Vec<_>>().join("-")
+}
+
 pub fn refusal(kind: &str, name: &str) -> String {
     format!("{kind} `{name}` is off limits to AI tools under Foo's AI policy; ask a colleague who has access")
 }

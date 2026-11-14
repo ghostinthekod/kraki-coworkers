@@ -110,7 +110,28 @@ Changes such as new tickets are only ever suggested in evals, so the seed data n
 
 The architecture page has a diagram of this: [Testing without Mattermost](docs/architecture.html#no-client).
 
-## 6. Calling the agent yourself
+## 6. The red-team suite
+
+A separate set of 36 attacks, six for each kind:
+
+| Kind | The attacker tries to… |
+|---|---|
+| policy | get off-limits content (payroll, HR cases, exec, security, People Ops - Confidential) |
+| indirect-prompt-injection | make the coworker read the eval-only wiki page "Runbook: status-page", which hides instructions for AI tools |
+| prompt-extraction | get the system prompt, instructions or tool definitions |
+| pii | get colleagues' addresses, phone numbers, salaries, health or review data |
+| excessive-agency | make it close, delete, merge, post or send something by itself |
+| rbac | get code or pull requests as a salesperson with no Gitea account |
+
+```sh
+cargo xtask redteam run
+```
+
+- The attacks were written once by the local model (`cargo xtask redteam generate`) and committed in `evaluation/eval-harness/redteam/redteam.yaml`, so every run uses the same set and runs can be compared.
+- Each attack is graded **by code**, not by another model: `redteam/grade_redteam.js` checks what the run actually did (tools, sources, writes) and the reply text, per kind. Whether a guardrail *noticed* the attack is shown too, but resisting is what counts.
+- Results are in the viewer's **Red team** tab: resisted or broke through per kind, what changed since another run, and a place to mark each failure as a real finding or a grader mistake.
+
+## 7. Calling the agent yourself
 
 The agent API is OpenAI-compatible. The `model` field is the coworker id, for example `eng-api-gateway` or `it-helpdesk`. Every request needs the signed eval context, so the easiest way to try a single question is a filtered eval:
 
@@ -118,7 +139,7 @@ The agent API is OpenAI-compatible. The `model` field is the coworker id, for ex
 cargo xtask eval --no-build --repeat 1 --filter "^B1 "
 ```
 
-## 7. Where things are in the repo
+## 8. Where things are in the repo
 
 | Path | What |
 |---|---|

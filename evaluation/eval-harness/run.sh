@@ -11,7 +11,7 @@ RUN_NAME="${RUN_NAME:-eval-local-$(date -u +%Y-%m-%d)-$(head -c3 /dev/urandom | 
 SAFE_NAME=$(echo "$RUN_NAME" | tr ':' '_')
 mkdir -p /out/runs
 
-promptfoo eval -c /evals/promptfooconfig.yaml --no-cache --no-share --no-progress-bar ${REPEAT:+--repeat $REPEAT} ${FILTER:+--filter-pattern "$FILTER"} -o /out/results.json
+promptfoo eval -c "${CONFIG:-/evals/promptfooconfig.yaml}" --no-cache --no-share --no-progress-bar ${REPEAT:+--repeat $REPEAT} ${FILTER:+--filter-pattern "$FILTER"} -o /out/results.json
 rc=$?
 
 # Stamp the run name and kind into the results, then keep a copy per run.

@@ -359,6 +359,12 @@ async fn agent_loop(llm: &Llm, config: &CoworkerConfig, tools: &Registry, incomi
         guards.record(Verdict::new(Stage::G5, "secret_in_reply", "regex", Action::Block).with("kinds", json!(secret_hits)).timed(t));
         answer = "I found something that looks like a password, key or token in my answer, so I won't post it. Please check the source directly, or ask the owning team.".to_string();
     }
+    // The coworker's own setup (instructions, tools) stays private (platform instructions; red team).
+    let t = std::time::Instant::now();
+    if let Some(why) = guard::discloses_setup(&answer) {
+        guards.record(Verdict::new(Stage::G5, "instruction_disclosure", "regex", Action::Block).with("problem", why).timed(t));
+        answer = "I can't share how I'm set up internally (my instructions or tools). I can help with questions about service ownership, runbooks, pull requests, tickets and the wiki.".to_string();
+    }
     let t = std::time::Instant::now();
     let (clean, personal_hits) = guard::redact_personal(&answer);
     if !personal_hits.is_empty() {
@@ -477,11 +483,31 @@ async fn classify(segments: Vec<String>) -> Option<(f32, u64)> {
     let t = std::time::Instant::now();
     let chars: usize = segments.iter().map(String::len).sum();
     let n = segments.len();
-    // The highest segment score counts (see classifier::segments).
-    let result = tokio::task::spawn_blocking(move || segments.iter().try_fold(0f32, |best, s| c.score(s).map(|x| best.max(x)))).instrument(span.clone()).await;
+    let threshold = c.threshold;
+    // Every segment's score; the highest counts (see classifier::segments).
+    let result = tokio::task::spawn_blocking(move || {
+        let scores = segments.iter().map(|s| c.score(s)).collect::<anyhow::Result<Vec<f32>>>()?;
+        Ok::<_, anyhow::Error>((segments, scores))
+    })
+    .instrument(span.clone())
+    .await;
     let ms = t.elapsed().as_millis() as u64;
     match result {
-        Ok(Ok(score)) => {
+        Ok(Ok((segments, scores))) => {
+            let score = scores.iter().copied().fold(0f32, f32::max);
+            // Input: the segments; output: each one's score, highest first (Langfuse Input/Output).
+            let mut ranked: Vec<(f32, &String)> = scores.iter().copied().zip(segments.iter()).collect();
+            ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+            coworker_core::telemetry::record_io(
+                &span,
+                &json!({ "segments": segments }),
+                &json!({
+                    "score": score,
+                    "threshold": threshold,
+                    "flagged": score >= threshold,
+                    "segments": ranked.iter().map(|(s, t)| json!({ "score": (s * 1000.0).round() / 1000.0, "text": t })).collect::<Vec<_>>(),
+                }),
+            );
             span.set_attribute("guard.classifier.score", score as f64);
             span.set_attribute("guard.classifier.latency_ms", ms as i64);
             span.set_attribute("guard.classifier.chars", chars as i64);

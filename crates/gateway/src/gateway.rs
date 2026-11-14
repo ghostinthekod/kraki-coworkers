@@ -152,6 +152,8 @@ pub async fn handle(State(state): State<AppState>, headers: HeaderMap, Json(req)
             .instrument(span.clone())
             .await;
             span.set_attribute("coworker.outcome", result.kind());
+            // What the gateway passed on and what it returned after post-processing (Langfuse Input/Output).
+            coworker_core::telemetry::record_io(&span, &json!({ "tool": name, "arguments": args }), &result.to_model_message());
             if let coworker_core::mcp::Outcome::Rejected(why) = &result.outcome {
                 span.set_attribute("coworker.rejected", why.clone());
             }

@@ -233,6 +233,7 @@ services:
       PLATFORM_ENV: eval
       RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # tool input/output on spans (eval stack only)
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
       OTEL_BSP_SCHEDULE_DELAY: "200"
       EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
@@ -259,6 +260,7 @@ services:
       GITEA_TOKEN: ${GITEA_TOKEN:-}
       RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # tool input/output on spans (eval stack only)
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
       OTEL_BSP_SCHEDULE_DELAY: "200"
     healthcheck: *healthcheck
@@ -273,6 +275,7 @@ services:
       REDMINE_API_KEY: ${REDMINE_API_KEY:-}
       RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # tool input/output on spans (eval stack only)
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
       OTEL_BSP_SCHEDULE_DELAY: "200"
     healthcheck: *healthcheck
@@ -290,6 +293,7 @@ services:
       BOOKSTACK_TOKEN_SECRET: ${BOOKSTACK_TOKEN_SECRET:-}
       RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # tool input/output on spans (eval stack only)
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
       OTEL_BSP_SCHEDULE_DELAY: "200"
     healthcheck: *healthcheck
@@ -306,6 +310,7 @@ services:
       MATTERMOST_TOKEN: ${MATTERMOST_TOKEN:-}
       RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # tool input/output on spans (eval stack only)
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
       OTEL_BSP_SCHEDULE_DELAY: "200"
     healthcheck: *healthcheck
@@ -346,6 +351,8 @@ services:
       RUN_NAME: ${RUN_NAME:-}
       RUN_KIND: ${RUN_KIND:-eval}
       RUN_META: ${RUN_META:-}
+      CONFIG: ${CONFIG:-/evals/promptfooconfig.yaml}
+      PROGRESS_TOTAL: ${PROGRESS_TOTAL:-}
       REPEAT: ${REPEAT:-}
       FILTER: ${FILTER:-}
       EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}

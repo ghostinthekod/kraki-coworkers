@@ -103,8 +103,11 @@ async fn handle(State(state): State<AppState>, headers: HeaderMap, Json(req): Js
             let _ = span.set_parent(coworker_core::telemetry::parent_from(tp));
             span.set_attribute("coworker.system", system.name());
             span.set_attribute("coworker.tool", name.to_string());
+            let input = json!({ "tool": name, "arguments": args.clone(), "requester": claims.sub });
             let result = system.call(&claims, name, args).instrument(span.clone()).await;
             span.set_attribute("coworker.outcome", result.kind());
+            // Arguments and the raw result, before the gateway's post-processing (Langfuse Input/Output).
+            coworker_core::telemetry::record_io(&span, &input, &result.to_model_message());
             tracing::info!(system = system.name(), tool = name, requester = ?claims.sub, coworker = %claims.act, outcome = result.kind(), "tool call");
             mcp::ok(&req.id, result.to_mcp())
         }

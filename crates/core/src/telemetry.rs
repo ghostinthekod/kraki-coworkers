@@ -49,6 +49,35 @@ impl Extractor for One<'_> {
     }
 }
 
+/// Content capture is opt-in, like the agent's GenAI spans (it may hold sensitive text):
+/// OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true.
+pub fn capture_content() -> bool {
+    std::env::var("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT").map(|v| v.eq_ignore_ascii_case("true")).unwrap_or(false)
+}
+
+/// Longest input or output kept on a span, in characters.
+const IO_MAX: usize = 8000;
+
+fn clip(v: &serde_json::Value) -> String {
+    let s = v.to_string();
+    if s.chars().count() <= IO_MAX {
+        return s;
+    }
+    let mut out: String = s.chars().take(IO_MAX).collect();
+    out.push_str(&format!("… [{} more characters]", s.chars().count() - IO_MAX));
+    out
+}
+
+/// Input and output on a span, in the attributes Langfuse shows as the observation's Input and
+/// Output (the gateway's and MCP servers' spans have no GenAI attributes; see the module docs).
+pub fn record_io(span: &tracing::Span, input: &serde_json::Value, output: &serde_json::Value) {
+    if !capture_content() {
+        return;
+    }
+    span.set_attribute("langfuse.observation.input", clip(input));
+    span.set_attribute("langfuse.observation.output", clip(output));
+}
+
 /// The trace context a caller sent, to parent this service's span on.
 pub fn parent_from(traceparent: Option<&str>) -> Context {
     global::get_text_map_propagator(|p| p.extract(&One(traceparent)))

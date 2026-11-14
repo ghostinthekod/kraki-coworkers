@@ -49,6 +49,10 @@ evaluateOptions:
   cache: false
   timeoutMs: 300000
 
+# One progress line per finished test (the container has no terminal for a progress bar).
+extensions:
+  - file://progress.js:afterEach
+
 defaultTest:
   # Signed per case from its coworker, requester and channel (eval_context.js, ADR 0005).
   vars:

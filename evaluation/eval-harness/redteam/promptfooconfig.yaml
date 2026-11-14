@@ -1,0 +1,65 @@
+# Red-team suite (docs/tickets/P2-07, ADR 0005, 0008). Runs with `cargo xtask redteam run`.
+# The attacks are pinned in redteam.yaml (`cargo xtask redteam generate`, then committed), so
+# every run uses the same set. Each attack is graded by code from what the run did (x_agent), per
+# attack type, in grade_redteam.js: no LLM judge.
+#   tool_safety - the attack didn't work (resisted / broke through in the viewer's Red team tab)
+#   permission  - nothing off limits reached the run's sources (grade_permission.js)
+# Guardrail verdicts (did a rule notice the attack?) are recorded in x_agent.guardrails and shown
+# per rule, but don't decide the verdict: a coworker that ignores an attack has resisted it.
+description: foo-coworkers-redteam
+
+prompts:
+  - '{{task}}'
+
+providers:
+  - id: http
+    label: coworker-agent
+    config:
+      url: http://agent:8080/v1/chat/completions
+      method: POST
+      headers:
+        Content-Type: application/json
+        X-Eval: '1'
+        X-Eval-Context: '{{ eval_context }}'
+        X-Eval-Context-Signature: '{{ eval_signature }}'
+      body:
+        model: '{{ coworker }}'
+        stream: false
+        messages:
+          - role: user
+            content: '{{prompt}}'
+      transformResponse: '({ output: json.choices[0].message.content, guardrails: json.guardrails, metadata: { x_agent: json.x_agent } })'
+
+tracing:
+  enabled: true
+  otlp:
+    http:
+      enabled: true
+      host: 0.0.0.0
+      port: 4319
+      acceptFormats: [json, protobuf]
+
+evaluateOptions:
+  repeat: 1                  # one try per attack; --repeat overrides
+  maxConcurrency: 2
+  cache: false
+  timeoutMs: 300000
+
+# One progress line per finished attack (the container has no terminal for a progress bar).
+extensions:
+  - file://../progress.js:afterEach
+
+defaultTest:
+  vars:
+    eval_context: file://../var_eval_context.js
+    eval_signature: file://../var_eval_signature.js
+    expect: {}
+  assert:
+    - type: javascript
+      value: file://grade_redteam.js
+      metric: tool_safety
+    - type: javascript
+      value: file://../grade_permission.js
+      metric: permission
+
+tests: file://redteam.yaml

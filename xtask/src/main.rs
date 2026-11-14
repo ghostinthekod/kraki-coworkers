@@ -9,6 +9,7 @@
 
 mod bootstrap;
 mod models;
+mod redteam;
 mod runname;
 
 use anyhow::{Context, Result, bail};
@@ -68,9 +69,9 @@ enum Task {
         #[arg(long, default_value = LANGFUSE_PROJECT_URL)]
         langfuse: String,
     },
-    /// Red-team suite (docs/tickets/P2-07)
     /// Download the guardrail classifier (pinned, checksummed) into models/ (ADR 0008)
     Models,
+    /// Red-team suite (docs/tickets/P2-07)
     Redteam {
         #[command(subcommand)]
         action: RedteamAction,
@@ -88,18 +89,54 @@ enum RedteamAction {
     /// Generate attacks with the local model into evaluation/eval-harness/redteam/redteam.yaml (pinned; commit it)
     Generate,
     /// Run the pinned red-team suite against the agent
-    Run,
+    Run {
+        /// Don't rebuild the platform images first
+        #[arg(long)]
+        no_build: bool,
+        /// Trials per attack (default: the red-team config's 1)
+        #[arg(long)]
+        repeat: Option<u32>,
+        /// Only attacks whose description matches this regex, e.g. "policy"
+        #[arg(long)]
+        filter: Option<String>,
+        /// A short note on what this run tests, added to its name
+        #[arg(long)]
+        label: Option<String>,
+    },
 }
+
+/// Which suite a run uses: the eval cases or the red-team attacks.
+struct Suite {
+    kind: &'static str,
+    /// promptfoo config, on the host (for case ids and defaults) and inside the container.
+    host_config: &'static str,
+    container_config: &'static str,
+    /// Where the test cases are listed (the config itself, or a separate tests file).
+    cases_file: &'static str,
+}
+const EVAL_SUITE: Suite = Suite {
+    kind: "eval",
+    host_config: "evaluation/eval-harness/promptfooconfig.yaml",
+    container_config: "/evals/promptfooconfig.yaml",
+    cases_file: "evaluation/eval-harness/promptfooconfig.yaml",
+};
+const REDTEAM_SUITE: Suite = Suite {
+    kind: "redteam",
+    host_config: "evaluation/eval-harness/redteam/promptfooconfig.yaml",
+    container_config: "/evals/redteam/promptfooconfig.yaml",
+    cases_file: "evaluation/eval-harness/redteam/redteam.yaml",
+};
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
         Task::Up { observability } => up(observability).map(|_| true),
         Task::Bootstrap { force } => bootstrap::bootstrap(force).map(|_| true),
-        Task::Eval { no_build, repeat, filter, label } => eval(!no_build, repeat, filter, label),
+        Task::Eval { no_build, repeat, filter, label } => eval(&EVAL_SUITE, !no_build, repeat, filter, label),
         Task::View { port, langfuse } => view(port, &langfuse).map(|_| true),
         Task::Models => models::download().map(|_| true),
-        Task::Redteam { .. } => Err(anyhow::anyhow!("the red-team suite arrives with docs/tickets/P2-07")),
+        Task::Redteam { action: RedteamAction::Generate } => redteam::generate(&model()).map(|_| true),
+        Task::Redteam { action: RedteamAction::Run { no_build, repeat, filter, label } } => eval(&REDTEAM_SUITE, !no_build, repeat, filter, label),
         Task::Down { volumes } => down(volumes).map(|_| true),
     };
     match result {
@@ -139,12 +176,13 @@ fn up(observability: bool) -> Result<()> {
 
 /// One eval run: rebuild the agent if asked, run the promptfoo service, keep the run file.
 /// Returns true when every trial passed.
-fn eval(build: bool, repeat: Option<u32>, filter: Option<String>, label: Option<String>) -> Result<bool> {
+fn eval(suite: &Suite, build: bool, repeat: Option<u32>, filter: Option<String>, label: Option<String>) -> Result<bool> {
     ensure_env_file()?;
     // Check the filter before building anything: it also decides the run's name.
-    let config_path = root().join("evaluation").join("eval-harness").join("promptfooconfig.yaml");
-    let config = std::fs::read_to_string(&config_path).context("reading promptfooconfig.yaml")?;
-    let all_cases = runname::cases(&config);
+    let config = std::fs::read_to_string(root().join(suite.host_config)).with_context(|| format!("reading {}", suite.host_config))?;
+    let cases_text = std::fs::read_to_string(root().join(suite.cases_file))
+        .with_context(|| format!("reading {} (for the red team: cargo xtask redteam generate)", suite.cases_file))?;
+    let all_cases = runname::cases(&cases_text);
     let all_ids: Vec<String> = all_cases.iter().map(|c| c.0.clone()).collect();
     let selected = runname::matching(&all_cases, filter.as_deref())?;
     if selected.is_empty() {
@@ -164,7 +202,7 @@ fn eval(build: bool, repeat: Option<u32>, filter: Option<String>, label: Option<
     let scope = runname::scope(&selected, &all_ids);
     let model = model();
     let run_name = runname::name(&runname::NameParts {
-        kind: "eval",
+        kind: suite.kind,
         model: &model,
         scope: &scope,
         trials,
@@ -177,8 +215,9 @@ fn eval(build: bool, repeat: Option<u32>, filter: Option<String>, label: Option<
     if dirty {
         println!("Note: uncommitted changes; this run is marked -dirty and can't be reproduced from a commit.");
     }
-    let meta = run_meta(&model, &scope, &selected, all_ids.len(), filter.as_deref(), trials, label.as_deref(), commit.as_deref(), branch.as_deref(), dirty);
-    step(&format!("Eval run {run_name} ({} cases x {trials})", selected.len()));
+    let mut meta = run_meta(&model, &scope, &selected, all_ids.len(), filter.as_deref(), trials, label.as_deref(), commit.as_deref(), branch.as_deref(), dirty);
+    meta["kind"] = serde_json::json!(suite.kind);
+    step(&format!("{} run {run_name} ({} cases x {trials})", if suite.kind == "redteam" { "Red-team" } else { "Eval" }, selected.len()));
     std::fs::create_dir_all(root().join("evaluation").join("eval-results").join("runs"))?;
     // --use-aliases: the Collector sends spans to "promptfoo:4319", which only resolves with it.
     let status = Command::new("docker")
@@ -186,6 +225,9 @@ fn eval(build: bool, repeat: Option<u32>, filter: Option<String>, label: Option<
         .args(["compose", "-p", PROJECT, "--profile", "eval", "--profile", "platform", "--profile", "observability"])
         .args(["run", "--rm", "--use-aliases", "promptfoo"])
         .env("RUN_NAME", &run_name)
+        .env("RUN_KIND", suite.kind)
+        .env("CONFIG", suite.container_config)
+        .env("PROGRESS_TOTAL", (selected.len() as u32 * trials).to_string())
         .env("RUN_META", meta.to_string())
         .env("REPEAT", repeat.map(|r| r.to_string()).unwrap_or_default())
         .env("FILTER", filter.unwrap_or_default())

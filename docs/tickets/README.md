@@ -40,7 +40,7 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 | [P2-04](P2-04-grounding-freshness.md) | Grounding, freshness and claim–action checks (G5) | P2-01, P1-09 | done |
 | [P2-05](P2-05-rate-limits.md) | Rate limits and budgets (G1) | P2-01 | done |
 | [P2-06](P2-06-guardrail-reporting.md) | Guardrail reporting and promptfoo assertions | P2-02, P2-03, P2-04 | doing |
-| [P2-07](P2-07-red-team.md) | Red-team suite | P2-06, P0-07 | todo |
+| [P2-07](P2-07-red-team.md) | Red-team suite | P2-06, P0-07 | done |
 
 ## Phase 3: Mattermost integration
 

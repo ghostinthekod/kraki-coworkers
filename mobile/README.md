@@ -13,6 +13,7 @@ A small Flutter app for chatting with the coworker bot `@kraki`. It's a thin Mat
   - its ✅ (`white_check_mark`), or ⏳ being removed, ends it.
 
   After every (re)connect the app fetches `GET /api/v4/channels/{dm}/posts?since=<newest seen>` so nothing is missed.
+- **Deleting a chat** is done by swiping it left, long-pressing it in the list, or with ⋮ → Delete chat. After a confirmation it calls `DELETE /api/v4/posts/{root}`, which deletes the whole thread in Mattermost.
 - **Answers are Markdown** with source links, rendered with `flutter_markdown_plus`. Tapping a link opens it with `url_launcher`.
 
 Push notifications, file uploads, the `/kraki` setup commands and Keycloak login are out of scope.

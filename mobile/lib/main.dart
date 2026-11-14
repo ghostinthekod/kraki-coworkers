@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api/session_store.dart';
 import 'screens/chats_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/theme.dart';
 import 'state/app_state.dart';
 
 void main() {
@@ -20,18 +21,16 @@ class FooChatApp extends StatelessWidget {
     return MaterialApp(
       title: 'Kraki',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF1E6FD9)),
-      darkTheme: ThemeData(
-        colorSchemeSeed: const Color(0xFF1E6FD9),
-        brightness: Brightness.dark,
-      ),
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
       home: ListenableBuilder(
         listenable: state,
         builder: (context, _) {
           final session = state.session;
           return switch (state.status) {
-            AuthStatus.starting =>
-              const Scaffold(body: Center(child: CircularProgressIndicator())),
+            AuthStatus.starting => const Scaffold(
+                body: Center(child: KrakiAvatar(size: 88)),
+              ),
             AuthStatus.signedIn when session != null =>
               ChatsScreen(app: state, session: session),
             _ => LoginScreen(app: state),

@@ -52,6 +52,14 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 | [P3-04](P3-04-thread-context.md) | Thread context from Mattermost | P3-03 | done |
 | [P3-05](P3-05-audit-log.md) | Audit log and refused-attempt alerts | P3-03 | todo |
 
+## Phase 3.2: Progress while a coworker works
+
+| Ticket | Title | Depends on | Status |
+|---|---|---|---|
+| [P3.2-01](P3.2-01-progress-events.md) | Progress events from the worker | P3-03, P4-03 | todo |
+| [P3.2-02](P3.2-02-progress-in-mattermost.md) | Show progress in Mattermost | P3.2-01 | todo |
+| [P3.2-03](P3.2-03-progress-in-the-app.md) | Show progress in the mobile app | P3.2-02 | todo |
+
 ## Phase 4: Config and setup
 
 | Ticket | Title | Depends on | Status |

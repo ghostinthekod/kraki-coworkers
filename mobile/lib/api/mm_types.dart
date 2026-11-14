@@ -46,6 +46,59 @@ class MmReaction {
       emojiName == other.emojiName;
 }
 
+/// A button on an interactive message (`props.attachments[].actions[]`). Mattermost keeps the
+/// integration URL on the server; a client only sends the action id back.
+class MmAction {
+  const MmAction({required this.id, required this.name, this.style = ''});
+
+  final String id;
+  final String name;
+
+  /// `primary`, `danger`, `good` or empty.
+  final String style;
+
+  factory MmAction.fromJson(Map<String, dynamic> json) => MmAction(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? '',
+        style: json['style'] as String? ?? '',
+      );
+}
+
+/// A message attachment: optional text around the post, and buttons.
+class MmAttachment {
+  const MmAttachment({
+    this.pretext = '',
+    this.title = '',
+    this.text = '',
+    this.actions = const [],
+  });
+
+  final String pretext;
+  final String title;
+  final String text;
+  final List<MmAction> actions;
+
+  bool get isEmpty =>
+      pretext.isEmpty && title.isEmpty && text.isEmpty && actions.isEmpty;
+
+  factory MmAttachment.fromJson(Map<String, dynamic> json) {
+    final rawActions = json['actions'];
+    return MmAttachment(
+      pretext: json['pretext'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      text: json['text'] as String? ?? '',
+      actions: rawActions is List
+          ? rawActions
+              .whereType<Map<String, dynamic>>()
+              .map(MmAction.fromJson)
+              // Only buttons; select menus aren't supported.
+              .where((a) => a.id.isNotEmpty && a.name.isNotEmpty)
+              .toList(growable: false)
+          : const [],
+    );
+  }
+}
+
 class MmPost {
   const MmPost({
     required this.id,
@@ -58,6 +111,7 @@ class MmPost {
     this.updateAt = 0,
     this.deleteAt = 0,
     this.reactions = const [],
+    this.attachments = const [],
   });
 
   final String id;
@@ -77,6 +131,9 @@ class MmPost {
   final int deleteAt;
   final List<MmReaction> reactions;
 
+  /// `props.attachments`: e.g. a draft ticket with Approve / Reject buttons.
+  final List<MmAttachment> attachments;
+
   bool get isRoot => rootId.isEmpty;
   bool get isSystem => type.startsWith('system_');
   bool get isDeleted => deleteAt > 0;
@@ -88,6 +145,9 @@ class MmPost {
     final metadata = json['metadata'];
     final rawReactions =
         metadata is Map<String, dynamic> ? metadata['reactions'] : null;
+    final props = json['props'];
+    final rawAttachments =
+        props is Map<String, dynamic> ? props['attachments'] : null;
     return MmPost(
       id: json['id'] as String? ?? '',
       channelId: json['channel_id'] as String? ?? '',
@@ -104,6 +164,13 @@ class MmPost {
               .map(MmReaction.fromJson)
               .toList(growable: false)
           : const [],
+      attachments: rawAttachments is List
+          ? rawAttachments
+              .whereType<Map<String, dynamic>>()
+              .map(MmAttachment.fromJson)
+              .where((a) => !a.isEmpty)
+              .toList(growable: false)
+          : const [],
     );
   }
 
@@ -118,6 +185,7 @@ class MmPost {
         updateAt: updateAt,
         deleteAt: deleteAt,
         reactions: List.unmodifiable(reactions),
+        attachments: attachments,
       );
 
   /// True when [userId] has put [emoji] on this post.

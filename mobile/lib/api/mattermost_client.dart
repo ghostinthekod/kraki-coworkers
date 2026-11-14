@@ -121,6 +121,19 @@ class MattermostClient {
     return MmPost.fromJson(_json(response));
   }
 
+  /// `DELETE /api/v4/posts/{id}`. Deleting a thread's root post deletes the
+  /// whole thread in Mattermost, replies included.
+  Future<void> deletePost(String postId) async {
+    await _send('DELETE', '/posts/$postId');
+  }
+
+  /// `POST /api/v4/posts/{postId}/actions/{actionId}`: a button click on an
+  /// interactive message. Mattermost calls the integration as the signed-in
+  /// user, so the integration decides who may approve, not the app.
+  Future<void> doPostAction(String postId, String actionId) async {
+    await _send('POST', '/posts/$postId/actions/$actionId', body: const {});
+  }
+
   /// `ws(s)://<site>/api/v4/websocket`.
   Uri get websocketUrl => baseUrl.replace(
         scheme: baseUrl.scheme == 'https' ? 'wss' : 'ws',

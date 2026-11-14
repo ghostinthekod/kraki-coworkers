@@ -8,6 +8,7 @@ class Message {
     required this.fromKraki,
     required this.createdAt,
     this.thinking = false,
+    this.attachments = const [],
   });
 
   final String id;
@@ -19,6 +20,9 @@ class Message {
 
   /// Kraki has put ⏳ on this post and not yet ✅: an answer is on its way.
   final bool thinking;
+
+  /// Extra text and buttons (e.g. Approve / Reject on a draft ticket).
+  final List<MmAttachment> attachments;
 
   /// The posts of the thread rooted at [rootId], oldest first. System
   /// messages and deleted posts are left out.
@@ -44,6 +48,7 @@ class Message {
           fromKraki: p.userId == krakiId,
           createdAt: DateTime.fromMillisecondsSinceEpoch(p.createAt),
           thinking: isKrakiThinkingOn(p, krakiId),
+          attachments: p.attachments,
         ),
     ];
   }

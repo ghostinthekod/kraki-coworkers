@@ -95,6 +95,22 @@ class KrakiSession extends ChangeNotifier {
     return post;
   }
 
+  /// Clicks a button on an interactive message. The integration usually
+  /// answers by editing the post (e.g. "Approved by …"), which arrives as a
+  /// `post_edited` event; reload the post too in case that event is missed.
+  Future<void> clickAction(String postId, String actionId) async {
+    await client.doPostAction(postId, actionId);
+    final rootId = _posts[postId]?.threadId;
+    if (rootId != null) await loadThread(rootId);
+  }
+
+  /// Deletes a chat: its root post, which takes the whole thread with it.
+  Future<void> deleteChat(String rootId) async {
+    await client.deletePost(rootId);
+    _posts.removeWhere((id, p) => id == rootId || p.rootId == rootId);
+    _notify();
+  }
+
   @visibleForTesting
   void applyEvent(MmEvent event) {
     switch (event.event) {
@@ -108,7 +124,11 @@ class KrakiSession extends ChangeNotifier {
         }
       case 'post_deleted':
         final post = event.post;
-        if (post != null && _posts.remove(post.id) != null) _notify();
+        if (post == null) return;
+        // A deleted root takes its thread with it (e.g. deleted on another device).
+        final before = _posts.length;
+        _posts.removeWhere((id, p) => id == post.id || (post.isRoot && p.rootId == post.id));
+        if (_posts.length != before) _notify();
       case 'reaction_added' || 'reaction_removed':
         final reaction = event.reaction;
         final post = reaction == null ? null : _posts[reaction.postId];

@@ -146,6 +146,29 @@ If the spike fails on look, size or publishing, fall back to the **hand-built D2
 - Is the walkthrough usable on a phone width? Not documented.
 - Should the D2 sequence diagrams later be generated from the LikeC4 model (`likec4 gen d2`) so there is one source of truth, or is the duplication fine for now?
 
+## 5b. Spike result (2026-11-14)
+
+Built in about an hour: `docs/explainer/model.c4` (3 element views, one 9-step walkthrough, links to 7 ADRs, 2 pages and 3 code files), built with `likec4@1.61.0` in a `node:22` container into `docs/explainer/dist/index.html`, then clicked through in a browser. How to build: `docs/explainer/README.md`.
+
+| Check | Result |
+|---|---|
+| Model valid | Yes, first try (`likec4 validate`). |
+| One file | Yes: `index.html`, 4.0 MB (1.2 MB gzipped), plus an identical `404.html`. The favicon was *not* inlined (the build says so) and isn't in `dist/`; cosmetic. |
+| Works offline | Yes: the browser loaded only the file itself, no other host. |
+| Click into a part | Yes: the big picture → building blocks → inside the gateway, with a back arrow. The "go inside" icon appears under a box once it is selected; a plain click on a box only selects it. |
+| Step-through | Yes, and better than the docs say: **Start ▶** on a dynamic view gives Stop / Previous / *n of 9* / Next, a Notes panel (Markdown rendered), the view zoomed on the current step and later steps greyed out. There's also a Sequence variant of the same view. |
+| Links to ADRs and code | Yes, in each box's details dialog (Links), opening in a new tab. Relative links resolve against the built page's URL: `../../adr/x.md` from `docs/explainer/dist/` reaches `docs/adr/x.md`. |
+| Light and dark | Yes, a toggle; the default follows the system. |
+| Phone width | Usable: compact toolbar; the walkthrough and its notes read well; whole-diagram views are tiny until you zoom. |
+| Look | LikeC4's own look (blue and grey boxes, system fonts), not our palette. Not tuned in the spike. |
+
+**Surprises:**
+- Inside a container the CLI uses a Graphviz binary by default (`--use-dot` is on in containers) and fails with "unflatten not found"; `--no-use-dot` fixes it. Without a source path it reported "no views found"; passing the folder fixed it.
+- The **Share** button only offers embed code for a script that the single-file build doesn't include, with a "localhost URL" warning. Harmless, but it may confuse a reader; hiding it was not tried.
+- Publishing the 4 MB file as a page was **not tried**.
+
+**Verdict [inference]:** the recommendation holds. LikeC4 gives drill-down, a real step-through with notes, and links, with almost no code of our own. Next: model the remaining parts and two more walkthroughs (setup with `/kraki create`; a refused question that ends in an alert), tune the colours to our palette, link the explainer and `architecture.html` both ways, and add a build step to `cargo xtask`.
+
 ## 6. Sources
 
 - D2: [interactive](https://d2lang.com/tour/interactive), [composition](https://d2lang.com/tour/composition), [linking](https://d2lang.com/tour/linking), [layers](https://d2lang.com/tour/layers), [export formats for compositions](https://d2lang.com/tour/composition-formats), [exports](https://d2lang.com/tour/exports), [themes](https://d2lang.com/tour/themes), [docs source](https://github.com/terrastruct/d2-docs), [releases](https://github.com/terrastruct/d2/releases), [LICENSE](https://github.com/terrastruct/d2/blob/master/LICENSE.txt)

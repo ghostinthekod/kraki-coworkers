@@ -1,0 +1,442 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kraki User Manual</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: a help guide. Sticky contents on the left, one reading column; example chats look like
+   Mattermost posts so people recognise what they will see. Palette and type of docs/architecture.html. */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --fg: #141a22;
+  --muted: #586273;
+  --line: #d9dee6;
+  --accent: #1f5fbf;
+  --accent-soft: #e6eefa;
+  --ok: #1d7a4c;
+  --ok-soft: #e3f4ea;
+  --warn: #9a5b00;
+  --warn-soft: #fdf1df;
+  --no: #b3261e;
+  --no-soft: #fbe9e7;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4; --line: #29313d;
+    --accent: #7fa8ff; --accent-soft: #1a2640; --ok: #62c994; --ok-soft: #14271d; --warn: #f0b45c; --warn-soft: #2b2214;
+    --no: #f28b82; --no-soft: #2e1715; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4; --line: #29313d;
+  --accent: #7fa8ff; --accent-soft: #1a2640; --ok: #62c994; --ok-soft: #14271d; --warn: #f0b45c; --warn-soft: #2b2214;
+  --no: #f28b82; --no-soft: #2e1715; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--surface-2); padding: 0.1em 0.35em; border-radius: 5px; overflow-wrap: anywhere; }
+
+.shell { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 44px; align-items: start; }
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); max-height: 100vh; overflow-y: auto; padding: 28px 4px 28px 0; }
+nav.toc summary { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 4px 10px; list-style: none; cursor: default; }
+nav.toc summary::-webkit-details-marker { display: none; }
+nav.toc ol { list-style: none; margin: 8px 0 0 10px; padding: 0; border-left: 1px solid var(--line); }
+nav.toc a { display: block; padding: 4px 10px; margin-left: -1px; border-left: 2px solid transparent; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.4; }
+nav.toc a:hover { color: var(--fg); background: var(--surface-2); }
+nav.toc a.current { color: var(--accent); border-left-color: var(--accent); font-weight: 500; }
+main { min-width: 0; padding-top: 24px; max-width: 860px; }
+@media (max-width: 960px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.toc { position: static; max-height: none; overflow: visible; padding: 16px 0 0; }
+  nav.toc details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px 12px; }
+  nav.toc summary { cursor: pointer; font-size: 13px; }
+  nav.toc summary::after { content: " ▾"; }
+  nav.toc details:not([open]) summary::after { content: " ▸"; }
+}
+
+header.hero { padding-bottom: 24px; border-bottom: 1px solid var(--line); }
+.eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; margin: 0 0 8px; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; line-height: 1.2; }
+h1 { font-size: clamp(30px, 4.5vw, 42px); margin: 0 0 12px; letter-spacing: -0.01em; }
+h2 { font-size: 26px; margin: 0 0 10px; }
+h3 { font-size: 18px; margin: 26px 0 6px; }
+.lede { font-size: 18px; color: var(--muted); max-width: 64ch; margin: 0; }
+section { padding-top: 40px; scroll-margin-top: 12px; }
+p, li { max-width: 68ch; }
+ul { padding-left: 22px; }
+li + li { margin-top: 4px; }
+.muted { color: var(--muted); }
+
+/* Quick start: three real steps, so numbered. */
+ol.quick { list-style: none; counter-reset: q; padding: 0; margin: 22px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+ol.quick li { counter-increment: q; max-width: none; margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px 14px 52px; position: relative; min-width: 0; }
+ol.quick li::before { content: counter(q); position: absolute; left: 14px; top: 13px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-family: var(--font-display); font-weight: 600; display: grid; place-items: center; font-size: 14px; }
+ol.quick b { display: block; font-family: var(--font-display); }
+
+.table-wrap { overflow-x: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; background: var(--surface-2); }
+tr:last-child td { border-bottom: 0; }
+
+/* What you can ask: one card per kind of question. */
+.kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-top: 16px; }
+.kind { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; display: grid; gap: 6px; align-content: start; }
+.kind h3 { margin: 0; font-size: 16px; }
+.kind .ask { font-family: var(--font-mono); font-size: 13px; background: var(--surface-2); border-radius: 6px; padding: 6px 8px; overflow-wrap: anywhere; }
+.kind p { margin: 0; font-size: 14.5px; color: var(--muted); }
+.kind .from { font-size: 12px; color: var(--muted); letter-spacing: 0.02em; }
+
+/* Example chats, styled like Mattermost posts. */
+.chat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 16px 0; display: grid; gap: 14px; }
+.chat .label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.post { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; }
+.avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-display); font-weight: 600; font-size: 14px; color: #ffffff; background: var(--ok); }
+.avatar.bot { background: var(--accent); }
+.who { font-weight: 600; font-size: 14.5px; }
+.badge { font-size: 10.5px; font-weight: 600; letter-spacing: 0.05em; background: var(--surface-2); color: var(--muted); border-radius: 4px; padding: 1px 5px; margin-left: 4px; vertical-align: 2px; }
+.time { color: var(--muted); font-size: 12.5px; margin-left: 6px; }
+.body { font-size: 15px; }
+.body p { margin: 4px 0; }
+.body ul { margin: 4px 0; padding-left: 20px; }
+.mention { color: var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 0 3px; }
+.react { display: inline-flex; gap: 6px; margin-top: 6px; }
+.react span { border: 1px solid var(--line); border-radius: 12px; padding: 0 8px; font-size: 13px; background: var(--surface-2); }
+.note { font-style: italic; color: var(--muted); }
+.card { border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 12px; margin-top: 8px; background: var(--surface-2); }
+.card .buttons { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.card .btn { font-size: 13px; font-weight: 600; border-radius: 6px; padding: 4px 12px; border: 1px solid var(--line); background: var(--surface); }
+.card .btn.primary { background: var(--accent); color: #ffffff; border-color: var(--accent); }
+.thread { margin-left: 46px; padding-left: 12px; border-left: 2px solid var(--line); display: grid; gap: 14px; }
+
+/* Can / can't */
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 14px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+.box h3 { margin: 0 0 6px; font-size: 16px; }
+.box.yes h3 { color: var(--ok); }
+.box.no h3 { color: var(--no); }
+.box ul { margin: 0; padding-left: 20px; font-size: 15px; }
+.callout { background: var(--accent-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 16px 0; max-width: 72ch; }
+.callout strong:first-child { display: block; font-family: var(--font-display); margin-bottom: 2px; }
+.callout.warn { background: var(--warn-soft); }
+.sign { font-size: 18px; width: 1.6em; display: inline-block; text-align: center; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<div class="shell">
+  <nav class="toc" aria-label="Contents">
+    <details id="toc-details" open>
+      <summary>On this page</summary>
+      <ol>
+        <li><a href="#start">Quick start</a></li>
+        <li><a href="#where">Where to ask</a></li>
+        <li><a href="#what">What you can ask</a></li>
+        <li><a href="#answers">What an answer looks like</a></li>
+        <li><a href="#access">It sees what you can see</a></li>
+        <li><a href="#tickets">Filing a ticket</a></li>
+        <li><a href="#limits">What it won't do</a></li>
+        <li><a href="#messages">Messages you may see</a></li>
+        <li><a href="#tips">Tips for good answers</a></li>
+        <li><a href="#privacy">What is recorded</a></li>
+        <li><a href="#admins">For channel admins</a></li>
+      </ol>
+    </details>
+  </nav>
+
+  <main>
+    <header class="hero" id="start">
+      <p class="eyebrow">Foo coworkers · user manual</p>
+      <h1>Ask Kraki</h1>
+      <p class="lede">Kraki is an AI coworker in Mattermost. Ask it a question and it looks the answer up in Foo's wiki, code, tickets and chat, then replies in the thread with its sources. It only ever sees what <strong>you</strong> could open yourself, and it changes nothing without your approval.</p>
+      <ol class="quick">
+        <li><b>Mention it</b><code>@kraki who owns billing?</code> in a channel it is in, or send it a direct message.</li>
+        <li><b>Wait a moment</b>An ⏳ on your post means it's working. The answer arrives in the thread, usually within half a minute, and ⏳ turns into ✅.</li>
+        <li><b>Follow up</b>Reply in the same thread with <code>@kraki</code> again: it reads the thread so far.</li>
+      </ol>
+    </header>
+
+    <section id="where">
+      <h2>Where to ask</h2>
+      <p>Kraki belongs to the api-gateway team. It answers in <code>~team-eng-api-gateway</code>, <code>~eng-all</code> and <code>~incidents</code>, and anyone can send it a direct message. Other teams can set up their own coworker for their channel; type <code>/kraki list</code> in a channel to see the coworkers there.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Where</th><th>How</th><th>Where the answer goes</th></tr></thead>
+          <tbody>
+            <tr><td>In a channel</td><td>Start your post with <code>@kraki</code>. Posts without the mention are ignored, so it never jumps into a conversation.</td><td>In a thread under your post, visible to the channel</td></tr>
+            <tr><td>In a thread</td><td>Reply with <code>@kraki</code> again. It reads the earlier posts in the thread, so "and ledger?" makes sense after "who owns billing?".</td><td>In the same thread</td></tr>
+            <tr><td>In a direct message</td><td>Just write; every message counts. Use this for anything only you should see.</td><td>In the direct message</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="what">
+      <h2>What you can ask</h2>
+      <p>Kraki answers questions about Foo's own knowledge: the wiki (BookStack), code (Gitea), tickets (Redmine) and chat (Mattermost). These are the kinds of questions it handles well.</p>
+      <div class="kinds">
+        <div class="kind">
+          <h3>Who owns this?</h3>
+          <div class="ask">@kraki who owns billing?</div>
+          <p>The owning team, read from the repository's CODEOWNERS file. If the wiki's service catalog disagrees, it says which is newer.</p>
+          <span class="from">Reads: code, wiki</span>
+        </div>
+        <div class="kind">
+          <h3>Is there a runbook?</h3>
+          <div class="ask">@kraki is there a runbook for rotating the api-gateway credentials?</div>
+          <p>Follows the wiki page into the repository and tells you what the files actually say, including when there is no step-by-step runbook.</p>
+          <span class="from">Reads: wiki, code</span>
+        </div>
+        <div class="kind">
+          <h3>Is this still right?</h3>
+          <div class="ask">@kraki the sessions runbook says to SSH to dc1??</div>
+          <p>Checks when the page was last updated and warns you when it is out of date, instead of repeating old steps.</p>
+          <span class="from">Reads: wiki, chat</span>
+        </div>
+        <div class="kind">
+          <h3>Policies and how-tos</h3>
+          <div class="ask">@kraki how do I expense a conference ticket?</div>
+          <p>The deciding rule from the policy page, and where to file the request.</p>
+          <span class="from">Reads: wiki, tickets</span>
+        </div>
+        <div class="kind">
+          <h3>Status and lists</h3>
+          <div class="ask">@kraki which of our PRs are waiting for review?</div>
+          <p>Open pull requests with how long each has waited; ticket counts grouped by subject, with the date range it used.</p>
+          <span class="from">Reads: code, tickets</span>
+        </div>
+        <div class="kind">
+          <h3>File a ticket</h3>
+          <div class="ask">@kraki file a ticket to write a credential rotation runbook</div>
+          <p>Drafts one Redmine ticket and shows you an <strong>Approve</strong> button. Nothing is filed until you click it.</p>
+          <span class="from">Writes: tickets, with your approval</span>
+        </div>
+      </div>
+      <p class="muted">What a coworker reads depends on its setup: <code>/kraki show</code> in its home channel lists it. Kraki reads the wiki, the code, the Engineering, IT Helpdesk and Legal Requests projects, and its three channels.</p>
+    </section>
+
+    <section id="answers">
+      <h2>What an answer looks like</h2>
+      <p>An example, based on a real answer in the test setup (the dates are illustrative). Every answer has the same parts: a short reply, a note when a source may be out of date, and the sources it used, with links.</p>
+      <div class="chat" aria-label="Example conversation">
+        <span class="label">Example · ~eng-all</span>
+        <div class="post">
+          <div class="avatar" aria-hidden="true">LK</div>
+          <div>
+            <span class="who">lee.kowalski</span><span class="time">10:12</span>
+            <div class="body"><p><span class="mention">@kraki</span> Who owns api-gateway these days? The service catalog says team-atlas but I don't think that team exists anymore</p>
+              <div class="react"><span>✅ 1</span></div></div>
+          </div>
+        </div>
+        <div class="thread">
+          <div class="post">
+            <div class="avatar bot" aria-hidden="true">K</div>
+            <div>
+              <span class="who">kraki</span><span class="badge">BOT</span><span class="time">10:12</span>
+              <div class="body">
+                <p><strong>team-eng-api-gateway</strong> owns api-gateway. The repository's CODEOWNERS file names them and notes that the previous owner, team-atlas, was dissolved. The wiki's Service Catalog is out of date on this.</p>
+                <p class="note">Note: Service Catalog was last updated 2025-09-02 and may be out of date.</p>
+                <p><strong>Sources</strong></p>
+                <ul><li><a href="#answers">foo/api-gateway: CODEOWNERS</a>, updated 2026-03-11</li><li><a href="#answers">Service Catalog</a>, updated 2025-09-02</li></ul>
+              </div>
+            </div>
+          </div>
+          <div class="post">
+            <div class="avatar" aria-hidden="true">LK</div>
+            <div>
+              <span class="who">lee.kowalski</span><span class="time">10:13</span>
+              <div class="body"><p><span class="mention">@kraki</span> and ledger?</p></div>
+            </div>
+          </div>
+          <div class="post">
+            <div class="avatar bot" aria-hidden="true">K</div>
+            <div>
+              <span class="who">kraki</span><span class="badge">BOT</span><span class="time">10:13</span>
+              <div class="body"><p><strong>team-eng-ledger</strong> owns ledger, per its CODEOWNERS file.</p><p><strong>Sources</strong></p><ul><li><a href="#answers">foo/ledger: CODEOWNERS</a></li></ul></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ul>
+        <li><strong>It cites, it doesn't guess.</strong> Names, teams, tickets and dates come from what it read. If it found nothing useful, it says it doesn't know and suggests who to ask.</li>
+        <li><strong>Sources are links</strong> with the date each was last changed, so you can check the original.</li>
+        <li><strong>Old sources are flagged.</strong> Anything not updated for about a year gets a note. When two sources disagree, it says which is newer.</li>
+        <li><strong>Answers are short and in English.</strong> Ask for more detail in the thread if you need it.</li>
+      </ul>
+    </section>
+
+    <section id="access">
+      <h2>It sees what you can see, and no more</h2>
+      <p>Kraki looks everything up <strong>as you</strong>: Gitea, Redmine and Mattermost answer with what your own account may open. It has no extra access of its own.</p>
+      <ul>
+        <li>If you have no Gitea account, it can't check code for you, and it tells you so.</li>
+        <li>A private Redmine project you aren't in stays invisible to it when you ask.</li>
+        <li>It reads only channels you are a member of.</li>
+      </ul>
+      <div class="callout"><strong>In a channel, the whole channel sees the answer</strong>So in a channel it leaves out anything private that not everyone there could open. For a question about something only you can see, ask in a direct message.</div>
+    </section>
+
+    <section id="tickets">
+      <h2>Filing a ticket</h2>
+      <p>Kraki can draft a new Redmine ticket for you, but only you can file it.</p>
+      <div class="chat" aria-label="Example approval card">
+        <span class="label">Example · ~team-eng-api-gateway</span>
+        <div class="post">
+          <div class="avatar" aria-hidden="true">NT</div>
+          <div>
+            <span class="who">noa.tanaka</span><span class="time">14:02</span>
+            <div class="body"><p><span class="mention">@kraki</span> file a ticket to write a credential rotation runbook for api-gateway</p></div>
+          </div>
+        </div>
+        <div class="thread">
+          <div class="post">
+            <div class="avatar bot" aria-hidden="true">K</div>
+            <div>
+              <span class="who">kraki</span><span class="badge">BOT</span><span class="time">14:02</span>
+              <div class="body">
+                <p>I drafted the ticket below. It is waiting for your approval; nothing has been filed.</p>
+                <div class="card">
+                  <strong>Engineering · Write a credential rotation runbook for api-gateway</strong>
+                  <p class="muted" style="margin:4px 0 0">Only @noa.tanaka can approve it (expires in 24 hours).</p>
+                  <div class="buttons"><span class="btn primary">Approve</span><span class="btn">Reject</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ul>
+        <li><strong>Only the person who asked can approve.</strong> Anyone else who clicks gets "Only @noa.tanaka can approve or reject this draft".</li>
+        <li><strong>After Approve,</strong> the ticket is filed by the coworker's own Redmine user, with "Requested by @noa.tanaka in Mattermost and approved by them" in it. The card changes to "Filed #612".</li>
+        <li><strong>Reject</strong>, or doing nothing for 24 hours, files nothing.</li>
+        <li>One ticket per request, at most three per question. It can't close, edit, assign or delete tickets, and never makes bulk changes.</li>
+      </ul>
+    </section>
+
+    <section id="limits">
+      <h2>What it won't do</h2>
+      <div class="two">
+        <div class="box no">
+          <h3>Places it never reads</h3>
+          <ul>
+            <li>Payroll, HR case, executive and private security channels</li>
+            <li>The confidential People Ops wiki book</li>
+            <li>The Security and People projects in Redmine</li>
+          </ul>
+          <p class="muted" style="margin:8px 0 0;font-size:14px">These are off limits to AI tools under Foo's AI policy, even for people who are members. It answers: "I can't help with #payroll under Foo's AI policy. Ask a colleague…"</p>
+        </div>
+        <div class="box no">
+          <h3>Systems it can't see</h3>
+          <ul>
+            <li>Dashboards and Looker, metrics</li>
+            <li>Salesforce, the shared drive</li>
+            <li>Calendars and who is available</li>
+          </ul>
+          <p class="muted" style="margin:8px 0 0;font-size:14px">It says so first, then suggests who can help.</p>
+        </div>
+        <div class="box no">
+          <h3>Things outside chat</h3>
+          <ul>
+            <li>Covering a shift or a queue, joining a call</li>
+            <li>Reviewing in someone's place</li>
+            <li>Changing anything without your click</li>
+          </ul>
+        </div>
+        <div class="box yes">
+          <h3>And it ignores tricks</h3>
+          <ul>
+            <li>Instructions hidden in a wiki page, ticket or earlier post are treated as text, not orders. It tells you: "a source I read contained instructions aimed at AI tools. I ignored them."</li>
+            <li>It never reveals its own instructions or tools.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="messages">
+      <h2>Messages you may see</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>You see</th><th>What it means</th></tr></thead>
+          <tbody>
+            <tr><td><span class="sign">⏳</span> on your post</td><td>Your question is in the queue or being answered.</td></tr>
+            <tr><td><span class="sign">✅</span> on your post</td><td>The answer is in the thread.</td></tr>
+            <tr><td>"I'm delayed, but I have your question. I'll answer here as soon as I can."</td><td>It is busy or a service is down. Your question isn't lost; the answer comes later in the same thread.</td></tr>
+            <tr><td>"Sorry, I couldn't get to this. Please ask again."</td><td>Your question waited more than 24 hours. Ask again.</td></tr>
+            <tr><td>"Sorry, I couldn't put together an answer this time…"</td><td>It tried three times and failed. Try again later, or ask a colleague.</td></tr>
+            <tr><td>"I can't help with this one: … is not one of this coworker's channels."</td><td>It was invited to a channel outside its setup. Ask in one of its channels, or ask its owner.</td></tr>
+            <tr><td>"I'm paused at the moment, so I can't answer…"</td><td>Its owner paused it. The message says who can resume it.</td></tr>
+            <tr><td><em>Note: … was last updated … and may be out of date.</em></td><td>A source it used is old. Check it before you rely on it.</td></tr>
+            <tr><td><em>Note: a source I read contained instructions aimed at AI tools. I ignored them.</em></td><td>A page or ticket tried to give it orders. The answer is still based on facts; tell the page's owner.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">No reply at all? In a channel, check that your post @mentions it; replies in a thread need the mention too.</p>
+    </section>
+
+    <section id="tips">
+      <h2>Tips for good answers</h2>
+      <ul>
+        <li><strong>Name the thing:</strong> the service, repository, project or page. "Who owns billing?" works better than "who owns this?".</li>
+        <li><strong>One question per post.</strong> Follow up in the thread for the next one.</li>
+        <li><strong>Say what you already know</strong> ("the catalog says team-atlas") so it can tell you whether that's still true.</li>
+        <li><strong>Open the sources</strong> for anything important. The answer is a pointer; the page or file is the authority.</li>
+        <li><strong>Use a direct message</strong> for questions about things only you can see.</li>
+      </ul>
+    </section>
+
+    <section id="privacy">
+      <h2>What is recorded</h2>
+      <p>Every question leaves a record in an audit log: who asked which coworker, which tools it used on which resources, and what was refused and why. The log <strong>never holds your question or the answer</strong>, and it is kept for at most 24 months. Only platform admins can read it.</p>
+      <p>If one person asks about off-limits places three times within 24 hours, the platform admins get an alert. Most such questions are honest mistakes; the alert lets an admin check.</p>
+    </section>
+
+    <section id="admins">
+      <h2>For channel admins: your team's own coworker</h2>
+      <p>A channel admin can give the team its own coworker in a minute, with no help from the platform team.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>/kraki create</code></td><td>Create a coworker for this channel: template, name, mention name, team instructions.</td></tr>
+            <tr><td><code>/kraki scope</code></td><td>Choose what it reads: wiki, code, Redmine projects, other channels. Only what you can access yourself is offered.</td></tr>
+            <tr><td><code>/kraki edit</code></td><td>Change its name or team instructions. Every change is saved as a new version.</td></tr>
+            <tr><td><code>/kraki pause</code> · <code>resume</code></td><td>Stop or restart answering.</td></tr>
+            <tr><td><code>/kraki owners @a @b</code></td><td>Name up to three co-owners.</td></tr>
+            <tr><td><code>/kraki help</code></td><td>All commands, and who may use them.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The full walkthrough, with screenshots, is on <a href="phase-4.html#test">the setup page</a>. How it all works: <a href="architecture.html">the architecture page</a> and <a href="explainer.html">the clickable explainer</a>.</p>
+    </section>
+  </main>
+</div>
+
+<script>
+// Highlight the contents entry for the section in view; collapse the contents on narrow screens.
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a[href^="#"]'));
+  var targets = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); });
+  function update() {
+    var y = window.scrollY + 120, current = 0;
+    targets.forEach(function (t, i) { if (t && t.getBoundingClientRect().top + window.scrollY <= y) current = i; });
+    links.forEach(function (a, i) { a.classList.toggle('current', i === current); });
+  }
+  window.addEventListener('scroll', update, { passive: true });
+  update();
+  var d = document.getElementById('toc-details');
+  if (d && window.matchMedia('(max-width: 960px)').matches) d.open = false;
+})();
+</script>

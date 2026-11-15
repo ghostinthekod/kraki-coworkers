@@ -137,6 +137,39 @@ dialog#viewer::backdrop { background: rgba(0, 0, 0, 0.5); }
 .vhint { position: absolute; left: 50%; bottom: max(12px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); font-size: 12px; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; pointer-events: none; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 html { scroll-behavior: smooth; }
+/* Tool explorer (#tools-calls): pick a tool, see its calls as a sequence diagram. */
+.tx { margin: 20px 0 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px 18px; }
+.tx-tabs { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 14px; }
+.tx-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tx-group > span { font-size: 12px; color: var(--muted); margin-right: 2px; }
+.tx-tab { font: 12px var(--font-mono); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.tx-tab:hover { border-color: var(--accent); }
+.tx-tab.internal { border-style: dashed; color: var(--muted); }
+.tx-tab[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.tx-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tx-panel { display: none; }
+.tx-panel.on { display: block; }
+.tx-panel h4 { margin: 0 0 4px; font: 600 15px var(--font-mono); }
+.tx-panel p { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+.tx-panel .scroll { overflow-x: auto; }
+.tx-panel svg { display: block; width: 100%; min-width: 714px; max-width: 840px; height: auto; margin: 0 auto; }
+.tx svg text { font-family: var(--font-body); font-size: 12.5px; fill: var(--fg); }
+.tx svg .mono { font-family: var(--font-mono); font-size: 11.5px; }
+.tx svg .why { fill: var(--muted); font-size: 11.5px; }
+.tx svg .cond { fill: var(--accent); font-size: 11.5px; font-weight: 600; }
+.tx svg .lane { fill: var(--accent-soft); stroke: var(--accent); }
+.tx svg .lane.sys { fill: var(--surface-2); stroke: var(--muted); }
+.tx svg .life { stroke: var(--line); stroke-dasharray: 4 4; }
+.tx svg .msg { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.tx svg .msg.back { stroke-dasharray: 5 4; }
+.tx svg .note { fill: var(--surface-2); stroke: var(--line); }
+.tx svg .note.local { fill: var(--ok-soft); stroke: var(--ok); }
+.tx svg .head { fill: var(--muted); }
+@media print {
+  .tx-tabs { display: none; }
+  .tx-panel { display: block; break-inside: avoid; margin-bottom: 18px; }
+}
+.tx-caption { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
 </style>
 
 <!-- docs-tabs -->
@@ -354,7 +387,11 @@ html { scroll-behavior: smooth; }
       </figure>
 
       <h3 id="tools-list">The tools</h3>
-      <p>Tools are shaped around the questions people ask, not around each system's API. There is no "call any API" tool, so a model that is tricked can still only do these few things.</p>
+      <p>The gateway and the MCP servers speak the same protocol, but they offer different lists. The gateway has <strong>no tools of its own</strong>: it shows the agent the four servers' tools merged into one list, cut down to what this coworker's scope allows. A call to the gateway goes on, under the <strong>same tool name and with the same run token</strong>, to the one server that serves it. The servers also have a few <strong>internal tools</strong> that only the gateway itself can call; the agent never sees them.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/tool-map-light.svg" width="907" height="814" style="max-width: 907px; min-width: 771px" alt="Tool map: the agent calls the gateway; the gateway's tool list has four groups that follow the coworker's scope (wiki, Gitea, Redmine projects, channels); each group goes to one MCP server (mcp-bookstack, mcp-gitea, mcp-redmine with the internal create_ticket, mcp-mattermost with the internal whois, channel_info and get_post); each server reaches one Foo system, as the reader account, with Sudo or Switch-User for the asker, or after a membership check."><img class="d-dark" src="diagrams/tool-map-dark.svg" width="907" height="814" style="max-width: 907px; min-width: 771px" alt="Tool map: the agent calls the gateway; the gateway's tool list has four groups that follow the coworker's scope (wiki, Gitea, Redmine projects, channels); each group goes to one MCP server (mcp-bookstack, mcp-gitea, mcp-redmine with the internal create_ticket, mcp-mattermost with the internal whois, channel_info and get_post); each server reaches one Foo system, as the reader account, with Sudo or Switch-User for the asker, or after a membership check."></div>
+        <figcaption>One gateway tool = one server tool of the same name. What changes on the way is the checking: the gateway decides whether the call may happen (scope, off-limits list, audience), and the server knows how to make it in its system, as the person asking.</figcaption>
+      </figure>
       <div class="table-wrap"><table>
         <thead><tr><th>Tool</th><th>MCP server</th><th>What it does</th><th>Runs as</th></tr></thead>
         <tbody>
@@ -362,16 +399,36 @@ html { scroll-behavior: smooth; }
           <tr><td><code>find_runbook</code></td><td>Gitea</td><td>A service's runbook: returns <code>docs/runbook.md</code> and <code>docs/credentials.md</code> in full with their last-changed dates, and says to search the wiki next if there is none.</td><td>the asker</td></tr>
           <tr><td><code>list_repo_files</code></td><td>Gitea</td><td>Files in a repo folder, each one citable as a source.</td><td>the asker</td></tr>
           <tr><td><code>read_repo_file</code></td><td>Gitea</td><td>One file's content and when it last changed.</td><td>the asker</td></tr>
-          <tr><td><code>list_prs</code></td><td>Gitea</td><td>Open pull requests with how many days each has been open, for one repo or all.</td><td>the asker</td></tr>
-          <tr><td><code>query_tickets</code></td><td>Redmine</td><td>Lists or counts tickets in the coworker's projects, filtered by status and subject; can group counts by subject, status, tracker, assignee or project. An empty recent window widens to all time and says so.</td><td>the asker</td></tr>
+          <tr><td><code>list_prs</code></td><td>Gitea</td><td>Pull requests with how many days each has been open, for one repo or all; <code>mine</code> gives the asker's own (created, review requested, assigned).</td><td>the asker</td></tr>
+          <tr><td><code>my_recent_work</code></td><td>Gitea</td><td>The asker's own recent pushes, pull requests and the repositories they were last active in ("what was I working on").</td><td>the asker</td></tr>
+          <tr><td><code>query_tickets</code></td><td>Redmine</td><td>Lists or counts tickets in the coworker's projects, filtered by status and subject, or the asker's own with <code>mine</code>; can group counts by subject, status, tracker, assignee or project. An empty recent window widens to all time and says so.</td><td>the asker</td></tr>
           <tr><td><code>read_ticket</code></td><td>Redmine</td><td>One ticket with its description and notes.</td><td>the asker</td></tr>
-          <tr><td><code>search_docs</code></td><td>BookStack</td><td>Searches the wiki. The top three pages come back with their content (up to 2,500 characters each, marked if cut off); the rest as previews with dates.</td><td>the team's reader account</td></tr>
-          <tr><td><code>read_doc</code></td><td>BookStack</td><td>One wiki page in full.</td><td>the team's reader account</td></tr>
-          <tr><td><code>read_channel</code></td><td>Mattermost</td><td>Recent messages of one of the coworker's channels, only if the asker is a member.</td><td>the bot, after a membership check</td></tr>
-          <tr><td><code>whois</code>, <code>channel_info</code></td><td>Mattermost</td><td>Internal, for the gateway only: a person's email (to issue the run token) and a channel's type and size (for the audience). A coworker's token can't call them.</td><td>platform key</td></tr>
+          <tr><td><code>propose_ticket</code></td><td>Redmine</td><td>Drafts one new ticket when the person asks for it. Files nothing: the person gets the draft with an Approve button.</td><td>the asker (to check they can see the project)</td></tr>
+          <tr><td><code>search_docs</code></td><td>BookStack</td><td>Searches the wiki. The top three pages come back with their content (up to 2,500 characters each, marked if cut off); the rest as previews with dates.</td><td>the Coworker reader account</td></tr>
+          <tr><td><code>read_doc</code></td><td>BookStack</td><td>One wiki page in full.</td><td>the Coworker reader account</td></tr>
+          <tr><td><code>read_channel</code></td><td>Mattermost</td><td>Recent messages of one of the coworker's channels, only if the asker is a member.</td><td>the platform, after a membership check</td></tr>
+          <tr><td><code>create_ticket</code></td><td>Redmine</td><td>Internal: files an approved draft, only after the asker clicked Approve.</td><td>the coworker's own Redmine user</td></tr>
+          <tr><td><code>whois</code>, <code>channel_info</code>, <code>get_post</code></td><td>Mattermost</td><td>Internal, for the run token service: a person's email (identity map), a channel's type and size (audience), and a post's author, channel and thread (who asked, where, the thread so far). A coworker's token can't call them.</td><td>platform key</td></tr>
         </tbody>
       </table></div>
-      <p>A coworker only sees the tools its setup allows. They follow from its scope (ADR 0007): wiki access gives <code>search_docs</code> and <code>read_doc</code>, Redmine projects give the ticket tools, and so on. The gateway's tool list is filtered with the same rule, so the model never sees a tool it may not call.</p>
+      <p>A coworker only sees the tools its setup allows. They follow from its scope (ADR 0007), and the gateway lists exactly these, so the model never sees a tool it may not call:</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>The coworker's scope has…</th><th>Tools the agent sees</th></tr></thead>
+        <tbody>
+          <tr><td>the wiki</td><td><code>search_docs</code>, <code>read_doc</code></td></tr>
+          <tr><td>Gitea</td><td><code>who_owns</code>, <code>find_runbook</code>, <code>list_repo_files</code>, <code>read_repo_file</code>, <code>list_prs</code>, <code>my_recent_work</code></td></tr>
+          <tr><td>at least one Redmine project</td><td><code>query_tickets</code>, <code>read_ticket</code>, and <code>propose_ticket</code> if drafting tickets is switched on</td></tr>
+          <tr><td>at least one channel</td><td><code>read_channel</code></td></tr>
+        </tbody>
+      </table></div>
+      <p>For example, Kraki has all four and sees up to 12 tools; the People Desk has only the wiki and its own channel and sees 3. The gateway also narrows each tool's inputs to the scope: <code>query_tickets</code> only offers the coworker's own Redmine projects.</p>
+
+      <h3 id="tools-calls">What each tool does in the system</h3>
+      <p>Tools are shaped around the questions people ask, not copied one-to-one from each system's API. One tool call often makes several API calls, and some of the work happens in the server itself. There is no "call any API" tool, so a model that is tricked can still only do these few things. The explorer below shows every tool’s calls as a sequence diagram.</p>
+      <p>Before any of these, the same steps run on every call: the server checks the run token again, maps the asker's email to their login in that system (looked up once, then kept), and sends the call <strong>as the asker</strong>: Gitea's <code>Sudo:</code> header, Redmine's <code>X-Redmine-Switch-User:</code>, a membership check in Mattermost. Afterwards it drops anything off limits and attaches a source record (link, last-changed date) for everything it returns.</p>
+      <div class="tx" id="tool-explorer"><noscript>The tool explorer needs JavaScript. The table under "The tools" lists every tool and what it does.</noscript></div>
+      <p class="tx-caption">Pick a tool to see its call from start to end: what the gateway checks, what the MCP server checks, and every API call it makes in its system, in order. Blue: a loop or a condition. Green: work the server does itself. Dashed tools are internal: only the gateway can call them, never the agent. Printed, the page shows all of them.</p>
+      <p>The trade-off: the model can't combine raw API calls to answer a question no tool was designed for. A new kind of question means a new tool, or a new option on one; that's how <code>mine</code> and <code>my_recent_work</code> were added when people asked about their own work.</p>
 
       <h3 id="tools-gateway">What the gateway checks</h3>
       <div class="table-wrap"><table>
@@ -1226,6 +1283,248 @@ html { scroll-behavior: smooth; }
     else if (e.key === '0') { fit(); e.preventDefault(); }
   });
   window.addEventListener('resize', function () { if (dlg.open) fit(); });
+})();
+</script>
+<script>
+// Tool explorer (#tools-calls): one sequence diagram per tool, drawn from the table below, so
+// all tools share one look and the page's light and dark colours. Keep TOOLS in step with
+// crates/mcp-servers/src/ (each tool's API calls, in order).
+(function () {
+  var root = document.getElementById('tool-explorer');
+  if (!root) return;
+  var SERVERS = {
+    gitea: { name: 'mcp-gitea', system: 'Gitea', as: 'Sudo: the asker’s Gitea login', short: 'Sudo: the asker' },
+    redmine: { name: 'mcp-redmine', system: 'Redmine', as: 'X-Redmine-Switch-User: the asker', short: 'Switch-User: the asker' },
+    bookstack: { name: 'mcp-bookstack', system: 'BookStack', as: 'the Coworker reader account (BookStack can’t act as another user)', short: 'the Coworker reader account' },
+    mattermost: { name: 'mcp-mattermost', system: 'Mattermost', as: 'the platform token, after checking the asker is a member', short: 'platform token + member check' }
+  };
+  // c: the API call, w: why, k: when it runs (a loop or a condition), local: work done in the
+  // server itself, caller: who calls an internal tool, as: overrides the server's "runs as".
+  var TOOLS = [
+    { id: 'who_owns', s: 'gitea', args: '{service: "api-gateway"}', what: 'Who owns a service, from the repository’s CODEOWNERS (the source of truth).',
+      calls: [
+        { c: 'GET /repos/foo/{service}/raw/CODEOWNERS', w: 'who owns it' },
+        { c: 'GET …/commits?path=CODEOWNERS&limit=1', w: 'when it last changed (for the stale warning)' },
+        { k: 'for each owner', c: 'GET /orgs/foo/teams/search?q={owner}', w: 'does the team still exist? (platform’s own access)' }],
+      ret: 'owners, notes, teams and their channels' },
+    { id: 'find_runbook', s: 'gitea', args: '{service: "billing"}', what: 'A service’s runbook and credentials docs, in full, from its repository.',
+      calls: [
+        { c: 'GET /repos/foo/{service}', w: 'does the repository exist?' },
+        { c: 'GET …/contents/docs', w: 'which docs are there?' },
+        { k: 'if it exists', c: 'GET …/raw/docs/runbook.md', w: 'the runbook in full' },
+        { k: 'if it exists', c: 'GET …/raw/docs/credentials.md', w: 'the credentials doc in full' },
+        { k: 'for each file', c: 'GET …/commits?path={file}&limit=1', w: 'when it last changed' }],
+      ret: 'the files, or "no runbook: search the wiki next"' },
+    { id: 'read_repo_file', s: 'gitea', args: '{repo, path}', what: 'One file’s content and when it last changed.',
+      calls: [
+        { c: 'GET /repos/foo/{repo}/raw/{path}', w: 'the content (first 6,000 characters)' },
+        { c: 'GET …/commits?path={path}&limit=1', w: 'when it last changed' }],
+      ret: 'the file' },
+    { id: 'list_repo_files', s: 'gitea', args: '{repo, path}', what: 'The files in a repository folder, each one citable as a source.',
+      calls: [{ c: 'GET /repos/foo/{repo}/contents/{path}', w: 'the folder listing' }],
+      ret: 'the files' },
+    { id: 'list_prs', s: 'gitea', args: '{repo?, state, mine?}', what: 'Pull requests and how long each has been open; mine: the asker’s own.',
+      calls: [
+        { k: 'one repository', c: 'GET /repos/foo/{repo}/pulls?state=…', w: 'that repository’s pull requests' },
+        { k: 'all, or mine', c: 'GET /repos/issues/search?type=pulls', w: '&created, &review_requested or &assigned for mine' }],
+      local: 'days open for each pull request',
+      ret: 'the pull requests' },
+    { id: 'my_recent_work', s: 'gitea', args: '{}', what: 'The asker’s own recent pushes and pull requests, and where they were active.',
+      calls: [
+        { c: 'GET /users/{login}/activities/feeds', w: 'the asker’s own activity' },
+        { k: 'only if the feed is empty', c: 'GET /repos/issues/search?type=pulls&created', w: 'the pull requests they opened' }],
+      local: 'newest first; the repositories they were last active in',
+      ret: 'recent work and repositories' },
+    { id: 'query_tickets', s: 'redmine', args: '{project?, status, subject_contains?, mine?, group_by?}', what: 'Lists or counts tickets in the coworker’s projects.',
+      calls: [
+        { k: 'each project in scope', c: 'GET /projects/{p}/issues.json?…', w: '100 per page, up to 500' },
+        { k: 'only if a recent window is empty', c: 'GET /projects/{p}/issues.json?…', w: 'the same, over all time (and it says so)' },
+        { k: 'cached', c: 'GET /projects.json', w: 'project names; off-limits check' }],
+      local: 'count and group_by: Redmine has no count API',
+      ret: 'totals, groups, the first tickets' },
+    { id: 'read_ticket', s: 'redmine', args: '{id}', what: 'One ticket with its description and notes.',
+      calls: [
+        { c: 'GET /issues/{id}.json?include=journals', w: 'the ticket and its notes' },
+        { k: 'cached', c: 'GET /projects.json', w: 'is its project off limits?' }],
+      ret: 'the ticket' },
+    { id: 'propose_ticket', s: 'redmine', args: '{project, subject, description}', what: 'Drafts one ticket when the person asks for it. Files nothing.',
+      calls: [{ c: 'GET /projects/{project}.json', w: 'can the asker see this project?' }],
+      local: 'a draft; the person gets it with an Approve button',
+      ret: 'the draft (nothing filed)' },
+    { id: 'create_ticket', s: 'redmine', internal: true, caller: 'Approve click (gateway)', as: 'the coworker’s own Redmine user', args: '{project, subject, description, requested_by}', what: 'Internal: files an approved draft, only after the asker clicked Approve.',
+      calls: [{ c: 'POST /issues.json', w: 'with "Requested by @asker"' }],
+      ret: 'the new ticket’s number' },
+    { id: 'search_docs', s: 'bookstack', args: '{query}', what: 'Searches the wiki; the top pages come back with their content.',
+      calls: [
+        { c: 'GET /api/search?query=…&count=10', w: 'matching pages with previews' },
+        { k: 'top 3 hits', c: 'GET /api/pages/{id}', w: 'full text, up to 2,500 characters' },
+        { k: 'cached', c: 'GET /api/books', w: 'which book each page is in' }],
+      local: 'drop pages in the off-limits book, even their titles',
+      ret: 'pages with previews and dates' },
+    { id: 'read_doc', s: 'bookstack', args: '{page_id}', what: 'One wiki page in full.',
+      calls: [
+        { c: 'GET /api/pages/{id}', w: 'the page' },
+        { k: 'cached', c: 'GET /api/books', w: 'is its book off limits?' }],
+      ret: 'the page' },
+    { id: 'read_channel', s: 'mattermost', args: '{channel}', what: 'Recent messages of one of the coworker’s channels, only if the asker is a member.',
+      calls: [
+        { c: 'GET /teams/name/{team}/channels/name/{channel}', w: 'the channel' },
+        { c: 'GET /users/username/{asker}', w: 'the asker' },
+        { c: 'GET /channels/{id}/members/{asker}', w: 'is the asker a member? If not: refused' },
+        { c: 'GET /channels/{id}/posts', w: 'the recent messages' }],
+      ret: 'the messages' },
+    { id: 'whois', s: 'mattermost', internal: true, caller: 'Run token service', as: 'the platform token', args: '{username}', what: 'Internal: the person’s email, which links their accounts in the other systems.',
+      calls: [{ c: 'GET /users/username/{username}', w: 'the user and their email' }],
+      ret: 'the email' },
+    { id: 'channel_info', s: 'mattermost', internal: true, caller: 'Run token service', as: 'the platform token', args: '{channel}', what: 'Internal: the channel’s type and size, for the audience rule.',
+      calls: [
+        { c: 'GET /teams/name/{team}/channels/name/{channel}', w: 'the channel and its type' },
+        { c: 'GET /channels/{id}/stats', w: 'how many members' }],
+      ret: 'type and member count' },
+    { id: 'get_post', s: 'mattermost', internal: true, caller: 'Run token service', as: 'the platform token', args: '{post_id}', what: 'Internal: who wrote a post, where, and the thread so far. The run token comes from this.',
+      calls: [
+        { c: 'GET /posts/{id}', w: 'the post' },
+        { c: 'GET /users/{id}', w: 'its author' },
+        { c: 'GET /channels/{id}', w: 'where it was posted' },
+        { k: 'a DM', c: 'GET /users/{id}', w: 'each member of the DM' },
+        { k: 'a reply', c: 'GET /posts/{root}/thread', w: 'the thread before it' }],
+      ret: 'author, channel, question, thread' }
+  ];
+
+  var NS = 'http://www.w3.org/2000/svg';
+  function el(name, attrs, text) {
+    var e = document.createElementNS(NS, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function draw(t) {
+    var srv = SERVERS[t.s];
+    var W = 840;
+    // Lanes: who calls, the gateway (not for internal tools: the caller is in the gateway), the
+    // MCP server, the system. The server-to-system gap is wide: that's where the API calls go.
+    var lanes = t.internal
+      ? [{ id: 'caller', label: t.caller, x: 120 }, { id: 'mcp', label: srv.name, x: 400 }, { id: 'sys', label: srv.system, x: 760, sys: true }]
+      : [{ id: 'caller', label: 'Agent', x: 60 }, { id: 'gw', label: 'Gateway', x: 230 }, { id: 'mcp', label: srv.name, x: 400 }, { id: 'sys', label: srv.system, x: 760, sys: true }];
+    var X = {};
+    lanes.forEach(function (l) { X[l.id] = l.x; });
+    var svg = el('svg', { viewBox: '0 0 ' + W + ' 100', role: 'img', 'aria-label': 'Sequence of the ' + t.id + ' tool call' });
+    var mid = 'tx-ar-' + t.id;
+    var defs = el('defs', {});
+    var m = el('marker', { id: mid, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
+    m.appendChild(el('path', { d: 'M1 1L9 5L1 9', fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.5 }));
+    defs.appendChild(m);
+    svg.appendChild(defs);
+    var body = el('g', {});
+    var y = 78;
+
+    function msg(from, to, label, opts) {
+      opts = opts || {};
+      var x1 = X[from], x2 = X[to], left = Math.min(x1, x2);
+      // A loop or a condition gets its own line above the call.
+      if (opts.cond) {
+        body.appendChild(el('text', { x: left + 10, y: y - 7, 'class': 'cond' }, opts.cond));
+        y += 16;
+      }
+      var line = el('line', { x1: x1 + (x2 > x1 ? 2 : -2), y1: y, x2: x2 + (x2 > x1 ? -4 : 4), y2: y, 'class': 'msg' + (opts.back ? ' back' : ''), 'marker-end': 'url(#' + mid + ')' });
+      body.appendChild(line);
+      var txt = el('text', { x: left + 10, y: y - 7, 'class': opts.mono ? 'mono' : '' });
+      txt.appendChild(el('tspan', {}, label));
+      body.appendChild(txt);
+      if (opts.why) body.appendChild(el('text', { x: left + 10, y: y + 16, 'class': 'why' }, opts.why));
+      y += opts.why ? 50 : 38;
+    }
+    function note(lane, lines, cls, width) {
+      var w = width || 250, x = X[lane] - 70;
+      var h = lines.length * 16 + 12;
+      body.appendChild(el('rect', { x: x, y: y - 12, width: w, height: h, rx: 6, 'class': 'note ' + (cls || '') }));
+      lines.forEach(function (s, i) { body.appendChild(el('text', { x: x + 10, y: y + 5 + i * 16, 'class': i ? 'why' : '' }, s)); });
+      y += h + 18;
+    }
+
+    if (t.internal) {
+      msg('caller', 'mcp', t.id, { mono: true, why: 'tools/call, with the gateway’s own token' });
+      note('mcp', ['only the gateway’s token may call this', 'runs as ' + (t.as || srv.short)], '', 330);
+    } else {
+      msg('caller', 'gw', t.id, { mono: true, why: 'tools/call + run token' });
+      note('gw', ['in scope? off limits?', 'refused here if not'], '', 150);
+      msg('gw', 'mcp', 'same call + token', {});
+      note('mcp', ['token checked again; the asker’s login', 'runs as ' + (t.as || srv.short)], '', 300);
+    }
+    t.calls.forEach(function (c) { msg('mcp', 'sys', c.c, { mono: true, cond: c.k, why: c.w }); });
+    if (t.local) note('mcp', ['in the server', t.local], 'local', 330);
+    if (t.internal) {
+      msg('mcp', 'caller', t.ret, { back: true });
+    } else {
+      msg('mcp', 'gw', 'result + sources', { back: true });
+      note('gw', ['stale marks, audience rule,', 'audit line'], '', 150);
+      msg('gw', 'caller', 'result, or a refusal', { back: true });
+    }
+
+    var H = y + 6;
+    lanes.forEach(function (l) {
+      svg.appendChild(el('line', { x1: l.x, y1: 46, x2: l.x, y2: H - 8, 'class': 'life' }));
+      var w = Math.max(110, l.label.length * 8 + 24);
+      svg.appendChild(el('rect', { x: l.x - w / 2, y: 10, width: w, height: 34, rx: 7, 'class': 'lane' + (l.sys ? ' sys' : '') }));
+      svg.appendChild(el('text', { x: l.x, y: 31.5, 'text-anchor': 'middle', 'font-weight': 600, 'font-size': 13 }, l.label));
+    });
+    svg.appendChild(body);
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    return svg;
+  }
+
+  var tabs = document.createElement('div');
+  tabs.className = 'tx-tabs';
+  tabs.setAttribute('role', 'tablist');
+  var panels = document.createElement('div');
+  var groups = {};
+  TOOLS.forEach(function (t, i) {
+    var srv = SERVERS[t.s];
+    if (!groups[t.s]) {
+      groups[t.s] = document.createElement('div');
+      groups[t.s].className = 'tx-group';
+      groups[t.s].appendChild(Object.assign(document.createElement('span'), { textContent: srv.system }));
+      tabs.appendChild(groups[t.s]);
+    }
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tx-tab' + (t.internal ? ' internal' : '');
+    b.textContent = t.id;
+    b.id = 'tx-tab-' + t.id;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-controls', 'tx-' + t.id);
+    groups[t.s].appendChild(b);
+    var p = document.createElement('div');
+    p.className = 'tx-panel';
+    p.id = 'tx-' + t.id;
+    p.setAttribute('role', 'tabpanel');
+    p.setAttribute('aria-labelledby', b.id);
+    p.innerHTML = '<h4></h4><p></p><div class="scroll"></div>';
+    p.querySelector('h4').textContent = t.id + (t.internal ? '  (internal)' : '');
+    p.querySelector('p').textContent = t.what + ' Returns: ' + t.ret + '. Runs as ' + (t.as || srv.as) + '.';
+    p.querySelector('.scroll').appendChild(draw(t));
+    panels.appendChild(p);
+    b.addEventListener('click', function () { select(i); });
+  });
+  function select(i) {
+    Array.prototype.forEach.call(tabs.querySelectorAll('.tx-tab'), function (b, j) { b.setAttribute('aria-selected', String(i === j)); b.tabIndex = i === j ? 0 : -1; });
+    Array.prototype.forEach.call(panels.children, function (p, j) { p.classList.toggle('on', i === j); });
+  }
+  tabs.addEventListener('keydown', function (e) {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    var all = Array.prototype.slice.call(tabs.querySelectorAll('.tx-tab'));
+    var i = all.indexOf(document.activeElement);
+    if (i < 0) return;
+    var n = (i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length;
+    select(n);
+    all[n].focus();
+    e.preventDefault();
+  });
+  root.innerHTML = '';
+  root.appendChild(tabs);
+  root.appendChild(panels);
+  select(0);
 })();
 </script>
 

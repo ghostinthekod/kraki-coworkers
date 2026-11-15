@@ -1,0 +1,37 @@
+direction: down
+
+agent: "Agent  (model loop, holds no keys)" {class: core}
+
+gw: "MCP gateway: the agent's only tool list, cut to the coworker's scope" {
+  class: group
+  wiki: "wiki in scope\nsearch_docs\nread_doc" {class: core}
+  code: "Gitea in scope\nwho_owns · find_runbook\nlist_repo_files · read_repo_file\nlist_prs · my_recent_work" {class: core}
+  tickets: "Redmine projects in scope\nquery_tickets · read_ticket\npropose_ticket" {class: core}
+  chat: "channels in scope\nread_channel" {class: core}
+}
+
+servers: "MCP servers: one system each, that system's key only" {
+  class: group
+  bs: "mcp-bookstack" {class: core}
+  gt: "mcp-gitea" {class: core}
+  rm: "mcp-redmine\n+ create_ticket (internal)" {class: core}
+  mm: "mcp-mattermost\n+ whois, channel_info,\nget_post (internal)" {class: core}
+}
+
+systems: "Foo systems" {
+  class: group
+  bookstack: "BookStack\nas the Coworker reader" {class: ext}
+  gitea: "Gitea\nSudo: the asker" {class: ext}
+  redmine: "Redmine\nSwitch-User: the asker" {class: ext}
+  mattermost: "Mattermost\nasker must be a member" {class: ext}
+}
+
+agent -> gw: "tools/list, tools/call + run token"
+gw.wiki -> servers.bs
+gw.code -> servers.gt
+gw.tickets -> servers.rm
+gw.chat -> servers.mm
+servers.bs -> systems.bookstack
+servers.gt -> systems.gitea
+servers.rm -> systems.redmine
+servers.mm -> systems.mattermost

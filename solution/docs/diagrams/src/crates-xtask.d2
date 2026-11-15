@@ -1,0 +1,33 @@
+direction: right
+
+dev: "Developer" {class: person}
+
+x: "cargo xtask <command>" {
+  class: group
+  stack: "up · down\nstack.rs" {class: core}
+  boot: "bootstrap\nbootstrap/" {class: core}
+  models: "models\nmodels.rs" {class: core}
+  eval: "eval · redteam\neval_run.rs · redteam.rs" {class: core}
+  smoke: "smoke · smoke-setup\nsmoke-writes · smoke-audit" {class: core}
+  view: "view\nviewer.rs" {class: core}
+  explainer: "explainer\nexplainer.rs" {class: core}
+}
+
+docker: "Docker Compose\n(project kraki)" {class: ext}
+systems: "Mattermost · Gitea\nRedmine · BookStack" {class: ext}
+hf: "Hugging Face\n(pinned classifier)" {class: ext}
+pf: "promptfoo container\n→ agent eval API" {class: ext}
+runs: "evaluation/eval-results/runs" {class: store}
+viewer: "Eval viewer\nlocalhost:15600" {class: allow}
+html: "docs/explainer.html\n(LikeC4)" {class: allow}
+
+dev -> x
+x.stack -> docker
+x.boot -> systems: "bots, tokens, users,\nslash command"
+x.models -> hf
+x.eval -> pf
+pf -> runs: "results"
+x.smoke -> systems: "real posts, real clicks"
+x.view -> viewer
+viewer -> runs
+x.explainer -> html

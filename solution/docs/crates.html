@@ -1,0 +1,788 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Coworker Platform's Crates</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: the architecture page's shell. Sticky contents on the left, one reading column;
+   diagrams scroll sideways inside their frame. Palette and type of docs/architecture.html. */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --fg: #141a22;
+  --muted: #586273;
+  --line: #d9dee6;
+  --accent: #1f5fbf;
+  --accent-soft: #e6eefa;
+  --ok: #1d7a4c;
+  --ok-soft: #e3f4ea;
+  --warn: #9a5b00;
+  --warn-soft: #fdf1df;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4; --line: #29313d;
+    --accent: #7fa8ff; --accent-soft: #1a2640; --ok: #62c994; --ok-soft: #14271d; --warn: #f0b45c; --warn-soft: #2b2214; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4; --line: #29313d;
+  --accent: #7fa8ff; --accent-soft: #1a2640; --ok: #62c994; --ok-soft: #14271d; --warn: #f0b45c; --warn-soft: #2b2214; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--surface-2); padding: 0.1em 0.35em; border-radius: 5px; overflow-wrap: anywhere; }
+pre { font-family: var(--font-mono); font-size: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; overflow-x: auto; margin: 10px 0; }
+pre code { background: none; padding: 0; font-size: inherit; }
+
+.shell { max-width: 1340px; margin: 0 auto; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 44px; align-items: start; }
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); max-height: 100vh; overflow-y: auto; padding: 28px 4px 28px 0; }
+nav.toc summary { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 4px 10px; list-style: none; cursor: default; }
+nav.toc summary::-webkit-details-marker { display: none; }
+nav.toc .toc-group + .toc-group { margin-top: 14px; }
+nav.toc .toc-group > p { margin: 0 0 0 10px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+nav.toc ol { list-style: none; margin: 6px 0 0 10px; padding: 0; border-left: 1px solid var(--line); }
+nav.toc a { display: block; padding: 4px 10px; margin-left: -1px; border-left: 2px solid transparent; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.4; }
+nav.toc a:hover { color: var(--fg); background: var(--surface-2); }
+nav.toc a.current { color: var(--accent); border-left-color: var(--accent); font-weight: 500; }
+main { min-width: 0; padding-top: 24px; }
+@media (max-width: 960px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.toc { position: static; max-height: none; overflow: visible; padding: 16px 0 0; }
+  nav.toc details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px 12px; }
+  nav.toc summary { cursor: pointer; font-size: 13px; }
+  nav.toc summary::after { content: " ▾"; }
+  nav.toc details:not([open]) summary::after { content: " ▸"; }
+}
+
+header.hero { padding-bottom: 24px; border-bottom: 1px solid var(--line); }
+.eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; margin: 0 0 8px; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; line-height: 1.2; }
+h1 { font-size: clamp(30px, 4.5vw, 42px); margin: 0 0 12px; letter-spacing: -0.01em; }
+h2 { font-size: 26px; margin: 0 0 10px; }
+h3 { font-size: 18px; margin: 26px 0 6px; }
+.lede { font-size: 18px; color: var(--muted); max-width: 66ch; margin: 0; }
+section { padding-top: 44px; scroll-margin-top: 12px; }
+section.crate { border-top: 1px solid var(--line); margin-top: 40px; }
+h3 { scroll-margin-top: 12px; }
+p, li { max-width: 72ch; }
+ul, ol { padding-left: 22px; }
+li + li { margin-top: 4px; }
+.muted { color: var(--muted); }
+
+.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 20px 0 0; }
+.three div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+.three b { display: block; font-family: var(--font-display); margin-bottom: 4px; }
+.three span { color: var(--muted); font-size: 15px; }
+
+/* One crate at a glance: four facts. */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0; margin: 16px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.facts div { padding: 12px 16px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); min-width: 0; margin: 0 -1px -1px 0; }
+.facts dt { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.facts dd { margin: 2px 0 0; font-size: 15px; }
+.badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); vertical-align: 2px; margin-left: 8px; font-family: var(--font-body); }
+
+.table-wrap { overflow-x: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; background: var(--surface-2); }
+tr:last-child td { border-bottom: 0; }
+td:first-child { white-space: nowrap; }
+td.wrap { white-space: normal; }
+
+figure { margin: 18px 0; }
+figure.diagram .scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
+figure.diagram img { display: block; height: auto; width: 100%; margin: 0 auto; }
+figure.diagram img.d-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) figure.diagram img.d-light { display: none; }
+  :root:not([data-theme="light"]) figure.diagram img.d-dark { display: block; }
+}
+:root[data-theme="dark"] figure.diagram img.d-light { display: none; }
+:root[data-theme="dark"] figure.diagram img.d-dark { display: block; }
+figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 80ch; }
+/* Sequence diagrams (data-flow): drawn in the page from FLOWS (end of the page), in the look
+   of the architecture page's tool explorer: lanes, dashed lifelines, conditions above the
+   call, grey notes for checks, green notes for work done in place, dashed arrows going back. */
+.sq svg { display: block; width: 100%; height: auto; margin: 0 auto; }
+.sq svg text { font-family: var(--font-body); font-size: 12.5px; fill: var(--fg); }
+.sq svg .mono { font-family: var(--font-mono); font-size: 11.5px; }
+.sq svg .why { fill: var(--muted); font-size: 11.5px; }
+.sq svg .cond { fill: var(--accent); font-size: 11.5px; font-weight: 600; }
+.sq svg .lane { fill: var(--accent-soft); stroke: var(--accent); }
+.sq svg .lane.ext { fill: var(--surface-2); stroke: var(--muted); }
+.sq svg .lane.queue { fill: var(--warn-soft); stroke: var(--warn); }
+.sq svg .lane.person { fill: var(--surface); stroke: var(--muted); stroke-dasharray: 4 3; }
+.sq svg .life { stroke: var(--line); stroke-dasharray: 4 4; }
+.sq svg .msg { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.sq svg .msg.back { stroke-dasharray: 5 4; }
+.sq svg .note { fill: var(--surface-2); stroke: var(--line); }
+.sq svg .note.local { fill: var(--ok-soft); stroke: var(--ok); }
+.sq-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+.sq-legend i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: middle; border: 1px solid; }
+
+.callout { background: var(--accent-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 16px 0; max-width: 80ch; }
+.callout strong:first-child { display: block; font-family: var(--font-display); margin-bottom: 2px; }
+.callout.warn { background: var(--warn-soft); }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<!-- docs-tabs -->
+<style>
+/* Shared docs tab bar: the same on every hand-written page (docs/architecture.html and friends).
+   Uses the page's own colour tokens. Not sticky, so it never covers the sticky sidebar. */
+.docs-tabs { max-width: 1340px; margin: 0 auto; border-bottom: 1px solid var(--line); }
+.docs-tabs-inner { display: flex; align-items: center; gap: 6px 18px; overflow-x: auto; padding-block: 10px; scrollbar-width: thin; }
+.docs-tabs-brand { font-family: var(--font-display); font-weight: 600; font-size: 14px; color: var(--fg); white-space: nowrap; margin-right: 4px; }
+.docs-tabs-group { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+.docs-tabs-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-right: 6px; }
+.docs-tabs a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 5px 10px; border-radius: 6px; }
+.docs-tabs a:hover { color: var(--fg); background: var(--surface-2); }
+.docs-tabs a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.docs-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+<nav class="docs-tabs" aria-label="Documentation">
+  <div class="docs-tabs-inner">
+    <span class="docs-tabs-brand">Foo coworkers</span>
+    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html">Architecture</a><a href="nats.html">NATS</a><a href="crates.html" aria-current="page">Crates</a><a href="phase-4.html">Setup (phase 4)</a><a href="explainer.html">Clickable explainer</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Guides"><span class="docs-tabs-label">Guides</span><a href="user-manual.html">Kraki manual</a><a href="kraki-app-manual.html">App manual</a><a href="tester-guide.html">Tester guide</a></div>
+  </div>
+</nav>
+<!-- /docs-tabs -->
+<div class="shell">
+  <nav class="toc" aria-label="Contents">
+    <details id="toc-details" open>
+      <summary>On this page</summary>
+      <div class="toc-group">
+        <p>The whole</p>
+        <ol>
+          <li><a href="#overview">Seven crates and a tool</a></li>
+          <li><a href="#runtime">What runs where</a></li>
+          <li><a href="#channels">How they talk</a></li>
+          <li><a href="#question">One question, crate by crate</a></li>
+          <li><a href="#design">Design rules for every crate</a></li>
+        </ol>
+      </div>
+      <div class="toc-group">
+        <p>Each crate</p>
+        <ol>
+          <li><a href="#core">core</a></li>
+          <li><a href="#agent">agent</a></li>
+          <li><a href="#gateway">gateway</a></li>
+          <li><a href="#mcp-servers">mcp-servers</a></li>
+          <li><a href="#connector">connector</a></li>
+          <li><a href="#setup">setup</a></li>
+          <li><a href="#auditor">auditor</a></li>
+          <li><a href="#xtask">xtask</a></li>
+        </ol>
+      </div>
+      <div class="toc-group">
+        <p>Then</p>
+        <ol>
+          <li><a href="#reading">Where to start reading</a></li>
+        </ol>
+      </div>
+    </details>
+  </nav>
+
+  <main>
+    <header class="hero">
+      <p class="eyebrow">Foo coworker platform · the code</p>
+      <h1>The crates: what each part of the code does</h1>
+      <p class="lede">The platform is one Rust workspace: six services, one shared library and a task runner. This page goes through them one by one: what each crate is for, how it is built, which design it follows, what it connects to, and over which channel.</p>
+      <div class="three">
+        <div><b>6 services</b><span>agent, gateway, mcp-servers, connector, setup, auditor. Each is one binary in its own container.</span></div>
+        <div><b>1 shared library</b><span><code>core</code>: the types and rules the services must agree on.</span></div>
+        <div><b>1 task runner</b><span><code>xtask</code>: <code>cargo xtask up</code>, <code>eval</code>, <code>smoke</code> and more.</span></div>
+        <div><b>About 18,000 lines</b><span>Tests included. The agent is the largest (about 8,000), the auditor the smallest (about 1,000).</span></div>
+      </div>
+    </header>
+
+    <section id="overview">
+      <h2>Seven crates and a tool</h2>
+      <p>The rule is simple: <strong>every service depends on <code>core</code>, and no service depends on another service.</strong> Services talk to each other only over the network (HTTP, NATS), never by calling each other's code. So each one can be built, tested, deployed and scaled on its own.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/crates-deps-light.svg" width="1331" height="805" style="max-width: 900px; min-width: 640px" alt="Crate dependencies: the six service crates (agent, gateway, mcp-servers, connector, setup, auditor) each depend on core, a library with no binary. xtask stands apart and drives the stack through Docker and HTTP."><img class="d-dark" src="diagrams/crates-deps-dark.svg" width="1331" height="805" style="max-width: 900px; min-width: 640px" alt=""></div>
+        <figcaption>Which crate uses which. Arrows point at the crate being used.</figcaption>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Crate</th><th>Runs as</th><th>Its job in one line</th><th>Design</th><th>Size</th></tr></thead>
+          <tbody>
+            <tr><td><a href="#core"><code>core</code></a></td><td class="wrap">library only</td><td class="wrap">Shared contracts: run tokens, MCP messages, source records, configs and templates, the queue, audit events, detectors, the off-limits list.</td><td class="wrap">Modules by topic</td><td>~2,800</td></tr>
+            <tr><td><a href="#agent"><code>agent</code></a></td><td class="wrap"><code>agent</code> (eval API) and <code>agent-worker</code> (<code>ROLE=worker</code>)</td><td class="wrap">Answers one question as a coworker: the model loop and guardrails G1, G2, G4, G5.</td><td class="wrap">Clean-architecture layers (<a href="adr/0017-agent-crate-in-clean-architecture-layers.md">ADR 0017</a>)</td><td>~8,000</td></tr>
+            <tr><td><a href="#gateway"><code>gateway</code></a></td><td class="wrap"><code>gateway</code></td><td class="wrap">Issues run tokens, checks and routes every tool call (G3), keeps ticket drafts until approved.</td><td class="wrap">Grouped by job (<a href="adr/0018-service-crates-grouped-by-job.md">ADR 0018</a>)</td><td>~1,600</td></tr>
+            <tr><td><a href="#mcp-servers"><code>mcp-servers</code></a></td><td class="wrap"><code>mcp-gitea</code>, <code>mcp-redmine</code>, <code>mcp-bookstack</code>, <code>mcp-mattermost</code></td><td class="wrap">One adapter per system: the tools, read as the person asking.</td><td class="wrap">Grouped by system</td><td>~1,900</td></tr>
+            <tr><td><a href="#connector"><code>connector</code></a></td><td class="wrap"><code>connector</code></td><td class="wrap">The only link to Mattermost for questions: posts in as jobs, answers out as replies.</td><td class="wrap">Grouped by job</td><td>~1,250</td></tr>
+            <tr><td><a href="#setup"><code>setup</code></a></td><td class="wrap"><code>setup</code></td><td class="wrap">The <code>/kraki</code> command: create and manage coworkers.</td><td class="wrap">Grouped by job, one file per command</td><td>~1,500</td></tr>
+            <tr><td><a href="#auditor"><code>auditor</code></a></td><td class="wrap"><code>auditor</code></td><td class="wrap">Stores the audit log in Postgres, raises alerts, serves the alerts page.</td><td class="wrap">Grouped by job</td><td>~1,000</td></tr>
+            <tr><td><a href="#xtask"><code>xtask</code></a></td><td class="wrap">your terminal: <code>cargo xtask …</code></td><td class="wrap">Starts the stack, seeds it, runs evals and smoke tests, opens the viewer.</td><td class="wrap">One file per command</td><td>~3,600</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">Sizes are lines of Rust, tests included, in the working tree on 2026-11-15. The layout follows the two refactors of that day (ADR 0017, ADR 0018).</p>
+    </section>
+
+    <section id="runtime">
+      <h2>What runs where</h2>
+      <p>Six crates become <strong>ten containers</strong>. The agent binary runs twice (the eval API and the queue workers), and the MCP-server binary runs four times, once per system, each with only that system's credentials.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/crates-runtime-light.svg" width="663" height="1728" style="max-width: 663px; min-width: 520px" alt="Runtime map: people post in Mattermost; the connector talks to Mattermost over WebSocket and REST and to NATS; agent workers take jobs from NATS, ask the gateway for run tokens and tool calls, and call the model; the gateway calls the four MCP-server processes, which call Gitea, Redmine, BookStack and Mattermost; setup receives /kraki callbacks; the auditor reads the AUDIT stream into Postgres and serves admins; promptfoo calls the agent's eval API; admins open the alerts page."><img class="d-dark" src="diagrams/crates-runtime-dark.svg" width="663" height="1728" style="max-width: 663px; min-width: 520px" alt=""></div>
+        <figcaption>Every container of the platform and what it talks to. All of them also send traces to the OTel Collector (not drawn); the next section lists each channel.</figcaption>
+      </figure>
+    </section>
+
+    <section id="channels">
+      <h2>How they talk</h2>
+      <p>Nine kinds of channel connect the crates and the systems around them. Each crate uses only the ones it needs.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Channel</th><th>Between</th><th>What travels</th><th>Who it is, and how that is proven</th></tr></thead>
+          <tbody>
+            <tr><td>MCP over HTTP<br><span class="muted">JSON-RPC 2.0, <code>POST /mcp</code></span></td><td class="wrap">agent → gateway → mcp-servers</td><td class="wrap"><code>tools/list</code> and <code>tools/call</code>; results carry an outcome (ok, rejected, invalid call) and source records (<code>core::mcp</code>).</td><td class="wrap">The run token (JWT) as a bearer token, checked by both the gateway and the server. W3C <code>traceparent</code> joins the trace.</td></tr>
+            <tr><td>HTTP JSON</td><td class="wrap">worker → gateway <code>/tokens</code>; promptfoo → agent <code>/v1/chat/completions</code>; agent → model</td><td class="wrap">Token requests (a post id), eval questions (OpenAI shape), model calls (OpenAI Chat Completions).</td><td class="wrap">Workers: a Keycloak token for client <code>coworker-worker</code>. Evals: an HMAC-signed eval context.</td></tr>
+            <tr><td>Mattermost WebSocket</td><td class="wrap">Mattermost → connector</td><td class="wrap"><code>posted</code> events, one connection per coworker bot.</td><td class="wrap">The bot's own token (only the connector holds bot tokens).</td></tr>
+            <tr><td>Mattermost callbacks<br><span class="muted">HTTP POST from Mattermost</span></td><td class="wrap">Mattermost → setup (<code>/slash</code>, <code>/dialog</code>, <code>/action</code>); Mattermost → gateway (<code>/approvals</code>)</td><td class="wrap">Slash commands, dialog submissions, button clicks.</td><td class="wrap">The person is looked up live in Mattermost; dialog state is signed by setup; approvals check the clicker is the asker.</td></tr>
+            <tr><td>REST to the systems</td><td class="wrap">mcp-servers → Gitea, Redmine, BookStack, Mattermost; connector and setup → Mattermost</td><td class="wrap">Reads as the asker; posts, reactions, edits; bot and config management.</td><td class="wrap">Admin token plus <code>Sudo</code> (Gitea) or <code>X-Redmine-Switch-User</code> (Redmine); a reader account (BookStack); admin token and a membership check (Mattermost).</td></tr>
+            <tr><td>NATS JetStream streams</td><td class="wrap">connector ⇄ workers (<code>RUNS</code>, <code>REPLIES</code>); every service → auditor (<code>AUDIT</code>)</td><td class="wrap">Jobs, answers, audit events. Stored on disk until handled; never lost, never done twice.</td><td class="wrap">One NATS user per service (<code>deploy/nats/nats.conf</code>); only setup may write the coworker configs. Accounts in production (<a href="nats.html#production">NATS page</a>).</td></tr>
+            <tr><td>NATS key-value buckets</td><td class="wrap">all services</td><td class="wrap">Job states, one-job-per-post records, coworker configs, bot tokens, ticket drafts, cursors, leases.</td><td class="wrap">Compare-and-set on revisions, so two writers never overwrite each other.</td></tr>
+            <tr><td>Core NATS (no storage)</td><td class="wrap">worker → connector, <code>progress.&lt;coworker&gt;</code></td><td class="wrap">Progress steps with a fixed label. Fire and forget: a lost step is harmless (<a href="adr/0016-progress-steps-on-core-nats.md">ADR 0016</a>).</td><td class="wrap">Carries no content, only a label and a job id.</td></tr>
+            <tr><td>Postgres SQL</td><td class="wrap">auditor only</td><td class="wrap">Audit events in, alert queries and the alerts page out.</td><td class="wrap">Two database roles: <code>audit_writer</code> (INSERT only) and <code>audit_reader</code> (SELECT only).</td></tr>
+            <tr><td>OTLP/HTTP</td><td class="wrap">every service → OTel Collector → Langfuse</td><td class="wrap">Traces with OpenTelemetry GenAI attributes; one question is one trace.</td><td class="wrap">Optional: the observability profile. Without it, services only log.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="question">
+      <h2>One question, crate by crate</h2>
+      <p>Lee asks <code>@kraki who owns billing?</code> in a channel. Each lifeline below is a crate (or a system), and each arrow names its channel.</p>
+      <figure class="diagram">
+        <div class="scroll sq" data-flow="question"></div>
+        <p class="sq-legend"><span><i style="background: var(--accent-soft); border-color: var(--accent)"></i>a crate</span><span><i style="background: var(--warn-soft); border-color: var(--warn)"></i>NATS</span><span><i style="background: var(--surface-2); border-color: var(--muted)"></i>a system or the model</span><span><i style="background: var(--ok-soft); border-color: var(--ok)"></i>work done in place</span><span>Blue line: when it happens · dashed arrow: an answer going back</span></p>
+        <figcaption>The same journey as on the <a href="architecture.html">architecture page</a>, drawn by crate. The <a href="nats.html#journey">NATS page</a> zooms in on the queue part. Each crate below has its own flow in the same style: <a href="#agent-failure">a job that fails</a>, <a href="#gateway-approval">a ticket approved</a>, <a href="#setup">creating a coworker</a>, <a href="#auditor-alert">an alert</a>.</figcaption>
+      </figure>
+    </section>
+
+    <section id="design">
+      <h2>Design rules for every crate</h2>
+      <p>The crates share a few rules, so moving from one to another feels the same.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Rule</th><th>What it means</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td>Services share code only through <code>core</code></td><td class="wrap">A type two services must agree on (a job, a token, an audit event) lives once, in <code>core</code>.</td><td class="wrap">The sender and the receiver can't drift apart.</td></tr>
+            <tr><td>Two shapes of crate</td><td class="wrap">The agent has real business logic, so it is layered (domain, ports, application, adapters, entry). The other services are mostly adapters, so they are grouped by job: one module per job.</td><td class="wrap"><a href="adr/0017-agent-crate-in-clean-architecture-layers.md">ADR 0017</a>, <a href="adr/0018-service-crates-grouped-by-job.md">ADR 0018</a>: layers where they pay off, not empty folders elsewhere.</td></tr>
+            <tr><td>Settings in one file</td><td class="wrap">Each binary reads environment variables only in its <code>settings.rs</code>, once, at start. A bad value stops it.</td><td class="wrap">A forgotten variable fails loudly instead of using a silent default.</td></tr>
+            <tr><td>One responsibility per function</td><td class="wrap">No function over 60 lines (clippy warns). A block a comment separates is its own function.</td><td class="wrap">Easier to read, test and review.</td></tr>
+            <tr><td>Typed where a caller decides</td><td class="wrap"><code>JobState</code>, <code>ProposalStatus</code>, <code>ModelError</code>, <code>GatewayError</code>… Wire formats stay the same strings.</td><td class="wrap">An outage and a broken job need different handling (<a href="adr/0009-job-queue-on-nats-jetstream.md">ADR 0009</a>).</td></tr>
+            <tr><td>No content in logs or audit</td><td class="wrap">Audit events, progress steps and metrics carry who, what and why, never the question or the answer.</td><td class="wrap"><a href="adr/0013-audit-log-in-postgres-via-nats.md">ADR 0013</a>, <a href="adr/0016-progress-steps-on-core-nats.md">ADR 0016</a>.</td></tr>
+            <tr><td>One lint policy</td><td class="wrap"><code>[workspace.lints]</code> in the root <code>Cargo.toml</code>: no <code>unsafe</code>, no <code>dbg!</code> or <code>todo!</code>.</td><td class="wrap">Every crate follows the same rules.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================================================================== core -->
+    <section id="core" class="crate">
+      <p class="eyebrow">Library</p>
+      <h2><code>core</code> · the shared contracts</h2>
+      <p>Everything two services must agree on. <code>core</code> has no binary and no <code>main</code>: it holds types, the rules that go with them, and small helpers to read and write NATS. It reads no environment variables except NATS's own address and the eval key; services pass it their settings.</p>
+      <dl class="facts">
+        <div><dt>Used by</dt><dd>all six services</dd></div>
+        <div><dt>Talks to</dt><dd>NATS (helpers), OTLP (telemetry setup)</dd></div>
+        <div><dt>Design</dt><dd>modules by topic</dd></div>
+        <div><dt>Main files</dt><dd><code>crates/core/src/</code></dd></div>
+      </dl>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/crates-core-light.svg" width="1300" height="2046" style="max-width: 960px; min-width: 760px" alt="Modules of core in four groups: contracts between services (token, mcp, source, context and eval), NATS streams and buckets (queue, config_store, audit, progress, lease), platform rules (config, offlimits, detect, thread) and plumbing (env, dates, telemetry), with arrows from the services that use each one."><img class="d-dark" src="diagrams/crates-core-dark.svg" width="1300" height="2046" style="max-width: 960px; min-width: 760px" alt=""></div>
+        <figcaption>The modules in four groups, and the most important uses.</figcaption>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Module</th><th>What it holds</th><th>Used by</th></tr></thead>
+          <tbody>
+            <tr><td><code>token</code></td><td class="wrap">The run token: a 15-minute JWT (HS256). Who asks, which coworker, its scope and config version, the audience, the expiry (<a href="adr/0001-coworker-reads-as-requester-writes-as-itself.md">ADR 0001</a>).</td><td class="wrap">gateway signs, mcp-servers verify</td></tr>
+            <tr><td><code>mcp</code></td><td class="wrap">The part of MCP we speak (<code>initialize</code>, <code>tools/list</code>, <code>tools/call</code>) and <code>ToolResult</code>: ok, rejected or invalid call.</td><td class="wrap">agent, gateway, mcp-servers</td></tr>
+            <tr><td><code>source</code></td><td class="wrap">A source record per document a tool read: id, URL, title, date, restriction, <code>stale</code>.</td><td class="wrap">mcp-servers write, gateway marks stale, agent cites</td></tr>
+            <tr><td><code>context</code>, <code>eval</code></td><td class="wrap">Who a run is for; the signed eval context (HMAC) that evals send instead of a post.</td><td class="wrap">agent, gateway</td></tr>
+            <tr><td><code>queue/</code></td><td class="wrap">The <code>RUNS</code> and <code>REPLIES</code> streams, the <code>workers</code> consumer, the buckets; <code>Job</code>, <code>Reply</code>, <code>JobState</code>, <code>Proposal</code>. Every service creates what it needs at start.</td><td class="wrap">connector, agent, gateway, setup, auditor</td></tr>
+            <tr><td><code>config/</code>, <code>config_store</code></td><td class="wrap">Coworker configs: the platform layer and templates (code), the seeds, the save-time check; versions in NATS KV with compare-and-set (<a href="adr/0015-coworker-configs-in-nats-kv.md">ADR 0015</a>).</td><td class="wrap">setup writes; agent, gateway, connector read</td></tr>
+            <tr><td><code>audit</code></td><td class="wrap"><code>AuditEvent</code> and the <code>AUDIT</code> stream; turns tool arguments into ids and lengths, never text.</td><td class="wrap">every service publishes; auditor stores</td></tr>
+            <tr><td><code>progress</code></td><td class="wrap">The fixed label per tool and the <code>progress.&lt;coworker&gt;</code> subject.</td><td class="wrap">agent publishes, connector shows</td></tr>
+            <tr><td><code>offlimits</code>, <code>detect</code></td><td class="wrap">What no coworker may ever read (<a href="adr/0006-platform-off-limits-list.md">ADR 0006</a>); detectors for secrets, injection phrasing and personal data.</td><td class="wrap">gateway, mcp-servers, agent, connector, setup</td></tr>
+            <tr><td><code>thread</code></td><td class="wrap">The earlier posts of a thread, fitted into a token budget (<a href="adr/0011-thread-context-read-from-mattermost.md">ADR 0011</a>).</td><td class="wrap">gateway reads, agent uses</td></tr>
+            <tr><td><code>lease</code>, <code>env</code>, <code>dates</code>, <code>telemetry</code></td><td class="wrap">One active instance via a 15-second lease; environment helpers; dates and ages; OTLP tracing setup for the services.</td><td class="wrap">connector and auditor (lease); everyone</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================================================================== agent -->
+    <section id="agent" class="crate">
+      <p class="eyebrow">Service · two containers</p>
+      <h2><code>agent</code> · answering a question <span class="badge">clean architecture</span></h2>
+      <p>The heart of the platform: one run of one coworker on one question. The same binary has two entrances. Evals and the red team call its OpenAI-compatible API; in production, with <code>ROLE=worker</code>, it takes jobs from the queue. Either way the run is the same code.</p>
+      <dl class="facts">
+        <div><dt>Runs as</dt><dd><code>agent</code> (API), <code>agent-worker</code> × n</dd></div>
+        <div><dt>Talks to</dt><dd>model, gateway, Keycloak, NATS</dd></div>
+        <div><dt>Holds no</dt><dd>keys to Foo's systems</dd></div>
+        <div><dt>Main files</dt><dd><code>crates/agent/src/</code></dd></div>
+      </dl>
+
+      <h3>The layers</h3>
+      <p>Dependencies point inward only. The domain knows nothing about HTTP, NATS or the model; the application knows the use case but not which model answers; adapters plug the outside world into the ports. A test (<code>tests/layering.rs</code>) fails on any import pointing outward.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/crates-agent-layers-light.svg" width="1722" height="600" style="max-width: 1000px; min-width: 760px" alt="The agent's layers: entry (http and worker) calls application (run loop, guards, prompt), which uses ports (ChatModel, Tool, InjectionScorer, ProgressSink), which speak in domain types (message, envelope, verdict, limits, report, rules). Adapters (llm, gateway, token service, keycloak, classifier, audit, progress) implement the ports; main.rs wires them. Observability is shared."><img class="d-dark" src="diagrams/crates-agent-layers-dark.svg" width="1722" height="600" style="max-width: 1000px; min-width: 760px" alt=""></div>
+        <figcaption>The agent's clean-architecture layers (<a href="adr/0017-agent-crate-in-clean-architecture-layers.md">ADR 0017</a>).</figcaption>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Layer</th><th>Holds</th><th>May not use</th></tr></thead>
+          <tbody>
+            <tr><td><code>domain/</code></td><td class="wrap">Messages, the reply envelope, verdicts, G1 limits, the run report, text rules.</td><td class="wrap">Any other layer; no async runtime, HTTP, NATS, ONNX or tracing.</td></tr>
+            <tr><td><code>ports/</code></td><td class="wrap">Traits: <code>ChatModel</code> (typed <code>ModelError</code>), <code>Tool</code> and <code>Registry</code>, <code>InjectionScorer</code>, the progress sink.</td><td class="wrap">application, adapters, entry</td></tr>
+            <tr><td><code>application/</code></td><td class="wrap">The run: tool turns, the reply, G2, G4, G5, the classifier call, <code>RunError</code>.</td><td class="wrap">adapters, entry; HTTP, NATS, ONNX</td></tr>
+            <tr><td><code>adapters/</code></td><td class="wrap">Model backends (OpenAI-compatible, mock), the gateway client, token service, Keycloak, the ONNX classifier, audit, progress.</td><td class="wrap">application, entry</td></tr>
+            <tr><td><code>entry/</code></td><td class="wrap">The HTTP API and the queue worker; the worker's retry rules as pure functions.</td><td class="wrap">(may use everything inward)</td></tr>
+            <tr><td><code>observability/</code></td><td class="wrap">Every span attribute key (GenAI conventions), span constructors, OTLP setup.</td><td class="wrap">application, adapters, entry, ports</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>The run, step by step</h3>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/crates-agent-loop-light.svg" width="938" height="1398" style="max-width: 600px; min-width: 460px" alt="Flowchart of one run: G1 intake limits (blocked runs get a polite refusal), G2 checks on the question, then model turns; each tool call goes through the gateway and G4 screens the result; when the model answers or turns run out, the reply envelope goes through G5 with one correction turn, and the rendered message takes links only from sources read."><img class="d-dark" src="diagrams/crates-agent-loop-dark.svg" width="938" height="1398" style="max-width: 600px; min-width: 460px" alt=""></div>
+        <figcaption>One run: the guardrail stages G1, G2, G4 and G5 (<a href="adr/0008-guardrails.md">ADR 0008</a>). G3 and G6 are in the gateway.</figcaption>
+      </figure>
+
+      <h3>The worker: what happens to a job</h3>
+      <p>Each try ends in one of four outcomes, decided by pure functions in <code>entry/worker/outcome.rs</code>, so they are tested without NATS.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/crates-agent-worker-light.svg" width="1824" height="489" style="max-width: 1000px; min-width: 800px" alt="Worker outcomes: a job from RUNS is tried once; answered publishes the reply and acks; refused publishes the refusal and terms the job; unavailable naks with a delay and pauses the worker without counting a failure; failed counts the failure, and on the 3rd posts the fallback reply and terms the job, otherwise naks to retry."><img class="d-dark" src="diagrams/crates-agent-worker-dark.svg" width="1824" height="489" style="max-width: 1000px; min-width: 800px" alt=""></div>
+        <figcaption>An outage is not the job's fault, so it is not counted (<a href="adr/0009-job-queue-on-nats-jetstream.md">ADR 0009</a>).</figcaption>
+      </figure>
+      <figure class="diagram" id="agent-failure">
+        <div class="scroll sq" data-flow="failure"></div>
+        <figcaption>The same rules over time: an outage sends the job back without counting it, and the third real failure ends the job with the fallback reply.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>Stateless:</strong> any worker takes any job. Scale with <code>docker compose up --scale agent-worker=3</code>.</li>
+        <li><strong>No keys:</strong> a worker proves it is a worker with one Keycloak login shared by the pool (<a href="adr/0010-one-keycloak-client-for-the-worker-pool.md">ADR 0010</a>), then sends only the post id. The gateway reads who asked from Mattermost.</li>
+        <li><strong>Evals send no progress</strong> and use the signed eval context instead of a post, so the eval and production runs share everything else.</li>
+      </ul>
+    </section>
+
+    <!-- ===================================================================== gateway -->
+    <section id="gateway" class="crate">
+      <p class="eyebrow">Service</p>
+      <h2><code>gateway</code> · tokens, tool calls, approvals</h2>
+      <p>The platform's checkpoint. Nothing reaches Foo's systems without passing through it. It has three jobs, each in its own folder: issue run tokens, check and route tool calls, and hold ticket drafts until the asker approves.</p>
+      <dl class="facts">
+        <div><dt>Endpoints</dt><dd><code>/tokens</code>, <code>/mcp</code>, <code>/approvals</code></dd></div>
+        <div><dt>Talks to</dt><dd>mcp-servers, Keycloak (JWKS), NATS</dd></div>
+        <div><dt>Holds</dt><dd>the run token signing key</dd></div>
+        <div><dt>Main files</dt><dd><code>crates/gateway/src/</code></dd></div>
+      </dl>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/crates-gateway-light.svg" width="1438" height="1626" style="max-width: 1100px; min-width: 900px" alt="Inside the gateway: tokens (worker_login checks the Keycloak token, post.rs reads the post from Mattermost, eval.rs verifies the HMAC, then the run token is signed), tools (tools/list shows only tools in scope, policy.rs runs the G3 checks, call.rs audits, calls the server and marks stale sources), approvals (propose.rs runs G6 on drafts, decide.rs handles Approve and Reject from Mattermost and files the ticket through create_ticket), and servers.rs maps each tool to its system. NATS holds audit events, post-tokens and proposals."><img class="d-dark" src="diagrams/crates-gateway-dark.svg" width="1438" height="1626" style="max-width: 1100px; min-width: 900px" alt=""></div>
+        <figcaption>The gateway's three jobs, one folder each.</figcaption>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Folder</th><th>What it does</th><th>Key rule</th></tr></thead>
+          <tbody>
+            <tr><td><code>tokens/</code></td><td class="wrap">Production: a worker sends a post id with its Keycloak token; the gateway reads the post from Mattermost (through the Mattermost server's internal <code>get_post</code>) and signs a token for its author. Evals: verifies the signed context.</td><td class="wrap">A worker can never name a person. At most one job and three tokens per post (<code>post-tokens</code>).</td></tr>
+            <tr><td><code>tools/</code></td><td class="wrap"><code>tools/list</code> filtered by scope; each <code>tools/call</code>: G3 checks (<code>policy.rs</code>, pure), the audit record before, the call with the same token, stale sources marked, the audit record after.</td><td class="wrap">A call that can't be audited isn't made (<a href="adr/0013-audit-log-in-postgres-via-nats.md">ADR 0013</a>).</td></tr>
+            <tr><td><code>approvals/</code></td><td class="wrap">A checked draft becomes a proposal (G6: no secrets or personal data, at most 3 per run); <code>POST /approvals</code> files it as the coworker's Redmine user.</td><td class="wrap">Only the asker may decide; compare-and-set, so a double click files once.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figure class="diagram" id="gateway-approval">
+        <div class="scroll sq" data-flow="approval"></div>
+        <figcaption>A ticket draft from proposal to filed ticket. The coworker reads as Noa but files as itself, with Noa named in the ticket (<a href="adr/0001-coworker-reads-as-requester-writes-as-itself.md">ADR 0001</a>).</figcaption>
+      </figure>
+    </section>
+
+    <!-- ===================================================================== mcp-servers -->
+    <section id="mcp-servers" class="crate">
+      <p class="eyebrow">Service · four containers</p>
+      <h2><code>mcp-servers</code> · one adapter per system</h2>
+      <p>One binary, four processes. <code>SYSTEM=gitea</code> (or redmine, bookstack, mattermost) picks the system, and each process gets only that system's credentials, so a compromised server exposes one system, not four. Each verifies the run token again and reads as the person asking where the system allows it.</p>
+      <dl class="facts">
+        <div><dt>Endpoint</dt><dd><code>POST /mcp</code> (from the gateway only)</dd></div>
+        <div><dt>Talks to</dt><dd>its one system, over REST</dd></div>
+        <div><dt>Design</dt><dd>one folder per system, one file per tool group</dd></div>
+        <div><dt>Main files</dt><dd><code>crates/mcp-servers/src/</code></dd></div>
+      </dl>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/crates-mcp-light.svg" width="1322" height="864" style="max-width: 880px; min-width: 680px" alt="The MCP-server binary runs as four processes sharing endpoint.rs (token check, initialize, tools/list, tools/call) and helpers. Gitea's tools read with Sudo as the asker; Redmine's with X-Redmine-Switch-User; BookStack's with the Coworker reader account, without impersonation; Mattermost's with the admin token after a membership check. The gateway-only tools are create_ticket, whois, channel_info and get_post."><img class="d-dark" src="diagrams/crates-mcp-dark.svg" width="1322" height="864" style="max-width: 880px; min-width: 680px" alt=""></div>
+        <figcaption>Green: reads as the asker. Orange: BookStack can't impersonate (see ticket <a href="tickets/P5-03-wiki-roles-and-page-proposals.md">P5-03</a> for the fix).</figcaption>
+      </figure>
+      <ul>
+        <li><strong>Defence in depth:</strong> the off-limits list is checked in the gateway <em>and</em> again on each server's results, so even a wrong scope can't leak People Ops - Confidential or #payroll.</li>
+        <li><strong>Gateway-only tools</strong> (<code>create_ticket</code>, <code>whois</code>, <code>channel_info</code>, <code>get_post</code>) answer only tokens issued to the gateway itself; the model never sees them.</li>
+        <li><strong>Every result carries source records</strong>, so the agent can cite and the gateway can mark stale pages.</li>
+      </ul>
+    </section>
+
+    <!-- ===================================================================== connector -->
+    <section id="connector" class="crate">
+      <p class="eyebrow">Service</p>
+      <h2><code>connector</code> · Mattermost in and out</h2>
+      <p>The platform's only link to Mattermost for questions and answers, and the only service holding bot tokens. Workers never touch Mattermost: the connector turns posts into jobs and answers into posts (<a href="adr/0003-plugin-free-mattermost-integration.md">ADR 0003</a>, <a href="adr/0009-job-queue-on-nats-jetstream.md">ADR 0009</a>).</p>
+      <dl class="facts">
+        <div><dt>Runs as</dt><dd>one active instance (lease), standbys wait</dd></div>
+        <div><dt>Talks to</dt><dd>Mattermost (WebSocket, REST), NATS</dd></div>
+        <div><dt>Holds</dt><dd>every coworker bot's token</dd></div>
+        <div><dt>Main files</dt><dd><code>crates/connector/src/</code></dd></div>
+      </dl>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/crates-connector-light.svg" width="1263" height="1094" style="max-width: 860px; min-width: 640px" alt="Inside the connector: bots.rs follows coworker configs and starts or stops one WebSocket listener per bot; intake.rs receives posts; filter.rs decides which become jobs; jobs go to RUNS; catch_up.rs replays posts missed while away; progress.rs shows steps from core NATS; replies.rs posts answers from REPLIES; mattermost.rs is the REST client."><img class="d-dark" src="diagrams/crates-connector-dark.svg" width="1263" height="1094" style="max-width: 860px; min-width: 640px" alt=""></div>
+        <figcaption>Posts in on the left, answers out on the right.</figcaption>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>File</th><th>Job</th></tr></thead>
+          <tbody>
+            <tr><td><code>bots.rs</code></td><td class="wrap">One listener per coworker that has a bot and isn't deleted; follows config changes live (watch on <code>coworker-configs</code>), plus the alerts bot.</td></tr>
+            <tr><td><code>intake.rs</code></td><td class="wrap">From a post to a queued job: status <code>queued</code> first, then the job on <code>runs.&lt;coworker&gt;.&lt;source&gt;</code> with id <code>&lt;post&gt;:&lt;coworker&gt;</code> (so a repeat is dropped), then ⏳.</td></tr>
+            <tr><td><code>filter.rs</code></td><td class="wrap">Pure and unit-tested: in a channel only a post that @mentions the bot; in a DM every post; never bots, system posts or off-limits channels (<a href="adr/0012-channel-replies-need-a-mention.md">ADR 0012</a>).</td></tr>
+            <tr><td><code>catch_up.rs</code></td><td class="wrap">Posts made while the connector was away, from a cursor per bot and channel.</td></tr>
+            <tr><td><code>progress.rs</code></td><td class="wrap">One progress post per job, edited at most once a second, deleted when the answer arrives (<a href="adr/0016-progress-steps-on-core-nats.md">ADR 0016</a>).</td></tr>
+            <tr><td><code>replies.rs</code></td><td class="wrap">Answers into their threads, approval cards with Approve and Reject, the "I'm delayed" note; ⏳ becomes ✅.</td></tr>
+            <tr><td><code>mattermost.rs</code></td><td class="wrap">The REST client, with a bot's token.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================================================================== setup -->
+    <section id="setup" class="crate">
+      <p class="eyebrow">Service</p>
+      <h2><code>setup</code> · the <code>/kraki</code> command</h2>
+      <p>Teams create and manage their coworkers inside Mattermost, with no plugin: a slash command, dialogs and buttons, all handled here (<a href="adr/0002-coworkers-anchored-to-a-home-channel.md">ADR 0002</a>, <a href="adr/0004-setup-in-mattermost-console-for-production.md">ADR 0004</a>). Every change is a new config version, checked when saved.</p>
+      <dl class="facts">
+        <div><dt>Endpoints</dt><dd><code>/slash</code>, <code>/dialog</code>, <code>/action</code></dd></div>
+        <div><dt>Talks to</dt><dd>Mattermost, Gitea, Redmine, NATS</dd></div>
+        <div><dt>Holds</dt><dd>the Mattermost admin token</dd></div>
+        <div><dt>Main files</dt><dd><code>crates/setup/src/</code></dd></div>
+      </dl>
+      <figure class="diagram">
+        <div class="scroll sq" data-flow="setup"></div>
+        <figcaption>Creating a coworker, and choosing what it reads. The <a href="phase-4.html">setup page</a> has the full walkthrough.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>Permissions are checked live in Mattermost</strong> on every request, never cached (<code>commands/permissions.rs</code>): create needs a channel admin; edit, scope, pause and resume need an owner, co-owner or admin.</li>
+        <li><strong>No privilege gain</strong> (<code>access.rs</code>): the scope dropdowns list only what the editor can access, looked up as that person in Gitea and Redmine.</li>
+        <li><strong>Signed state</strong> (<code>signed.rs</code>): Mattermost returns dialog state unchanged, so a submission can only finish what setup started, for the person it was opened for.</li>
+        <li><strong>One file per command</strong> in <code>commands/</code>: create, edit, scope, lifecycle (pause, resume, owners, transfer, delete), read (list, show, history), save.</li>
+      </ul>
+    </section>
+
+    <!-- ===================================================================== auditor -->
+    <section id="auditor" class="crate">
+      <p class="eyebrow">Service</p>
+      <h2><code>auditor</code> · the audit log and its alerts</h2>
+      <p>Every service publishes audit events to the <code>AUDIT</code> stream; the auditor is the only reader. It stores each event in Postgres, runs the alert rules, and serves a small alerts page for platform admins (<a href="adr/0013-audit-log-in-postgres-via-nats.md">ADR 0013</a>, <a href="adr/0014-alerts-page-in-the-auditor.md">ADR 0014</a>).</p>
+      <dl class="facts">
+        <div><dt>Runs as</dt><dd>one active instance (lease)</dd></div>
+        <div><dt>Talks to</dt><dd>NATS, Postgres, admins' browsers</dd></div>
+        <div><dt>Page</dt><dd><code>/alerts</code> (sign-in, argon2id)</dd></div>
+        <div><dt>Main files</dt><dd><code>crates/auditor/src/</code></dd></div>
+      </dl>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/crates-auditor-light.svg" width="1215" height="1364" style="max-width: 820px; min-width: 620px" alt="Inside the auditor: every service publishes to the AUDIT stream; a durable consumer hands events to the writer, which inserts them into Postgres as audit_writer and acks only afterwards; the alert rules (repeat and spike) run after each event and every minute through the reader (audit_reader) and post alerts to REPLIES; admins use the web pages, which record alert_viewed and alert_handled; monthly partitions are kept for 24 months."><img class="d-dark" src="diagrams/crates-auditor-dark.svg" width="1215" height="1364" style="max-width: 820px; min-width: 620px" alt=""></div>
+        <figcaption>Write path, alert rules and the alerts page.</figcaption>
+      </figure>
+      <ul>
+        <li><strong>Never lost:</strong> an event is acked only once Postgres has it. While Postgres is down, events wait in the stream (kept 7 days).</li>
+        <li><strong>Two database roles:</strong> the writer can only INSERT, the reader can only SELECT, so even the auditor can't change history.</li>
+        <li><strong>Alerts:</strong> <em>repeat</em> (3+ off-limits refusals or injection flags by one person in 24 h) and <em>spike</em> (5× the 7-day average in 15 minutes). They are posted by the alerts bot through <code>REPLIES</code>, so the connector delivers them like any answer.</li>
+        <li><strong>Watching the watchers:</strong> opening or handling an alert is itself an audit event.</li>
+      </ul>
+      <figure class="diagram" id="auditor-alert">
+        <div class="scroll sq" data-flow="alert"></div>
+        <figcaption>From one audit event to an alert in <code>~platform-alerts</code>, and the admin handling it.</figcaption>
+      </figure>
+    </section>
+
+    <!-- ===================================================================== xtask -->
+    <section id="xtask" class="crate">
+      <p class="eyebrow">Developer tool</p>
+      <h2><code>xtask</code> · the task runner</h2>
+      <p>Not part of the running platform. It replaces shell scripts with Rust, so every task works the same on Windows, macOS and Linux: <code>cargo xtask &lt;command&gt;</code>. It doesn't depend on <code>core</code>; it drives the stack from outside, through Docker and HTTP.</p>
+      <dl class="facts">
+        <div><dt>Runs in</dt><dd>your terminal</dd></div>
+        <div><dt>Talks to</dt><dd>Docker, the four systems, promptfoo</dd></div>
+        <div><dt>Writes</dt><dd>run files, <code>.env</code>, the explainer</dd></div>
+        <div><dt>Main files</dt><dd><code>xtask/src/</code></dd></div>
+      </dl>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/crates-xtask-light.svg" width="1202" height="775" style="max-width: 820px; min-width: 620px" alt="cargo xtask commands: up and down drive Docker Compose; bootstrap creates bots, tokens, users and the slash command in the four systems; models pins the classifier from Hugging Face; eval and redteam run the promptfoo container against the agent's eval API and keep run files; the smoke commands post and click in the real systems; view serves the eval viewer over the run files; explainer builds docs/explainer.html."><img class="d-dark" src="diagrams/crates-xtask-dark.svg" width="1202" height="775" style="max-width: 820px; min-width: 620px" alt=""></div>
+        <figcaption>Each command and what it reaches.</figcaption>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>up</code>, <code>down</code></td><td class="wrap">Start or stop the Foo systems and the platform (<code>--observability</code> adds the Collector and Langfuse).</td></tr>
+            <tr><td><code>bootstrap</code></td><td class="wrap">Bots, tokens, Redmine and BookStack service users, the <code>/kraki</code> command; writes <code>.env</code>.</td></tr>
+            <tr><td><code>models</code></td><td class="wrap">Downloads the pinned injection classifier.</td></tr>
+            <tr><td><code>eval</code>, <code>redteam</code></td><td class="wrap">Run the promptfoo suites against the agent's eval API and keep the run files.</td></tr>
+            <tr><td><code>smoke</code>, <code>smoke-setup</code>, <code>smoke-writes</code>, <code>smoke-audit</code></td><td class="wrap">End-to-end checks through real Mattermost: questions, <code>/kraki</code>, ticket approvals, the audit log.</td></tr>
+            <tr><td><code>view</code></td><td class="wrap">The eval viewer on <code>localhost:15600</code>.</td></tr>
+            <tr><td><code>explainer</code></td><td class="wrap">Builds the <a href="explainer.html">clickable explainer</a> from the ADRs and tickets.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="reading">
+      <h2>Where to start reading</h2>
+      <p>A path through the code in the order a question travels:</p>
+      <ol>
+        <li><code>crates/core/src/lib.rs</code>: the shared vocabulary, one line per module.</li>
+        <li><code>crates/connector/src/main.rs</code> and <code>filter.rs</code>: how a post becomes a job.</li>
+        <li><code>crates/agent/src/lib.rs</code>, then <code>application/run/mod.rs</code>: the layers, then the loop.</li>
+        <li><code>crates/agent/src/entry/worker/outcome.rs</code>: what happens to a job after each try.</li>
+        <li><code>crates/gateway/src/tools/policy.rs</code> and <code>tools/call.rs</code>: what a tool call must pass.</li>
+        <li><code>crates/mcp-servers/src/gitea/mod.rs</code>: reading as the asker.</li>
+        <li><code>crates/auditor/src/alerts.rs</code>: the alert rules.</li>
+      </ol>
+      <div class="callout"><strong>More depth</strong>The <a href="architecture.html">architecture page</a> explains the decisions, the <a href="nats.html">NATS page</a> the queue, the <a href="phase-4.html">setup page</a> <code>/kraki</code>, and <a href="agent-prompts.html">What the model sees</a> the prompts. Every ADR is in <code>docs/adr/</code>.</div>
+    </section>
+  </main>
+</div>
+
+<script>
+// Sequence diagrams: each <div class="sq" data-flow="…"> is drawn from FLOWS below, in the
+// look of the architecture page's tool explorer. Keep the steps in step with the code named in
+// each flow's comment.
+(function () {
+  // Lanes: k is the kind (crate, ext for systems and the model, queue for NATS, person).
+  // Steps: {f, t, l} an arrow from lane f to lane t with label l; w why (grey, below); k a
+  // condition or loop (blue, above); back a reply (dashed); mono for code. {n: lane, lines}
+  // a note (local: work done in place, green).
+  var FLOWS = {
+    // connector/src/{intake,filter,progress,replies}.rs, agent entry/worker, gateway tokens/ and tools/
+    question: {
+      label: 'One question across the crates',
+      lanes: [['lee', 'Lee', 'person'], ['mm', 'Mattermost', 'ext'], ['con', 'connector'], ['nats', 'NATS', 'queue'], ['wk', 'agent-worker'], ['gw', 'gateway'], ['mcp', 'mcp-servers'], ['llm', 'Model', 'ext']],
+      steps: [
+        { f: 'lee', t: 'mm', l: '@kraki who owns billing?' },
+        { f: 'mm', t: 'con', l: 'posted', w: 'WebSocket, the bot’s own connection' },
+        { n: 'con', lines: ['filter.rs: mentions the bot?', 'not a bot, not off limits'], local: true },
+        { f: 'con', t: 'nats', l: 'job on RUNS', w: 'id <post>:<coworker>, so a repeat is dropped' },
+        { f: 'con', t: 'mm', l: '⏳ reaction', w: 'REST, the bot’s token', back: true },
+        { f: 'nats', t: 'wk', l: 'pull the job', w: 'any worker takes any job' },
+        { f: 'wk', t: 'gw', l: 'POST /tokens {post id}', w: 'with the pool’s Keycloak token', mono: true },
+        { f: 'gw', t: 'mcp', l: 'get_post (internal)', w: 'who wrote it, where, the thread so far', mono: true },
+        { n: 'gw', lines: ['the author is the asker:', 'a worker can never name a person'] },
+        { f: 'gw', t: 'wk', l: 'run token, 15 minutes', back: true },
+        { f: 'wk', t: 'nats', l: 'progress step', w: 'core NATS: a label only, no content' },
+        { f: 'nats', t: 'con', l: 'progress.<coworker>', mono: true },
+        { f: 'con', t: 'mm', l: 'progress post', w: '⏳ Looking up the owner…' },
+        { f: 'wk', t: 'llm', l: 'question + tools', w: 'HTTP, OpenAI Chat Completions' },
+        { f: 'llm', t: 'wk', l: 'call who_owns', back: true },
+        { f: 'wk', t: 'gw', l: 'tools/call who_owns', w: 'MCP over HTTP + the run token', mono: true },
+        { n: 'gw', lines: ['G3: in scope? off limits?', 'audit record first, or no call'] },
+        { f: 'gw', t: 'mcp', l: 'same call, same token' },
+        { n: 'mcp', lines: ['token checked again;', 'reads Gitea as Lee (Sudo)'] },
+        { f: 'mcp', t: 'gw', l: 'result + sources', back: true },
+        { f: 'gw', t: 'wk', l: 'result, stale sources marked', back: true },
+        { f: 'wk', t: 'llm', l: 'tool result, then the reply turn' },
+        { f: 'llm', t: 'wk', l: 'the reply as JSON', back: true },
+        { n: 'wk', lines: ['G5 checks; links only from', 'the sources the run read'], local: true },
+        { f: 'wk', t: 'nats', l: 'reply on REPLIES' },
+        { f: 'nats', t: 'con', l: 'pull the reply' },
+        { f: 'con', t: 'mm', l: 'answer in the thread', w: 'progress post deleted; ⏳ becomes ✅' },
+        { f: 'mm', t: 'lee', l: 'notified', back: true }
+      ]
+    },
+    // gateway/src/approvals/{propose,decide}.rs, mcp-servers redmine, connector replies.rs
+    approval: {
+      label: 'A ticket draft, approved',
+      lanes: [['noa', 'Noa', 'person'], ['mm', 'Mattermost', 'ext'], ['con', 'connector'], ['nats', 'NATS', 'queue'], ['wk', 'agent-worker'], ['gw', 'gateway'], ['mcp', 'mcp-servers'], ['rm', 'Redmine', 'ext']],
+      steps: [
+        { n: 'wk', lines: ['Noa asked for a ticket: the', 'model calls propose_ticket'] },
+        { f: 'wk', t: 'gw', l: 'tools/call propose_ticket', mono: true },
+        { f: 'gw', t: 'mcp', l: 'same call, same token' },
+        { f: 'mcp', t: 'rm', l: 'GET /projects/{project}.json', w: 'can Noa see the project? (as Noa)', mono: true },
+        { f: 'mcp', t: 'gw', l: 'a checked draft; nothing filed', back: true },
+        { n: 'gw', lines: ['G6: no secrets or personal data,', 'at most 3 drafts per run'] },
+        { f: 'gw', t: 'nats', l: 'audit, then the proposal', w: 'proposals bucket, 24 hours' },
+        { f: 'gw', t: 'wk', l: '“waits for Noa’s approval”', back: true },
+        { f: 'wk', t: 'nats', l: 'reply + proposal on REPLIES' },
+        { f: 'nats', t: 'con', l: 'pull the reply' },
+        { f: 'con', t: 'mm', l: 'draft card: Approve / Reject' },
+        { f: 'noa', t: 'mm', l: 'clicks Approve' },
+        { f: 'mm', t: 'gw', l: 'POST /approvals', w: 'the button callback, with the clicker’s user id', mono: true },
+        { f: 'gw', t: 'mcp', l: 'whois (internal)', w: 'the requester’s user id, from Mattermost', mono: true },
+        { n: 'gw', lines: ['clicker = Noa? status → executing', 'by compare-and-set: one ticket', 'even on a double click'] },
+        { f: 'gw', t: 'nats', l: 'audit: proposal_approved', w: 'no write without its record' },
+        { f: 'gw', t: 'mcp', l: 'create_ticket (internal)', w: 'the gateway’s own token', mono: true },
+        { f: 'mcp', t: 'rm', l: 'POST /issues.json', w: 'as the coworker’s Redmine user, “Requested by @noa”', mono: true },
+        { f: 'rm', t: 'mcp', l: '#612', back: true },
+        { f: 'mcp', t: 'gw', l: '#612', back: true },
+        { f: 'gw', t: 'mm', l: 'updated card: Filed #612', w: 'answer to the callback; audit: write_executed', back: true }
+      ]
+    },
+    // setup/src/commands/{create,scope,permissions}.rs, signed.rs, access.rs; connector bots.rs
+    setup: {
+      label: 'Creating a coworker with /kraki',
+      lanes: [['adm', 'Channel admin', 'person'], ['mm', 'Mattermost', 'ext'], ['setup', 'setup'], ['sys', 'Gitea · Redmine', 'ext'], ['nats', 'NATS', 'queue'], ['con', 'connector']],
+      steps: [
+        { f: 'adm', t: 'mm', l: '/kraki create', mono: true },
+        { f: 'mm', t: 'setup', l: 'POST /slash', mono: true },
+        { f: 'setup', t: 'mm', l: 'may this person create here?', w: 'a channel admin, checked live, never cached' },
+        { f: 'setup', t: 'adm', l: 'dialog, state signed (signed.rs)', back: true },
+        { f: 'adm', t: 'mm', l: 'name, template, team text' },
+        { f: 'mm', t: 'setup', l: 'POST /dialog', w: 'the signed state comes back unchanged', mono: true },
+        { n: 'setup', lines: ['state verified; the save-time check:', 'text, scope, limits (config/check.rs)'], local: true },
+        { f: 'setup', t: 'mm', l: 'create the bot, add it to the channel' },
+        { f: 'setup', t: 'nats', l: 'config version 1, bot token', w: 'compare-and-set; only setup may write configs' },
+        { f: 'setup', t: 'nats', l: 'audit: config_changed' },
+        { f: 'setup', t: 'mm', l: 'setup card + note in the home channel' },
+        { f: 'adm', t: 'mm', l: 'card: Choose what I read' },
+        { f: 'mm', t: 'setup', l: 'POST /action → scope dialog', mono: true },
+        { f: 'setup', t: 'sys', l: 'what can the editor access?', w: 'looked up as that person (access.rs): no privilege gain' },
+        { f: 'setup', t: 'nats', l: 'config version 2' },
+        { f: 'nats', t: 'con', l: 'watch: a new coworker', w: 'bots.rs follows coworker-configs' },
+        { f: 'con', t: 'mm', l: 'WebSocket for the new bot' }
+      ]
+    },
+    // auditor/src/{consume,alerts,web}.rs; connector replies.rs (the alerts bot)
+    alert: {
+      label: 'An audit event that raises an alert',
+      lanes: [['svc', 'any service'], ['nats', 'NATS', 'queue'], ['aud', 'auditor'], ['pg', 'Postgres', 'ext'], ['con', 'connector'], ['mm', 'Mattermost', 'ext'], ['admin', 'Platform admin', 'person']],
+      steps: [
+        { f: 'svc', t: 'nats', l: 'audit event on AUDIT', k: 'every refusal, guard verdict, tool call', w: 'who, what and why; never the question' },
+        { f: 'nats', t: 'aud', l: 'pull the event', w: 'durable consumer, kept 7 days' },
+        { f: 'aud', t: 'pg', l: 'INSERT', w: 'as audit_writer: INSERT only', mono: true },
+        { f: 'aud', t: 'nats', l: 'ack', w: 'only once Postgres has it', back: true },
+        { f: 'aud', t: 'pg', l: 'repeat rule: this person’s last 24 h', k: 'after an event that counts', w: '3+ off-limits refusals or injection flags' },
+        { f: 'aud', t: 'pg', l: 'spike rule: last 15 min vs 7-day average', k: 'once a minute', w: 'more than 5 times the average' },
+        { f: 'aud', t: 'nats', l: 'audit: alert_sent; alert on REPLIES', k: 'a rule fires', w: 'at most one per person a day, one spike an hour' },
+        { f: 'nats', t: 'con', l: 'pull the reply' },
+        { f: 'con', t: 'mm', l: 'post in ~platform-alerts', w: 'as @kraki-alerts: only the connector holds bot tokens' },
+        { f: 'mm', t: 'admin', l: 'notified', back: true },
+        { f: 'admin', t: 'aud', l: 'opens /alerts, marks it handled', w: 'signed in (argon2id)' },
+        { f: 'aud', t: 'pg', l: 'SELECT', w: 'as audit_reader: SELECT only', mono: true },
+        { f: 'aud', t: 'nats', l: 'audit: alert_viewed, alert_handled', w: 'watching the watchers' }
+      ]
+    },
+    // agent/src/entry/worker/{job,outcome}.rs
+    failure: {
+      label: 'A job whose tries go wrong',
+      lanes: [['nats', 'NATS', 'queue'], ['w1', 'worker A'], ['w2', 'worker B'], ['llm', 'Model', 'ext'], ['con', 'connector'], ['mm', 'Mattermost', 'ext']],
+      steps: [
+        { f: 'nats', t: 'w1', l: 'the job, try 1' },
+        { f: 'w1', t: 'llm', l: 'model call' },
+        { f: 'llm', t: 'w1', l: '503, or a timeout', back: true },
+        { n: 'w1', lines: ['unavailable: not the job’s fault,', 'so it is not counted'], local: true },
+        { f: 'w1', t: 'nats', l: 'nak, back in 30 s', w: 'and worker A pauses fetching (circuit breaker)', back: true },
+        { f: 'nats', t: 'w2', l: 'the same job, try 2', k: 'after 30 s' },
+        { n: 'w2', lines: ['failed: a bug, or over its time limit;', 'counted in job-status (failures: 1)'], local: true },
+        { f: 'w2', t: 'nats', l: 'nak: try again', back: true },
+        { f: 'nats', t: 'w2', l: 'tries 3 and 4', k: 'until the 3rd failure' },
+        { f: 'w2', t: 'nats', l: 'fallback reply on REPLIES; term the job', w: 'job state: failed' },
+        { f: 'nats', t: 'con', l: 'pull the reply' },
+        { f: 'con', t: 'mm', l: '“Sorry, I couldn’t put together an answer…”', w: 'in the thread; the person can ask again' }
+      ]
+    }
+  };
+
+  var NS = 'http://www.w3.org/2000/svg';
+  function el(name, attrs, text) {
+    var e = document.createElementNS(NS, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function draw(id) {
+    var flow = FLOWS[id];
+    var n = flow.lanes.length, gap = n > 6 ? 128 : 150, W = 140 + (n - 1) * gap;
+    var X = {}, lanes = flow.lanes.map(function (l, i) { X[l[0]] = 70 + i * gap; return { id: l[0], label: l[1], kind: l[2] || 'crate', x: 70 + i * gap }; });
+    var svg = el('svg', { role: 'img', 'aria-label': 'Sequence diagram: ' + flow.label });
+    var mid = 'sq-ar-' + id;
+    var defs = el('defs', {});
+    var m = el('marker', { id: mid, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
+    m.appendChild(el('path', { d: 'M1 1L9 5L1 9', fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.5 }));
+    defs.appendChild(m);
+    svg.appendChild(defs);
+    var body = el('g', {});
+    var y = 80;
+
+    // A label starts just right of the arrow's left end; one that would run off the diagram
+    // ends at the arrow's right end instead.
+    function label(text, cls, left, right, ty) {
+      var est = text.length * (cls === 'mono' ? 7.2 : 6.8);
+      var fits = left + 10 + est <= W - 6;
+      body.appendChild(el('text', { x: fits ? left + 10 : right - 10, y: ty, 'class': cls, 'text-anchor': fits ? 'start' : 'end' }, text));
+    }
+    function arrow(s) {
+      var x1 = X[s.f], x2 = X[s.t], left = Math.min(x1, x2), right = Math.max(x1, x2);
+      if (s.k) { label(s.k, 'cond', left, right, y - 7); y += 16; }
+      body.appendChild(el('line', { x1: x1 + (x2 > x1 ? 2 : -2), y1: y, x2: x2 + (x2 > x1 ? -4 : 4), y2: y, 'class': 'msg' + (s.back ? ' back' : ''), 'marker-end': 'url(#' + mid + ')' }));
+      label(s.l, s.mono ? 'mono' : '', left, right, y - 7);
+      if (s.w) label(s.w, 'why', left, right, y + 16);
+      y += s.w ? 50 : 38;
+    }
+    function note(s) {
+      var longest = Math.max.apply(null, s.lines.map(function (t) { return t.length; }));
+      var w = Math.max(150, longest * 6.6 + 22), h = s.lines.length * 16 + 12;
+      var x = Math.min(Math.max(X[s.n] - 70, 6), W - w - 6);
+      body.appendChild(el('rect', { x: x, y: y - 12, width: w, height: h, rx: 6, 'class': 'note' + (s.local ? ' local' : '') }));
+      s.lines.forEach(function (t, i) { body.appendChild(el('text', { x: x + 10, y: y + 5 + i * 16 }, t)); });
+      y += h + 18;
+    }
+    flow.steps.forEach(function (s) { (s.n ? note : arrow)(s); });
+
+    var H = y + 6;
+    lanes.forEach(function (l) {
+      svg.appendChild(el('line', { x1: l.x, y1: 46, x2: l.x, y2: H - 8, 'class': 'life' }));
+      var w = Math.max(104, l.label.length * 7.6 + 22);
+      svg.appendChild(el('rect', { x: l.x - w / 2, y: 10, width: w, height: 34, rx: 7, 'class': 'lane ' + l.kind }));
+      svg.appendChild(el('text', { x: l.x, y: 31.5, 'text-anchor': 'middle', 'font-weight': 600, 'font-size': 13 }, l.label));
+    });
+    svg.appendChild(body);
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.style.maxWidth = W + 'px';
+    svg.style.minWidth = Math.round(W * 0.8) + 'px';
+    return svg;
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.sq[data-flow]'), function (box) {
+    if (FLOWS[box.dataset.flow]) box.appendChild(draw(box.dataset.flow));
+  });
+})();
+
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a[href^="#"]'));
+  var targets = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); });
+  function update() {
+    var y = window.scrollY + 120, current = 0;
+    targets.forEach(function (t, i) { if (t && t.getBoundingClientRect().top + window.scrollY <= y) current = i; });
+    links.forEach(function (a, i) { a.classList.toggle('current', i === current); });
+  }
+  window.addEventListener('scroll', update, { passive: true });
+  update();
+  var d = document.getElementById('toc-details');
+  if (d && window.matchMedia('(max-width: 960px)').matches) d.open = false;
+})();
+</script>

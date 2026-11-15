@@ -1,0 +1,57 @@
+direction: down
+
+callers: "Callers" {
+  class: group
+  worker: "agent worker" {class: ext}
+  evalapi: "agent eval API\n(signed eval context)" {class: ext}
+  mm: "Mattermost\n(button click)" {class: ext}
+}
+
+gw: "gateway (one binary, :8080)" {
+  class: group
+
+  tokens: "tokens/  POST /tokens" {
+    class: inner
+    login: "worker_login\nKeycloak JWT check\n(JWKS, azp)" {class: decision}
+    post: "post.rs\nread the post from Mattermost:\nauthor, channel" {class: core}
+    eval: "eval.rs\nverify HMAC" {class: core}
+    sign: "sign run token\nscope ∩ requester ∩ audience\n15 min" {class: allow}
+  }
+
+  tools: "tools/  POST /mcp" {
+    class: inner
+    list: "tools/list\nonly tools in scope" {class: core}
+    policy: "policy.rs (G3)\nscope? off limits? audience?" {class: decision}
+    call: "call.rs\naudit before → call →\nmark stale → audit after" {class: core}
+  }
+
+  approvals: "approvals/" {
+    class: inner
+    propose: "propose.rs\nG6 on the draft,\nmax 3 per run" {class: core}
+    decide: "decide.rs  POST /approvals\nonly the asker, compare-and-set" {class: decision}
+  }
+
+  servers: "servers.rs\ntool → system" {class: core}
+}
+
+mcp: "mcp-servers\n(one per system)" {class: ext}
+nats: "NATS\nAUDIT · post-tokens · proposals" {class: queue}
+mmapi: "Mattermost (via mattermost\nserver: get_post, whois)" {class: ext}
+
+callers.worker -> gw.tokens.login
+gw.tokens.login -> gw.tokens.post
+gw.tokens.post -> mmapi
+callers.evalapi -> gw.tokens.eval
+gw.tokens.post -> gw.tokens.sign
+gw.tokens.eval -> gw.tokens.sign
+callers.worker -> gw.tools.list: "run token"
+gw.tools.list -> gw.tools.policy
+gw.tools.policy -> gw.tools.call: "allowed"
+gw.tools.call -> gw.servers
+gw.servers -> mcp: "same token,\ntraceparent"
+gw.tools.call -> gw.approvals.propose: "propose_ticket\nresult"
+callers.mm -> gw.approvals.decide
+gw.approvals.decide -> mcp: "create_ticket\n(gateway-only)"
+gw.tools.call -> nats: "audit"
+gw.approvals.propose -> nats: "proposal"
+gw.tokens.sign -> nats: "token_issued,\none job per post"

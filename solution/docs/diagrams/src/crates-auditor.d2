@@ -1,0 +1,29 @@
+direction: down
+
+pubs: "Every service" {class: ext}
+audit: "AUDIT stream\naudit.<service>.<event>\nkept 7 days" {class: queue}
+
+aud: "auditor (one active instance: lease)" {
+  class: group
+  writer: "store.rs writer\naudit_writer: INSERT only\nack after Postgres has it" {class: core}
+  alerts: "alerts.rs\nrepeat: 3+ refusals by one person / 24 h\nspike: 5× the 7-day average" {class: decision}
+  reader: "store.rs reader\naudit_reader: SELECT only" {class: core}
+  web: "web/\nlogin (argon2id) · list · detail ·\nmark handled" {class: core}
+  parts: "monthly partitions,\ndrop after 24 months" {class: later}
+}
+
+pg: "Postgres\naudit.event · audit.alert" {class: store}
+replies: "REPLIES\n(alerts bot post)" {class: queue}
+admin: "Platform admin" {class: person}
+
+pubs -> audit: "publish, wait for ack"
+audit -> aud.writer: "durable consumer"
+aud.writer -> pg: "INSERT"
+aud.writer -> aud.alerts: "after each event,\nand every minute"
+aud.alerts -> aud.reader
+aud.reader -> pg: "SELECT"
+aud.alerts -> replies: "alert"
+admin -> aud.web: "HTTPS"
+aud.web -> aud.reader
+aud.web -> audit: "alert_viewed,\nalert_handled"
+aud.parts -> pg

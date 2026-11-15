@@ -1,0 +1,26 @@
+shape: sequence_diagram
+
+owner: "Channel admin" {class: person}
+mm: "Mattermost" {class: ext}
+setup: "setup" {class: core}
+sys: "Gitea · Redmine\n(as the editor)" {class: ext}
+nats: "NATS KV" {class: queue}
+con: "connector" {class: core}
+
+owner -> mm: "/kraki create"
+mm -> setup: "POST /slash"
+setup -> mm: "may this person create here? (live check)"
+setup -> owner: "dialog, state signed (signed.rs)" {class: reply}
+owner -> mm: "fills in name, template, text"
+mm -> setup: "POST /dialog (state comes back)"
+setup -> setup: "verify state, save-time check\n(config/check: text, scope, limits)"
+setup -> mm: "create bot, add to home channel"
+setup -> nats: "config version 1 (compare-and-set),\nbot token"
+setup -> nats: "audit: config_changed"
+setup -> mm: "setup card + note in home channel"
+owner -> mm: "card: Choose what I read"
+mm -> setup: "POST /action → scope dialog"
+setup -> sys: "what can the editor access? (access.rs)"
+setup -> nats: "config version 2"
+nats -> con: "watch: new coworker"
+con -> mm: "WebSocket for the new bot"

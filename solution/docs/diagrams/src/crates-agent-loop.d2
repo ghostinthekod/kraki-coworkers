@@ -1,0 +1,31 @@
+direction: down
+
+q: "Question (+ thread context)" {class: person}
+g1: "G1 intake limits\nrate, length, daily budget" {class: decision}
+blocked: "Polite refusal\n(blocked)" {class: refuse}
+g2: "G2 checks on the question\ninjection phrasing, classifier" {class: core}
+model: "Model turn\n(prompt + this coworker's tools)" {class: core}
+tool: "Tool call?" {class: decision}
+gw: "Tool via gateway\n(run token)" {class: ext}
+g4: "G4 on the result\nredact secrets, flag injection" {class: core}
+turns: "Turns left?" {class: decision}
+env: "Reply envelope (JSON)\nanswer, citations" {class: core}
+g5: "G5 checks\ncitations read? names grounded?\nno tool names, no write claims" {class: decision}
+fix: "One correction turn" {class: core}
+render: "Rendered message\nlinks only from sources read,\nstale notes" {class: allow}
+
+q -> g1
+g1 -> blocked: "over a limit"
+g1 -> g2: "ok"
+g2 -> model
+model -> tool
+tool -> gw: "yes"
+gw -> g4
+g4 -> turns
+turns -> model: "yes"
+turns -> env: "no: answer now"
+tool -> env: "no: final answer"
+env -> g5
+g5 -> fix: "fixable problem"
+fix -> g5
+g5 -> render: "ok (or flagged / replaced)"

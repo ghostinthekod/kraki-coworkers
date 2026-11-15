@@ -1,0 +1,63 @@
+direction: right
+
+core: "coworker-core: modules by what they are for" {
+  class: group
+
+  contracts: "Contracts between services" {
+    class: inner
+    token: "token\nrun token JWT (claims)" {class: core}
+    mcp: "mcp\nJSON-RPC messages,\nToolResult outcome" {class: core}
+    source: "source\nwhere content came from,\nstale flag" {class: core}
+    context: "context · eval\nwho a run is for,\nsigned eval context" {class: core}
+  }
+
+  stores: "NATS: streams and buckets" {
+    class: inner
+    queue: "queue/\nRUNS · REPLIES · job-status\nJob · Reply · Proposal" {class: queue}
+    cfgstore: "config_store\ncoworker-configs · bot-tokens" {class: store}
+    audit: "audit\nAUDIT stream, AuditEvent" {class: queue}
+    progress: "progress\nstep labels, progress.<coworker>" {class: core}
+    lease: "lease\none active instance" {class: store}
+  }
+
+  rules: "Platform rules" {
+    class: inner
+    config: "config/\ntemplates, seeds,\nsave-time check" {class: core}
+    offlimits: "offlimits\nnever readable" {class: refuse}
+    detect: "detect\nsecrets, injection,\npersonal data" {class: core}
+    thread: "thread\nthread context in a budget" {class: core}
+  }
+
+  plumbing: "Plumbing" {
+    class: inner
+    env: "env · dates" {class: ext}
+    telemetry: "telemetry\nOTLP traces" {class: ext}
+  }
+}
+
+users: "Used by" {
+  class: group
+  agent: "agent" {class: ext}
+  gateway: "gateway" {class: ext}
+  mcp: "mcp-servers" {class: ext}
+  connector: "connector" {class: ext}
+  setup: "setup" {class: ext}
+  auditor: "auditor" {class: ext}
+}
+
+users.gateway -> core.contracts.token: "signs"
+users.mcp -> core.contracts.token: "verifies"
+users.agent -> core.contracts.mcp
+users.gateway -> core.contracts.mcp
+users.mcp -> core.contracts.mcp
+users.connector -> core.stores.queue: "jobs out, replies in"
+users.agent -> core.stores.queue: "jobs in, replies out"
+users.setup -> core.stores.cfgstore: "writes versions"
+users.connector -> core.stores.cfgstore: "watches"
+users.auditor -> core.stores.audit: "stores"
+users.connector -> core.stores.lease
+users.auditor -> core.stores.lease
+users.gateway -> core.rules.offlimits
+users.mcp -> core.rules.offlimits
+users.agent -> core.rules.detect
+users.gateway -> core.rules.detect: "G6"

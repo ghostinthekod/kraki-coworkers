@@ -1,0 +1,32 @@
+direction: right
+
+gw: "gateway\nPOST /mcp with the run token" {class: core}
+
+bin: "coworker-mcp-servers: one binary, four processes (SYSTEM picks the system)" {
+  class: group
+
+  common: "Shared in every process" {
+    class: inner
+    endpoint: "endpoint.rs\nverify run token,\ninitialize · tools/list · tools/call" {class: core}
+    http: "http.rs · args.rs · text.rs\nJSON client, tool definitions,\ndates and text" {class: core}
+  }
+
+  gitea: "SYSTEM=gitea\nwho_owns · find_runbook\nlist_repo_files · read_repo_file\nlist_prs · my_recent_work" {class: core}
+  redmine: "SYSTEM=redmine\nquery_tickets · read_ticket\npropose_ticket\n(create_ticket: gateway only)" {class: core}
+  bookstack: "SYSTEM=bookstack\nsearch_docs · read_doc" {class: core}
+  mattermost: "SYSTEM=mattermost\nread_channel\n(whois · channel_info · get_post:\ngateway only)" {class: core}
+}
+
+sys: "Foo's systems" {
+  class: group
+  g: "Gitea\nadmin token + Sudo: <login>\n= reads as the asker" {class: allow}
+  r: "Redmine\nadmin key + X-Redmine-Switch-User\n= reads as the asker" {class: allow}
+  b: "BookStack\n'Coworker reader' token\n= no impersonation" {class: refuse}
+  m: "Mattermost\nadmin token, membership\nchecked first" {class: ext}
+}
+
+gw -> bin.common.endpoint
+bin.gitea -> sys.g: "REST"
+bin.redmine -> sys.r: "REST"
+bin.bookstack -> sys.b: "REST"
+bin.mattermost -> sys.m: "REST"

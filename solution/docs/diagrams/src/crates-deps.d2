@@ -1,0 +1,26 @@
+direction: down
+
+bins: "Binaries (one per service; the arrows show which crate each one uses)" {
+  class: group
+  agent: "coworker-agent\n(agent)\nmodel loop, guardrails,\neval API, queue worker" {class: core}
+  gateway: "coworker-gateway\n(gateway)\nrun tokens, MCP gateway,\napprovals" {class: core}
+  mcp: "coworker-mcp-servers\n(mcp-servers)\none adapter per system" {class: core}
+  connector: "coworker-connector\n(connector)\nMattermost in and out" {class: core}
+  setup: "coworker-setup\n(setup)\n/kraki command" {class: core}
+  auditor: "coworker-auditor\n(auditor)\naudit log, alerts page" {class: core}
+}
+
+core: "coworker-core (core): a library, no binary\nshared types and rules: run tokens, MCP messages, sources, configs and templates,\nthe queue and its buckets, audit events, detectors, off-limits list, telemetry" {class: store}
+
+tools: "Developer tools (stand-alone: talks to the stack over HTTP and Docker)" {
+  class: group
+  xtask: "xtask\nup, bootstrap, eval, smoke,\nredteam, view, explainer" {class: ext}
+}
+
+bins.agent -> core
+bins.gateway -> core
+bins.mcp -> core
+bins.connector -> core
+bins.setup -> core
+bins.auditor -> core
+tools.xtask -> bins: "starts, seeds, tests\n(Docker, HTTP)" {class: reply}

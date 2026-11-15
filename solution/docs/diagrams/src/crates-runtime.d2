@@ -1,0 +1,41 @@
+direction: down
+
+asker: "Employee" {class: person}
+mm: "Mattermost" {class: ext}
+
+platform: "Coworker platform: one box per container (crate in brackets)" {
+  class: group
+  connector: "connector\n(connector)" {class: core}
+  setup: "setup\n(setup)" {class: core}
+  nats: "NATS JetStream" {class: queue}
+  worker: "agent-worker × n\n(agent, ROLE=worker)" {class: core}
+  api: "agent\n(agent, eval API)" {class: core}
+  gateway: "gateway\n(gateway)" {class: core}
+  mcp: "mcp-gitea · mcp-redmine\nmcp-bookstack · mcp-mattermost\n(mcp-servers)" {class: core}
+  auditor: "auditor\n(auditor)" {class: core}
+  pg: "Postgres" {class: store}
+}
+
+llm: "Model\n(Ollama)" {class: ext}
+kc: "Keycloak" {class: ext}
+systems: "Gitea · Redmine\nBookStack" {class: ext}
+promptfoo: "promptfoo\n(evals)" {class: ext}
+admin: "Platform admin" {class: person}
+
+asker -> mm: "posts"
+mm <-> platform.connector: "WebSocket in,\nREST out"
+mm -> platform.setup: "/kraki callbacks"
+platform.connector <-> platform.nats: "jobs, answers"
+platform.setup -> platform.nats: "configs"
+platform.nats <-> platform.worker: "jobs, answers,\nprogress"
+platform.worker -> platform.gateway: "HTTP: token,\nMCP calls"
+platform.worker -> llm: "HTTP"
+platform.worker -> kc: "login"
+promptfoo -> platform.api: "HTTP"
+platform.api -> platform.gateway: "MCP calls"
+platform.gateway -> platform.mcp: "MCP"
+platform.mcp -> systems: "REST as the asker"
+platform.gateway -> platform.nats: "audit"
+platform.nats -> platform.auditor: "AUDIT"
+platform.auditor -> platform.pg: "SQL"
+admin -> platform.auditor: "alerts page"

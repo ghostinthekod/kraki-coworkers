@@ -1,0 +1,30 @@
+direction: right
+
+job: "Job from RUNS" {class: queue}
+try: "One try (attempt.rs)\nrun token → config → G1 → tools → run" {class: core}
+
+answered: "answered" {class: allow}
+refused: "refused" {class: refuse}
+unavailable: "unavailable\ngateway, token service, Keycloak,\naudit log or model down" {class: later}
+failed: "failed\nanything else" {class: refuse}
+
+post: "Reply on REPLIES,\nack the job" {class: queue}
+drop: "Refusal on REPLIES (if any),\nterm the job" {class: queue}
+back: "nak with delay,\nworker pauses fetching;\nnot counted" {class: queue}
+count: "count the failure\n(job-status)" {class: store}
+third: "3rd failure?" {class: decision}
+fallback: "Fallback reply,\nterm the job" {class: queue}
+retry: "nak: try again later" {class: queue}
+
+job -> try
+try -> answered
+try -> refused
+try -> unavailable
+try -> failed
+answered -> post
+refused -> drop
+unavailable -> back
+failed -> count
+count -> third
+third -> fallback: "yes"
+third -> retry: "no"

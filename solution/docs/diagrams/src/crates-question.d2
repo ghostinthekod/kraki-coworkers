@@ -1,0 +1,35 @@
+shape: sequence_diagram
+
+lee: "Lee" {class: person}
+mm: "Mattermost" {class: ext}
+con: "connector" {class: core}
+nats: "NATS" {class: queue}
+wk: "agent\nworker" {class: core}
+gw: "gateway" {class: core}
+mcp: "mcp-servers" {class: core}
+llm: "Model" {class: ext}
+
+lee -> mm: "@kraki who\nowns billing?"
+mm -> con: "WebSocket:\nposted"
+con -> nats: "job on RUNS"
+con -> mm: "REST: ⏳"
+nats -> wk: "pull job"
+wk -> gw: "HTTP /tokens\n(post id)"
+gw -> mcp: "MCP get_post"
+gw -> wk: "run token" {class: reply}
+wk -> nats: "progress step"
+nats -> con: "progress step"
+con -> mm: "REST: progress\npost"
+wk -> llm: "HTTP: question\n+ tools"
+llm -> wk: "who_owns" {class: reply}
+wk -> gw: "HTTP /mcp\ntools/call"
+gw -> nats: "audit event"
+gw -> mcp: "HTTP /mcp\n(same token)"
+mcp -> gw: "result +\nsources" {class: reply}
+gw -> wk: "result" {class: reply}
+wk -> llm: "tool result"
+llm -> wk: "answer" {class: reply}
+wk -> nats: "reply on\nREPLIES"
+nats -> con: "pull reply"
+con -> mm: "REST: answer,\n✅"
+mm -> lee: "notified" {class: reply}

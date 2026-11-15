@@ -1,0 +1,34 @@
+direction: down
+
+mm: "Mattermost" {class: ext}
+
+con: "connector (one active instance: lease)" {
+  class: group
+  bots: "bots.rs\none listener per coworker bot,\nfollows config changes" {class: core}
+  intake: "intake.rs\nWebSocket per bot" {class: core}
+  filter: "filter.rs (pure)\nmention or DM? not a bot?\nnot off limits?" {class: decision}
+  catchup: "catch_up.rs\nposts made while away\n(cursor per bot + channel)" {class: core}
+  progress: "progress.rs\none progress post per job,\nedited ≤ 1/s, deleted at the end" {class: core}
+  replies: "replies.rs\nanswers, approval cards,\n'I'm delayed' note" {class: core}
+  rest: "mattermost.rs\nREST with the bot's token" {class: core}
+}
+
+nats: "NATS" {
+  class: group
+  runs: "RUNS\nruns.<coworker>.<source>" {class: queue}
+  rep: "REPLIES" {class: queue}
+  prog: "progress.>\n(core NATS)" {class: queue}
+  kv: "coworker-configs · bot-tokens\nconnector cursors · lease" {class: store}
+}
+
+mm -> con.intake: "WebSocket: posted"
+con.intake -> con.filter
+con.filter -> nats.runs: "job, id <post>:<coworker>"
+con.catchup -> con.filter: "missed posts"
+nats.kv -> con.bots: "watch"
+con.bots -> con.intake: "start / stop"
+nats.prog -> con.progress
+nats.rep -> con.replies: "pull"
+con.progress -> con.rest
+con.replies -> con.rest
+con.rest -> mm: "REST: posts, reactions, edits"

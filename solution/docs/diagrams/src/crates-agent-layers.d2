@@ -1,0 +1,38 @@
+direction: right
+
+entry: "entry/\nhow a run starts" {
+  class: group
+  http: "http/\nPOST /v1/chat/completions\n(evals, red team)" {class: core}
+  worker: "worker/\nRUNS consumer\n(Mattermost)" {class: core}
+}
+
+app: "application/\nthe one use case:\nanswer a question as a coworker" {
+  class: group
+  run: "run/\nthe loop: tool turns, reply" {class: core}
+  guards: "guard_input (G2)\nguard_tools (G4)\nguard_reply (G5)" {class: core}
+  prompt: "prompt · model_call\nclassify · error" {class: core}
+}
+
+ports: "ports/\ntraits the use case needs" {
+  class: group
+  p: "ChatModel · Tool / Registry\nInjectionScorer · ProgressSink" {class: core}
+}
+
+domain: "domain/\nplain data and rules, no I/O" {
+  class: group
+  d: "message · envelope · verdict\nlimits (G1) · report · rules" {class: allow}
+}
+
+adapters: "adapters/\nthe outside world" {
+  class: group
+  a: "llm (openai, mock) · gateway\ntoken_service · keycloak\nclassifier (ONNX) · audit · progress" {class: ext}
+}
+
+obs: "observability/\nspans, GenAI attribute keys, OTLP" {class: later}
+
+entry -> app: "calls"
+app -> ports: "uses"
+ports -> domain: "speaks in"
+app -> domain
+adapters -> ports: "implements" {class: reply}
+entry -> adapters: "main.rs wires them"

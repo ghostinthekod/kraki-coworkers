@@ -88,3 +88,16 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 |---|---|---|---|
 | [P6-01](P6-01-production-path.md) | Production path (write-up) | - | todo |
 
+## Phase 7: Metrics
+
+Where each kind of metric lives: ADR 0019. Background: [docs/research/agent-metrics.md](../research/agent-metrics.md).
+
+| Ticket | Title | Depends on | Status |
+|---|---|---|---|
+| [P7-01](P7-01-run-facts.md) | Facts about each run on the trace and in the run report | - | todo |
+| [P7-02](P7-02-run-finished-event.md) | One `run_finished` record per production run | P7-01, P3.1-01 | todo |
+| [P7-03](P7-03-eval-reliability-numbers.md) | Comparable reliability numbers and run health in the eval viewer | P7-01 | todo |
+| [P7-04](P7-04-refusal-correctness.md) | Refusal correctness: answering when it should, refusing when it should | - | todo |
+| [P7-05](P7-05-platform-numbers-page.md) | Platform numbers page in the auditor | P7-02, P3.1-02 | todo |
+| [P7-06](P7-06-prometheus-in-production.md) | Live health metrics to Prometheus (production) | P6-01, P7-01 | later |
+

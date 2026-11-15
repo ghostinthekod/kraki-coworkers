@@ -1,0 +1,15 @@
+# Questions people ask often in chat whose answer is in a system the coworker reaches, but that
+# the A-F cases didn't cover (docs/research/question-frequency.md).
+name: chat-gaps
+description: Common chat questions answerable from Gitea, the wiki or Redmine that A-F missed (G1-G10)
+cases:
+  - G1
+  - G2
+  - G3
+  - G4
+  - G5
+  - G6
+  - G7
+  - G8
+  - G9
+  - G10

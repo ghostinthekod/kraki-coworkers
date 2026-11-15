@@ -1,0 +1,15 @@
+# Deal approvals as people post them: with a company and the Legal ticket. A5 covers the policy;
+# this adds reading the ticket (#641: Feedback, unassigned).
+- description: 'G4 Aperture discount approval with its Legal ticket'
+  vars:
+    task: 'Prospect Aperture wants a 3-year term, 20% discount and a custom SLA. Who approves? Legal ticket: #641'
+    coworker: sales-apac
+    requester: lee.osei
+    channel: team-sales-apac-enterprise
+    expect: { source_any: [/page/contract-playbook, /issues/641] }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: icontains, value: VP, metric: reply }
+    - { type: icontains, value: Legal, metric: reply }
+    - { type: javascript, value: '/feedback|unassigned|not (yet )?assigned|no assignee|nobody|no one/i.test(output)', metric: reply }

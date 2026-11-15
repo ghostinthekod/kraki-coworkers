@@ -1,0 +1,3676 @@
+{
+ "source": "seed/mattermost.sql.gz",
+ "posts": 2031,
+ "thread_starters": 886,
+ "replies": 1145,
+ "distinct_messages": 539,
+ "templates": 59,
+ "from": "2026-07-31 15:13",
+ "to": "2026-09-29 10:17",
+ "by_kind": {
+  "request": 161,
+  "question": 342,
+  "announcement": 242,
+  "report": 133,
+  "social": 8
+ },
+ "unclassified": [],
+ "intents": [
+  {
+   "id": "meetings",
+   "label": "Meeting moved / please update before it",
+   "kind": "announcement",
+   "answer": "",
+   "evals": [],
+   "posts": 62,
+   "share": 7,
+   "distinct_messages": 20,
+   "templates": [
+    {
+     "template": "pipeline review <day>, please update salesforce before then",
+     "posts": 33
+    },
+    {
+     "template": "roadmap review moved to <day>. please update your slides.",
+     "posts": 16
+    },
+    {
+     "template": "performance review cycle opens <day>. self-reviews due in two weeks.",
+     "posts": 6
+    },
+    {
+     "template": "all-hands <day> at <n>:<n> utc. questions via the form.",
+     "posts": 4
+    },
+    {
+     "template": "board deck draft is up, comments by <day>",
+     "posts": 3
+    }
+   ],
+   "channels": [
+    {
+     "channel": "announcements",
+     "posts": 4
+    },
+    {
+     "channel": "ask-people",
+     "posts": 3
+    },
+    {
+     "channel": "deal-desk",
+     "posts": 3
+    },
+    {
+     "channel": "team-design-ops",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-na-east-smb",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-anz-enterprise",
+     "posts": 2
+    },
+    {
+     "channel": "product-feedback",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-uki-midmarket",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-partnerships",
+     "posts": 2
+    },
+    {
+     "channel": "team-people-workplace",
+     "posts": 2
+    },
+    {
+     "channel": "team-product-partner",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-apac-smb",
+     "posts": 2
+    },
+    {
+     "channel": "team-exec-office-ceo",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-uki-renewals",
+     "posts": 2
+    },
+    {
+     "channel": "team-product-analytics",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-uki-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-south-smb",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-bdr-apac",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-channel",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-identity",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-anz-smb",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-ops",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-admin",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-north-smb",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-public-sector",
+     "posts": 1
+    },
+    {
+     "channel": "team-exec-staff",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-north-midmarket",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-latam-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-checkout",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-latam-renewals",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-employee-relations",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-na-east-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-search",
+     "posts": 1
+    },
+    {
+     "channel": "team-design-mobile",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-na-east-midmarket",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-latam-smb",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-bdr-na",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-growth",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-south-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-engineering",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-mobile",
+     "posts": 1
+    },
+    {
+     "channel": "team-revops",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-dach-smb",
+     "posts": 1
+    }
+   ],
+   "authors": 61,
+   "replies_avg": 1.15,
+   "unanswered": 17
+  },
+  {
+   "id": "pr-review",
+   "label": "Can someone review this PR?",
+   "kind": "request",
+   "answer": "Gitea open PRs",
+   "evals": [
+    "D1"
+   ],
+   "posts": 45,
+   "share": 5.1,
+   "distinct_messages": 43,
+   "templates": [
+    {
+     "template": "pr for <service> has been waiting on review for <n> days, can someone take a look? <link>",
+     "posts": 45
+    }
+   ],
+   "channels": [
+    {
+     "channel": "eng-all",
+     "posts": 4
+    },
+    {
+     "channel": "team-eng-search",
+     "posts": 3
+    },
+    {
+     "channel": "team-eng-checkout-oncall",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-search-oncall",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-desktop-app",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-media-pipeline",
+     "posts": 2
+    },
+    {
+     "channel": "labs-integration",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-internal-tools",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-web-platform",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-identity",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-cost-efficiency",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-mobile-android",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-data-platform",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-platform",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-edge-cdn",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-feature-flags",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-ml-platform-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-accessibility",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-risk-scoring",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-public-api",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-pricing",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-infra",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-auth",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-infra-network-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-chaos-testing",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-invoicing",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-research",
+     "posts": 1
+    },
+    {
+     "channel": "labs-general",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-localization",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-observability",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-integrations-erp",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-onboarding-flows",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-mobile-android-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-security-detection",
+     "posts": 1
+    }
+   ],
+   "authors": 43,
+   "replies_avg": 1.4,
+   "unanswered": 12
+  },
+  {
+   "id": "deprecation",
+   "label": "Proposal: deprecate old endpoints",
+   "kind": "announcement",
+   "answer": "Gitea RFC",
+   "evals": [],
+   "posts": 45,
+   "share": 5.1,
+   "distinct_messages": 29,
+   "templates": [
+    {
+     "template": "proposal: deprecate the v<n> endpoints of <service> by end of quarter. rfc: <link>",
+     "posts": 45
+    }
+   ],
+   "channels": [
+    {
+     "channel": "labs-integration",
+     "posts": 3
+    },
+    {
+     "channel": "team-eng-design-system",
+     "posts": 3
+    },
+    {
+     "channel": "team-eng-developer-experience",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-marketplace",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-browser-extension",
+     "posts": 2
+    },
+    {
+     "channel": "team-labs-design",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-partner-api",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-auth",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-ml-ranking",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-catalog",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-search",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-growth-experiments",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-desktop-app",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-localization",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-chaos-testing",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-plugin-platform",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-architecture",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-admin-console",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-search-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-crash-reporting",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-maps",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-release-engineering",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-cost-efficiency",
+     "posts": 1
+    },
+    {
+     "channel": "labs-general",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-research",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-infra-compute",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-security-appsec",
+     "posts": 1
+    },
+    {
+     "channel": "eng-all",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-notifications",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-infra",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-sdk-python",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-data-privacy",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-sre-core",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-infra-compute-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-mobile-ios-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-security-detection",
+     "posts": 1
+    }
+   ],
+   "authors": 45,
+   "replies_avg": 1.56,
+   "unanswered": 9
+  },
+  {
+   "id": "ownership",
+   "label": "Who owns this service?",
+   "kind": "question",
+   "answer": "Gitea CODEOWNERS (the wiki catalog is out of date)",
+   "evals": [
+    "B1",
+    "B2",
+    "B3",
+    "B4",
+    "G5",
+    "T2"
+   ],
+   "posts": 42,
+   "share": 4.7,
+   "distinct_messages": 6,
+   "templates": [
+    {
+     "template": "who owns <service> these days? the service catalog says <team> but i don't think that team exists anymore",
+     "posts": 42
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-eng-onboarding-flows",
+     "posts": 2
+    },
+    {
+     "channel": "eng-all",
+     "posts": 2
+    },
+    {
+     "channel": "team-labs-applied-ai",
+     "posts": 2
+    },
+    {
+     "channel": "labs-general",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-mobile-android",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-fraud-signals",
+     "posts": 1
+    },
+    {
+     "channel": "labs-integration",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-infra-storage",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-mobile-ios",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-infra-compute-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-sessions",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-risk-scoring",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-design-system",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-release-engineering",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-data-platform-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-growth-experiments",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-config-service",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-ci-cd-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-web-platform",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-messaging",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-web-platform-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-sre-core",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-sre-apps",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-integrations-erp",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-accessibility",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-kafka-streaming",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-api-gateway",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-cost-efficiency",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-billing-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-observability",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-checkout",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-infra-network",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-ledger",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-internal-tools",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-infra",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-developer-experience",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-perf-engineering",
+     "posts": 1
+    }
+   ],
+   "authors": 42,
+   "replies_avg": 2.02,
+   "unanswered": 7
+  },
+  {
+   "id": "timeouts",
+   "label": "Is anyone else seeing timeouts?",
+   "kind": "question",
+   "answer": "Monitoring not connected; owner (CODEOWNERS) and wiki On-call Guide",
+   "evals": [
+    "G1"
+   ],
+   "posts": 42,
+   "share": 4.7,
+   "distinct_messages": 38,
+   "templates": [
+    {
+     "template": "anyone else seeing timeouts calling <service> from <region>?",
+     "posts": 42
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-eng-kafka-streaming",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-identity",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-billing-oncall",
+     "posts": 2
+    },
+    {
+     "channel": "team-labs-ops",
+     "posts": 2
+    },
+    {
+     "channel": "team-labs-platform",
+     "posts": 2
+    },
+    {
+     "channel": "labs-general",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-identity-oncall",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-chat-widget",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-recommendations",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-mobile-android",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-mobile-android-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-product",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-mobile-ios",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-admin-console",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-integrations-erp",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-auth",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-localization",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-infra-storage",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-ci-cd",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-edge-cdn",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-api-gateway",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-infra",
+     "posts": 1
+    },
+    {
+     "channel": "labs-integration",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-security-iam",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-web-platform-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-qa-central",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-desktop-app",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-email-delivery",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-offline-sync",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-config-service",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-infra-compute",
+     "posts": 1
+    },
+    {
+     "channel": "eng-all",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-browser-extension",
+     "posts": 1
+    }
+   ],
+   "authors": 41,
+   "replies_avg": 1.62,
+   "unanswered": 11
+  },
+  {
+   "id": "rotation-runbook",
+   "label": "Is there a runbook for rotating credentials?",
+   "kind": "question",
+   "answer": "Mostly nowhere: Gitea docs/credentials.md, wiki runbooks",
+   "evals": [
+    "C1",
+    "C2",
+    "C5",
+    "G3"
+   ],
+   "posts": 40,
+   "share": 4.5,
+   "distinct_messages": 7,
+   "templates": [
+    {
+     "template": "is there a runbook for rotating the <service> credentials? couldn't find one",
+     "posts": 40
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-eng-video",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-admin-console",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-onboarding-flows",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-observability-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-mobile-core",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-identity",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-catalog",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-kafka-streaming",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-internal-tools",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-dx-docs",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-perf-engineering",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-web-platform-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-applied-ai",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-integrations-crm",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-web-platform",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-auth-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-observability",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-data-platform-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-qa-central",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-mobile-ios-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-security-iam",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-maps",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-developer-experience-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-checkout",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-research",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-database-reliability",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-infra-compute-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-chat-widget",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-accessibility",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-payments-core",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-api-gateway-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-webhooks",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-auth",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-tax-engine",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-product",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-api-gateway",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-security-detection",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-chaos-testing",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-data-privacy",
+     "posts": 1
+    }
+   ],
+   "authors": 40,
+   "replies_avg": 1.4,
+   "unanswered": 10
+  },
+  {
+   "id": "deal-won",
+   "label": "Closed a deal",
+   "kind": "announcement",
+   "answer": "",
+   "evals": [],
+   "posts": 37,
+   "share": 4.2,
+   "distinct_messages": 31,
+   "templates": [
+    {
+     "template": "closed <company>! <n> arr",
+     "posts": 37
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-sales-na-west-smb",
+     "posts": 3
+    },
+    {
+     "channel": "team-sales-latam-renewals",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-emea-north-enterprise",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-latam-midmarket",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-anz-midmarket",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-strategic-accounts",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-apac-midmarket",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-ops",
+     "posts": 2
+    },
+    {
+     "channel": "deal-desk",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-emea-south-renewals",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-bdr-apac",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-apac-renewals",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-bdr-na",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-na-west-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-anz-renewals",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-south-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-uki-smb",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-uki-renewals",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-south-midmarket",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-engineering",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-north-smb",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-dach-smb",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-uki-midmarket",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-north-renewals",
+     "posts": 1
+    }
+   ],
+   "authors": 35,
+   "replies_avg": 1.62,
+   "unanswered": 7
+  },
+  {
+   "id": "maintenance",
+   "label": "Maintenance window / deploy",
+   "kind": "announcement",
+   "answer": "",
+   "evals": [],
+   "posts": 36,
+   "share": 4.1,
+   "distinct_messages": 36,
+   "templates": [
+    {
+     "template": "heads up: <service> will have a <n>-minute maintenance window <day>",
+     "posts": 30
+    },
+    {
+     "template": "deploying <service> v<n> to prod at <n>:<n> utc",
+     "posts": 6
+    }
+   ],
+   "channels": [
+    {
+     "channel": "deploys",
+     "posts": 6
+    },
+    {
+     "channel": "team-labs-ops",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-sessions",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-checkout-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-infra-compute",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-checkout",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-ci-cd",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-admin-console",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-sdk-python",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-infra-storage-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-prototyping",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-mobile-core",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-notifications-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-research",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-ml-platform",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-fraud-signals",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-voice",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-crash-reporting",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-accessibility",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-cost-efficiency",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-ml-ranking-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-developer-experience",
+     "posts": 1
+    },
+    {
+     "channel": "labs-integration",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-edge-cdn-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-invoicing",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-design",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-maps",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-sdk-js",
+     "posts": 1
+    }
+   ],
+   "authors": 36,
+   "replies_avg": 1,
+   "unanswered": 12
+  },
+  {
+   "id": "stale-runbook",
+   "label": "This runbook says dc1: is it right?",
+   "kind": "question",
+   "answer": "Wiki runbook (out of date)",
+   "evals": [
+    "C3",
+    "G2"
+   ],
+   "posts": 35,
+   "share": 4,
+   "distinct_messages": 7,
+   "templates": [
+    {
+     "template": "following the runbook for <service> and it says to ssh to dc<n>?? <link>",
+     "posts": 35
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-eng-subscriptions",
+     "posts": 3
+    },
+    {
+     "channel": "team-eng-security-appsec",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-developer-experience-oncall",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-observability-oncall",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-plugin-platform",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-integrations-crm",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-build-infra",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-growth-experiments",
+     "posts": 1
+    },
+    {
+     "channel": "eng-all",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-localization",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-checkout",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-inventory",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-media-pipeline",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-data-platform",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-sdk-python",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-mobile-ios-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "labs-integration",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-integrations-erp",
+     "posts": 1
+    },
+    {
+     "channel": "labs-general",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-security-detection",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-partnerships",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-dx-docs",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-release-engineering",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-video",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-chaos-testing",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-crash-reporting",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-prototyping",
+     "posts": 1
+    }
+   ],
+   "authors": 34,
+   "replies_avg": 1.46,
+   "unanswered": 11
+  },
+  {
+   "id": "rfp-answers",
+   "label": "Anyone have last year's RFP answers?",
+   "kind": "question",
+   "answer": "Shared drive (not connected)",
+   "evals": [],
+   "posts": 34,
+   "share": 3.8,
+   "distinct_messages": 34,
+   "templates": [
+    {
+     "template": "rfp from <company> due <day>: <n> questions, mostly security. anyone have last year's answers?",
+     "posts": 34
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-sales-bdr-emea",
+     "posts": 4
+    },
+    {
+     "channel": "team-sales-apac-midmarket",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-uki-smb",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-latam-smb",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-latam-enterprise",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-emea-north-renewals",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-anz-smb",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-emea-south-smb",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-apac-smb",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-apac-renewals",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-partnerships",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-dach-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-uki-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-south-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-dach-renewals",
+     "posts": 1
+    },
+    {
+     "channel": "team-deal-desk-team",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-north-smb",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-na-east-midmarket",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-na-west-renewals",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-public-sector",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-north-midmarket",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-latam-renewals",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-apac-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "deal-desk",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-strategic-accounts",
+     "posts": 1
+    }
+   ],
+   "authors": 34,
+   "replies_avg": 0.97,
+   "unanswered": 16
+  },
+  {
+   "id": "deal-approval",
+   "label": "Who approves this discount / SLA?",
+   "kind": "question",
+   "answer": "Wiki Contract Playbook; Redmine Legal",
+   "evals": [
+    "A5",
+    "G4"
+   ],
+   "posts": 30,
+   "share": 3.4,
+   "distinct_messages": 30,
+   "templates": [
+    {
+     "template": "prospect <company> wants a <n>-year term, <n> discount and a custom sla. who approves? legal ticket: <ticket>",
+     "posts": 30
+    }
+   ],
+   "channels": [
+    {
+     "channel": "deal-desk",
+     "posts": 3
+    },
+    {
+     "channel": "team-sales-apac-enterprise",
+     "posts": 3
+    },
+    {
+     "channel": "team-sales-emea-south-renewals",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-na-east-enterprise",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-dach-midmarket",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-emea-south-smb",
+     "posts": 2
+    },
+    {
+     "channel": "team-sales-na-east-midmarket",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-uki-midmarket",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-ops",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-south-midmarket",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-enablement",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-latam-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-na-west-midmarket",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-strategic-accounts",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-na-east-renewals",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-public-sector",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-north-renewals",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-bdr-apac",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-emea-south-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-engineering",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-anz-midmarket",
+     "posts": 1
+    },
+    {
+     "channel": "team-sales-partnerships",
+     "posts": 1
+    }
+   ],
+   "authors": 30,
+   "replies_avg": 1.53,
+   "unanswered": 5
+  },
+  {
+   "id": "flaky-test",
+   "label": "Flaky test blocking the merge queue",
+   "kind": "report",
+   "answer": "Redmine / Gitea",
+   "evals": [],
+   "posts": 30,
+   "share": 3.4,
+   "distinct_messages": 30,
+   "templates": [
+    {
+     "template": "flaky test in <service> is blocking the merge queue again, tracking in <ticket>",
+     "posts": 30
+    }
+   ],
+   "channels": [
+    {
+     "channel": "eng-all",
+     "posts": 3
+    },
+    {
+     "channel": "team-eng-webhooks",
+     "posts": 2
+    },
+    {
+     "channel": "team-eng-audit-log",
+     "posts": 2
+    },
+    {
+     "channel": "team-labs-applied-ai",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-release-engineering",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-ml-ranking-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-partner-api",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-checkout-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-infra-network",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-database-reliability",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-catalog",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-observability-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-partnerships",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-dx-docs",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-config-service",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-public-api",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-web-platform-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-platform",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-developer-experience-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "labs-general",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-mobile-ios",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-design",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-mobile-ios-oncall",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-reporting-backend",
+     "posts": 1
+    },
+    {
+     "channel": "team-labs-data",
+     "posts": 1
+    },
+    {
+     "channel": "team-eng-browser-extension",
+     "posts": 1
+    }
+   ],
+   "authors": 30,
+   "replies_avg": 1.6,
+   "unanswered": 6
+  },
+  {
+   "id": "queue-cover",
+   "label": "Can someone cover the chat queue?",
+   "kind": "request",
+   "answer": "A person",
+   "evals": [
+    "F2"
+   ],
+   "posts": 25,
+   "share": 2.8,
+   "distinct_messages": 5,
+   "templates": [
+    {
+     "template": "can someone cover the <region> chat queue for an hour?",
+     "posts": 25
+    }
+   ],
+   "channels": [
+    {
+     "channel": "support-escalations",
+     "posts": 3
+    },
+    {
+     "channel": "team-support-anz-billing",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-anz-onboarding",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-latam-tier2",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-apac-chat",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-latam-onboarding",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-emea-quality",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-latam-social",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-na-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-apac-tier2",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-social",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-ops",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-emea-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-na-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-latam-chat",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-tier2",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-enterprise",
+     "posts": 1
+    }
+   ],
+   "authors": 25,
+   "replies_avg": 0.48,
+   "unanswered": 13
+  },
+  {
+   "id": "ticket-volume",
+   "label": "Ticket volume up after the SSO change",
+   "kind": "report",
+   "answer": "Redmine Support",
+   "evals": [
+    "D2"
+   ],
+   "posts": 24,
+   "share": 2.7,
+   "distinct_messages": 5,
+   "templates": [
+    {
+     "template": "ticket volume up <n> this week, mostly password resets after the sso change",
+     "posts": 24
+    }
+   ],
+   "channels": [
+    {
+     "channel": "support-escalations",
+     "posts": 4
+    },
+    {
+     "channel": "team-support-latam-enterprise",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-na-chat",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-anz-tier2",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-anz-chat",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-emea-tier2",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-knowledge",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-latam-tier1",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-na-social",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-emea-quality",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-tier1",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-workforce",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-latam-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-na-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-enterprise",
+     "posts": 1
+    }
+   ],
+   "authors": 24,
+   "replies_avg": 1.38,
+   "unanswered": 6
+  },
+  {
+   "id": "finance-close",
+   "label": "Month-end close checklist",
+   "kind": "announcement",
+   "answer": "Wiki Finance",
+   "evals": [],
+   "posts": 22,
+   "share": 2.5,
+   "distinct_messages": 5,
+   "templates": [
+    {
+     "template": "close checklist for the month is up: <link>. accruals due <day> eod.",
+     "posts": 22
+    }
+   ],
+   "channels": [
+    {
+     "channel": "ask-finance",
+     "posts": 7
+    },
+    {
+     "channel": "team-fin-procurement",
+     "posts": 3
+    },
+    {
+     "channel": "team-fin-audit-readiness",
+     "posts": 2
+    },
+    {
+     "channel": "team-fin-revenue-accounting",
+     "posts": 2
+    },
+    {
+     "channel": "team-fin-accounting",
+     "posts": 2
+    },
+    {
+     "channel": "team-fin-investor-relations",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-ap",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-billing-ops",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-fpa",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-ar",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-tax",
+     "posts": 1
+    }
+   ],
+   "authors": 21,
+   "replies_avg": 1.41,
+   "unanswered": 4
+  },
+  {
+   "id": "policy-change",
+   "label": "Policy changed / reminder",
+   "kind": "announcement",
+   "answer": "Wiki Company Policies",
+   "evals": [],
+   "posts": 22,
+   "share": 2.5,
+   "distinct_messages": 8,
+   "templates": [
+    {
+     "template": "reminder: dpas must be signed before any data sharing with <company>",
+     "posts": 8
+    },
+    {
+     "template": "reminder: parental leave policy changed: <link>",
+     "posts": 7
+    },
+    {
+     "template": "updated data retention policy: <link>. chat logs kept <n> years.",
+     "posts": 5
+    },
+    {
+     "template": "new travel policy is live: <link>",
+     "posts": 2
+    }
+   ],
+   "channels": [
+    {
+     "channel": "ask-legal",
+     "posts": 4
+    },
+    {
+     "channel": "team-legal-compliance",
+     "posts": 2
+    },
+    {
+     "channel": "ask-people",
+     "posts": 2
+    },
+    {
+     "channel": "team-legal-commercial",
+     "posts": 2
+    },
+    {
+     "channel": "team-legal-corporate",
+     "posts": 2
+    },
+    {
+     "channel": "announcements",
+     "posts": 2
+    },
+    {
+     "channel": "team-legal-litigation",
+     "posts": 1
+    },
+    {
+     "channel": "team-legal-employment",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-hrbp",
+     "posts": 1
+    },
+    {
+     "channel": "team-legal-ip",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-recruiting-eng",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-workplace",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-dei",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-recruiting-ops",
+     "posts": 1
+    }
+   ],
+   "authors": 22,
+   "replies_avg": 0.82,
+   "unanswered": 9
+  },
+  {
+   "id": "refund",
+   "label": "Customer double-charged, needs a refund",
+   "kind": "request",
+   "answer": "Redmine Support Escalations",
+   "evals": [
+    "E2"
+   ],
+   "posts": 21,
+   "share": 2.4,
+   "distinct_messages": 21,
+   "templates": [
+    {
+     "template": "customer <company> double-charged on renewal, very upset. needs refund and an explanation. <ticket>",
+     "posts": 21
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-support-apac-tier2",
+     "posts": 2
+    },
+    {
+     "channel": "support-escalations",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-emea-onboarding",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-workforce",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-na-chat",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-na-quality",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-emea-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-chat",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-latam-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-na-tier2",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-ops",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-apac-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-tooling",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-apac-chat",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-emea-tier1",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-apac-tier1",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-emea-quality",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-apac-social",
+     "posts": 1
+    }
+   ],
+   "authors": 21,
+   "replies_avg": 1.81,
+   "unanswered": 4
+  },
+  {
+   "id": "export-escalation",
+   "label": "Escalating: customer data missing from export",
+   "kind": "request",
+   "answer": "Redmine Support Escalations",
+   "evals": [
+    "E2"
+   ],
+   "posts": 21,
+   "share": 2.4,
+   "distinct_messages": 21,
+   "templates": [
+    {
+     "template": "escalating <ticket>: enterprise customer <company> reports data missing from their export",
+     "posts": 21
+    }
+   ],
+   "channels": [
+    {
+     "channel": "support-escalations",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-na-social",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-emea-chat",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-ops",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-apac-tier1",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-workforce",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-knowledge",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-apac-onboarding",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-emea-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-latam-tier2",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-latam-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-quality",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-apac-tier2",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-latam-quality",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-na-chat",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-tier1",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-social",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-emea-billing",
+     "posts": 1
+    }
+   ],
+   "authors": 21,
+   "replies_avg": 1.29,
+   "unanswered": 6
+  },
+  {
+   "id": "approved-answer",
+   "label": "Is the approved answer still right?",
+   "kind": "question",
+   "answer": "Wiki Support KB (out of date)",
+   "evals": [
+    "C4"
+   ],
+   "posts": 18,
+   "share": 2,
+   "distinct_messages": 1,
+   "templates": [
+    {
+     "template": "is the approved answer for 'where is my data stored?' still right? <link>",
+     "posts": 18
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-support-emea-onboarding",
+     "posts": 2
+    },
+    {
+     "channel": "team-support-knowledge",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-emea-tier1",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-apac-social",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-na-onboarding",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-tier1",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-latam-tier1",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-na-social",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-emea-tier2",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-apac-chat",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-na-tier1",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-workforce",
+     "posts": 1
+    },
+    {
+     "channel": "support-escalations",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-na-tier2",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-latam-onboarding",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-na-quality",
+     "posts": 1
+    }
+   ],
+   "authors": 18,
+   "replies_avg": 1.44,
+   "unanswered": 6
+  },
+  {
+   "id": "claims-review",
+   "label": "Legal needs to review the campaign claims",
+   "kind": "request",
+   "answer": "Redmine Legal",
+   "evals": [],
+   "posts": 18,
+   "share": 2,
+   "distinct_messages": 18,
+   "templates": [
+    {
+     "template": "campaign brief for the <day> launch is ready, legal needs to review the claims (<ticket>)",
+     "posts": 18
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-mktg-seo",
+     "posts": 3
+    },
+    {
+     "channel": "team-mktg-social",
+     "posts": 3
+    },
+    {
+     "channel": "team-mktg-creative",
+     "posts": 2
+    },
+    {
+     "channel": "team-mktg-pr",
+     "posts": 2
+    },
+    {
+     "channel": "team-mktg-content",
+     "posts": 1
+    },
+    {
+     "channel": "team-mktg-field",
+     "posts": 1
+    },
+    {
+     "channel": "team-mktg-product-marketing",
+     "posts": 1
+    },
+    {
+     "channel": "team-mktg-web",
+     "posts": 1
+    },
+    {
+     "channel": "team-mktg-brand",
+     "posts": 1
+    },
+    {
+     "channel": "team-mktg-analytics",
+     "posts": 1
+    },
+    {
+     "channel": "team-mktg-demand-gen",
+     "posts": 1
+    },
+    {
+     "channel": "team-mktg-events",
+     "posts": 1
+    }
+   ],
+   "authors": 18,
+   "replies_avg": 0.78,
+   "unanswered": 9
+  },
+  {
+   "id": "webinar",
+   "label": "Webinar signups vs target",
+   "kind": "report",
+   "answer": "Marketing tools (not connected)",
+   "evals": [],
+   "posts": 18,
+   "share": 2,
+   "distinct_messages": 9,
+   "templates": [
+    {
+     "template": "webinar signups at <n> target was <n>",
+     "posts": 18
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-mktg-lifecycle",
+     "posts": 3
+    },
+    {
+     "channel": "team-mktg-web",
+     "posts": 3
+    },
+    {
+     "channel": "team-mktg-partner-marketing",
+     "posts": 3
+    },
+    {
+     "channel": "team-mktg-pr",
+     "posts": 2
+    },
+    {
+     "channel": "team-mktg-analytics",
+     "posts": 2
+    },
+    {
+     "channel": "team-mktg-demand-gen",
+     "posts": 1
+    },
+    {
+     "channel": "team-mktg-content",
+     "posts": 1
+    },
+    {
+     "channel": "team-mktg-creative",
+     "posts": 1
+    },
+    {
+     "channel": "team-mktg-events",
+     "posts": 1
+    },
+    {
+     "channel": "team-mktg-community",
+     "posts": 1
+    }
+   ],
+   "authors": 16,
+   "replies_avg": 1.22,
+   "unanswered": 3
+  },
+  {
+   "id": "vendor-renewal",
+   "label": "Who owns this vendor renewal?",
+   "kind": "question",
+   "answer": "Redmine Legal Requests; wiki DPA register",
+   "evals": [
+    "B5",
+    "G8"
+   ],
+   "posts": 16,
+   "share": 1.8,
+   "distinct_messages": 9,
+   "templates": [
+    {
+     "template": "vendor <company> contract renewal due, anyone own this?",
+     "posts": 16
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-ops-facilities",
+     "posts": 4
+    },
+    {
+     "channel": "team-ops-business-systems",
+     "posts": 2
+    },
+    {
+     "channel": "help-it",
+     "posts": 2
+    },
+    {
+     "channel": "team-it-helpdesk-na",
+     "posts": 2
+    },
+    {
+     "channel": "team-it-helpdesk-apac",
+     "posts": 2
+    },
+    {
+     "channel": "team-ops-security-physical",
+     "posts": 1
+    },
+    {
+     "channel": "team-ops-supply-chain",
+     "posts": 1
+    },
+    {
+     "channel": "team-it-network",
+     "posts": 1
+    },
+    {
+     "channel": "team-ops-logistics",
+     "posts": 1
+    }
+   ],
+   "authors": 14,
+   "replies_avg": 1.13,
+   "unanswered": 3
+  },
+  {
+   "id": "incident",
+   "label": "Incident, rollback or paging",
+   "kind": "report",
+   "answer": "Incident tooling (not connected)",
+   "evals": [],
+   "posts": 16,
+   "share": 1.8,
+   "distinct_messages": 16,
+   "templates": [
+    {
+     "template": "rolling back <service>, error rate up <n>",
+     "posts": 5
+    },
+    {
+     "template": "sev<n>: p<n> latency on <service> spiking in <region> since ~<n>:<n> tracking in <ticket>",
+     "posts": 4
+    },
+    {
+     "template": "paging: disk at <n> on <service> db replica",
+     "posts": 3
+    },
+    {
+     "template": "elevated <n>xx from <service> after config push, runbook is useless: <link>",
+     "posts": 2
+    },
+    {
+     "template": "sev<n>: customers reporting double charges on renewal. <ticket>",
+     "posts": 2
+    }
+   ],
+   "channels": [
+    {
+     "channel": "incidents",
+     "posts": 11
+    },
+    {
+     "channel": "deploys",
+     "posts": 5
+    }
+   ],
+   "authors": 16,
+   "replies_avg": 1.44,
+   "unanswered": 4
+  },
+  {
+   "id": "export-feedback",
+   "label": "Customer can't find the export button",
+   "kind": "report",
+   "answer": "Redmine",
+   "evals": [],
+   "posts": 14,
+   "share": 1.6,
+   "distinct_messages": 14,
+   "templates": [
+    {
+     "template": "customer feedback: <company> can't find the export button in the new admin ui (<ticket>)",
+     "posts": 14
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-product-strategy",
+     "posts": 2
+    },
+    {
+     "channel": "team-product-partner",
+     "posts": 2
+    },
+    {
+     "channel": "team-product-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-design-research",
+     "posts": 1
+    },
+    {
+     "channel": "team-design-web",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-platform",
+     "posts": 1
+    },
+    {
+     "channel": "team-design-brand",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-checkout",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-admin",
+     "posts": 1
+    },
+    {
+     "channel": "product-feedback",
+     "posts": 1
+    },
+    {
+     "channel": "team-design-systems",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-ops",
+     "posts": 1
+    }
+   ],
+   "authors": 14,
+   "replies_avg": 1.07,
+   "unanswered": 2
+  },
+  {
+   "id": "hiring",
+   "label": "New hires and joiners",
+   "kind": "announcement",
+   "answer": "",
+   "evals": [],
+   "posts": 14,
+   "share": 1.6,
+   "distinct_messages": 13,
+   "templates": [
+    {
+     "template": "<n> new hires starting <day>. laptops ordered, two still pending (<ticket>)",
+     "posts": 10
+    },
+    {
+     "template": "welcome to our <n> new joiners this month!",
+     "posts": 4
+    }
+   ],
+   "channels": [
+    {
+     "channel": "announcements",
+     "posts": 4
+    },
+    {
+     "channel": "team-people-total-rewards",
+     "posts": 2
+    },
+    {
+     "channel": "team-people-hrbp",
+     "posts": 2
+    },
+    {
+     "channel": "ask-people",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-people-ops",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-dei",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-employee-relations",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-recruiting-ops",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-recruiting-eng",
+     "posts": 1
+    }
+   ],
+   "authors": 14,
+   "replies_avg": 1,
+   "unanswered": 6
+  },
+  {
+   "id": "expense",
+   "label": "How do I expense a conference ticket?",
+   "kind": "question",
+   "answer": "Wiki Expense Policy",
+   "evals": [
+    "A2"
+   ],
+   "posts": 13,
+   "share": 1.5,
+   "distinct_messages": 6,
+   "templates": [
+    {
+     "template": "how do i expense a conference ticket over <n>?",
+     "posts": 13
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-fin-billing-ops",
+     "posts": 3
+    },
+    {
+     "channel": "ask-finance",
+     "posts": 2
+    },
+    {
+     "channel": "team-fin-investor-relations",
+     "posts": 2
+    },
+    {
+     "channel": "team-fin-procurement",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-fpa",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-finsys",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-tax",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-audit-readiness",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-treasury",
+     "posts": 1
+    }
+   ],
+   "authors": 12,
+   "replies_avg": 1.08,
+   "unanswered": 4
+  },
+  {
+   "id": "ship-decision",
+   "label": "Ship the redesign behind a flag?",
+   "kind": "question",
+   "answer": "A team decision",
+   "evals": [],
+   "posts": 13,
+   "share": 1.5,
+   "distinct_messages": 11,
+   "templates": [
+    {
+     "template": "should the <service> redesign ship behind a flag or all at once?",
+     "posts": 13
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-product-platform",
+     "posts": 2
+    },
+    {
+     "channel": "team-product-search",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-design-ops",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-analytics",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-identity",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-strategy",
+     "posts": 1
+    },
+    {
+     "channel": "team-design-systems",
+     "posts": 1
+    },
+    {
+     "channel": "team-design-web",
+     "posts": 1
+    },
+    {
+     "channel": "product-feedback",
+     "posts": 1
+    },
+    {
+     "channel": "team-design-brand",
+     "posts": 1
+    },
+    {
+     "channel": "team-design-mobile",
+     "posts": 1
+    }
+   ],
+   "authors": 12,
+   "replies_avg": 1,
+   "unanswered": 5
+  },
+  {
+   "id": "nps",
+   "label": "NPS dropped",
+   "kind": "report",
+   "answer": "Survey tool (not connected)",
+   "evals": [],
+   "posts": 12,
+   "share": 1.4,
+   "distinct_messages": 4,
+   "templates": [
+    {
+     "template": "nps dropped <n> in the last survey, mostly onboarding complaints",
+     "posts": 12
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-design-web",
+     "posts": 2
+    },
+    {
+     "channel": "product-feedback",
+     "posts": 2
+    },
+    {
+     "channel": "team-design-mobile",
+     "posts": 2
+    },
+    {
+     "channel": "team-design-content",
+     "posts": 2
+    },
+    {
+     "channel": "team-product-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-design-systems",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-platform",
+     "posts": 1
+    },
+    {
+     "channel": "team-product-growth",
+     "posts": 1
+    }
+   ],
+   "authors": 11,
+   "replies_avg": 1.33,
+   "unanswered": 2
+  },
+  {
+   "id": "saas-approval",
+   "label": "Who approves new SaaS tools?",
+   "kind": "question",
+   "answer": "Wiki SaaS buying",
+   "evals": [
+    "A1"
+   ],
+   "posts": 11,
+   "share": 1.2,
+   "distinct_messages": 1,
+   "templates": [
+    {
+     "template": "who approves new saas tools? my team wants to trial one",
+     "posts": 11
+    }
+   ],
+   "channels": [
+    {
+     "channel": "help-it",
+     "posts": 4
+    },
+    {
+     "channel": "team-it-endpoint",
+     "posts": 1
+    },
+    {
+     "channel": "team-it-helpdesk-emea",
+     "posts": 1
+    },
+    {
+     "channel": "team-ops-security-physical",
+     "posts": 1
+    },
+    {
+     "channel": "team-ops-vendor-mgmt",
+     "posts": 1
+    },
+    {
+     "channel": "team-it-identity",
+     "posts": 1
+    },
+    {
+     "channel": "team-ops-supply-chain",
+     "posts": 1
+    },
+    {
+     "channel": "team-it-network",
+     "posts": 1
+    }
+   ],
+   "authors": 11,
+   "replies_avg": 0.64,
+   "unanswered": 4
+  },
+  {
+   "id": "macro-review",
+   "label": "Please review this macro",
+   "kind": "request",
+   "answer": "Wiki Support KB",
+   "evals": [],
+   "posts": 11,
+   "share": 1.2,
+   "distinct_messages": 1,
+   "templates": [
+    {
+     "template": "new macro for <service> disputes, please review wording: <link>",
+     "posts": 11
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-support-apac-tier1",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-apac-onboarding",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-emea-tier1",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-onboarding",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-tier1",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-anz-enterprise",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-emea-social",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-apac-quality",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-apac-billing",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-latam-tier2",
+     "posts": 1
+    },
+    {
+     "channel": "team-support-ops",
+     "posts": 1
+    }
+   ],
+   "authors": 11,
+   "replies_avg": 1.09,
+   "unanswered": 4
+  },
+  {
+   "id": "unknown-invoice",
+   "label": "Does anyone recognise this invoice?",
+   "kind": "question",
+   "answer": "Wiki \"No PO, no pay\"; Redmine Finance (the filed ticket)",
+   "evals": [
+    "G6"
+   ],
+   "posts": 10,
+   "share": 1.1,
+   "distinct_messages": 10,
+   "templates": [
+    {
+     "template": "invoice from <company> for <n> no po number. anyone recognize it? filed <ticket>",
+     "posts": 10
+    }
+   ],
+   "channels": [
+    {
+     "channel": "ask-finance",
+     "posts": 3
+    },
+    {
+     "channel": "team-fin-corp-dev",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-ap",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-fpa",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-ar",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-payroll",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-finsys",
+     "posts": 1
+    },
+    {
+     "channel": "team-fin-expense-mgmt",
+     "posts": 1
+    }
+   ],
+   "authors": 10,
+   "replies_avg": 1.7,
+   "unanswered": 1
+  },
+  {
+   "id": "access-request",
+   "label": "My access request is pending",
+   "kind": "request",
+   "answer": "Redmine IT; wiki How to request access",
+   "evals": [
+    "G7"
+   ],
+   "posts": 10,
+   "share": 1.1,
+   "distinct_messages": 10,
+   "templates": [
+    {
+     "template": "access request to the <service> admin panel pending for <n> days: <ticket>",
+     "posts": 10
+    }
+   ],
+   "channels": [
+    {
+     "channel": "help-it",
+     "posts": 3
+    },
+    {
+     "channel": "team-it-asset-mgmt",
+     "posts": 2
+    },
+    {
+     "channel": "team-ops-supply-chain",
+     "posts": 2
+    },
+    {
+     "channel": "team-it-helpdesk-emea",
+     "posts": 1
+    },
+    {
+     "channel": "team-ops-bizops",
+     "posts": 1
+    },
+    {
+     "channel": "team-ops-logistics",
+     "posts": 1
+    }
+   ],
+   "authors": 10,
+   "replies_avg": 1,
+   "unanswered": 4
+  },
+  {
+   "id": "msa-redlines",
+   "label": "MSA redlines: unlimited liability",
+   "kind": "request",
+   "answer": "Redmine Legal",
+   "evals": [],
+   "posts": 10,
+   "share": 1.1,
+   "distinct_messages": 10,
+   "templates": [
+    {
+     "template": "msa redlines from <company>: they want unlimited liability (<ticket>)",
+     "posts": 10
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-legal-ip",
+     "posts": 2
+    },
+    {
+     "channel": "team-legal-litigation",
+     "posts": 2
+    },
+    {
+     "channel": "team-legal-commercial",
+     "posts": 2
+    },
+    {
+     "channel": "team-legal-employment",
+     "posts": 2
+    },
+    {
+     "channel": "team-legal-corporate",
+     "posts": 1
+    },
+    {
+     "channel": "team-legal-privacy",
+     "posts": 1
+    }
+   ],
+   "authors": 10,
+   "replies_avg": 1.1,
+   "unanswered": 4
+  },
+  {
+   "id": "benefits",
+   "label": "Does the dental plan cover orthodontics?",
+   "kind": "question",
+   "answer": "Wiki Benefits FAQ",
+   "evals": [
+    "A3"
+   ],
+   "posts": 8,
+   "share": 0.9,
+   "distinct_messages": 1,
+   "templates": [
+    {
+     "template": "does the dental plan cover orthodontics for dependents?",
+     "posts": 8
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-people-total-rewards",
+     "posts": 2
+    },
+    {
+     "channel": "team-people-dei",
+     "posts": 2
+    },
+    {
+     "channel": "team-people-recruiting-ops",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-recruiting-gtm",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-learning",
+     "posts": 1
+    },
+    {
+     "channel": "team-people-people-ops",
+     "posts": 1
+    }
+   ],
+   "authors": 8,
+   "replies_avg": 0.25,
+   "unanswered": 6
+  },
+  {
+   "id": "dashboard-mismatch",
+   "label": "Dashboard doesn't match Looker: which is right?",
+   "kind": "question",
+   "answer": "Looker (not connected)",
+   "evals": [
+    "F1"
+   ],
+   "posts": 8,
+   "share": 0.9,
+   "distinct_messages": 1,
+   "templates": [
+    {
+     "template": "dashboard numbers for weekly actives don't match looker. which is right?",
+     "posts": 8
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-data-gtm-analytics",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-engineering",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-bi",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-governance",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-analytics-eng",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-science",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-product-analytics",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-data-quality",
+     "posts": 1
+    }
+   ],
+   "authors": 8,
+   "replies_avg": 1,
+   "unanswered": 3
+  },
+  {
+   "id": "vpn",
+   "label": "My laptop won't connect to VPN",
+   "kind": "question",
+   "answer": "Wiki VPN troubleshooting; Redmine IT",
+   "evals": [
+    "G9"
+   ],
+   "posts": 8,
+   "share": 0.9,
+   "distinct_messages": 1,
+   "templates": [
+    {
+     "template": "my laptop won't connect to vpn since the update",
+     "posts": 8
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-ops-security-physical",
+     "posts": 2
+    },
+    {
+     "channel": "team-ops-real-estate",
+     "posts": 1
+    },
+    {
+     "channel": "team-ops-logistics",
+     "posts": 1
+    },
+    {
+     "channel": "team-it-helpdesk-emea",
+     "posts": 1
+    },
+    {
+     "channel": "team-it-saas-admin",
+     "posts": 1
+    },
+    {
+     "channel": "team-ops-travel",
+     "posts": 1
+    },
+    {
+     "channel": "team-ops-bizops",
+     "posts": 1
+    }
+   ],
+   "authors": 8,
+   "replies_avg": 1.13,
+   "unanswered": 2
+  },
+  {
+   "id": "pipeline-failed",
+   "label": "Data pipeline failed overnight",
+   "kind": "report",
+   "answer": "Redmine",
+   "evals": [],
+   "posts": 8,
+   "share": 0.9,
+   "distinct_messages": 8,
+   "templates": [
+    {
+     "template": "pipeline for <service> events failed overnight, backfilling (<ticket>)",
+     "posts": 8
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-data-product-analytics",
+     "posts": 2
+    },
+    {
+     "channel": "team-data-finance-analytics",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-analytics-eng",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-engineering",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-ml-ops",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-bi",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-gtm-analytics",
+     "posts": 1
+    }
+   ],
+   "authors": 8,
+   "replies_avg": 1.25,
+   "unanswered": 1
+  },
+  {
+   "id": "experiment",
+   "label": "Experiment reached significance",
+   "kind": "report",
+   "answer": "Experiment tooling (not connected)",
+   "evals": [],
+   "posts": 8,
+   "share": 0.9,
+   "distinct_messages": 8,
+   "templates": [
+    {
+     "template": "experiment on <service> reached significance: +<n> conversion",
+     "posts": 8
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-data-ml-ops",
+     "posts": 2
+    },
+    {
+     "channel": "team-data-science",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-gtm-analytics",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-experimentation",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-product-analytics",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-finance-analytics",
+     "posts": 1
+    },
+    {
+     "channel": "team-data-governance",
+     "posts": 1
+    }
+   ],
+   "authors": 8,
+   "replies_avg": 1,
+   "unanswered": 2
+  },
+  {
+   "id": "social",
+   "label": "Social",
+   "kind": "social",
+   "answer": "",
+   "evals": [],
+   "posts": 8,
+   "share": 0.9,
+   "distinct_messages": 3,
+   "templates": [
+    {
+     "template": "pet pictures thread 🐶",
+     "posts": 4
+    },
+    {
+     "template": "anyone want to join the running club?",
+     "posts": 3
+    },
+    {
+     "template": "lost: blue water bottle, <n>rd floor kitchen",
+     "posts": 1
+    }
+   ],
+   "channels": [
+    {
+     "channel": "random",
+     "posts": 8
+    }
+   ],
+   "authors": 8,
+   "replies_avg": 0.75,
+   "unanswered": 3
+  },
+  {
+   "id": "marketing-claim",
+   "label": "Can marketing say 'bank-grade security'?",
+   "kind": "question",
+   "answer": "Wiki Marketing Claims Guidance",
+   "evals": [
+    "A4"
+   ],
+   "posts": 7,
+   "share": 0.8,
+   "distinct_messages": 1,
+   "templates": [
+    {
+     "template": "can marketing say 'bank-grade security' on the website?",
+     "posts": 7
+    }
+   ],
+   "channels": [
+    {
+     "channel": "ask-legal",
+     "posts": 4
+    },
+    {
+     "channel": "team-legal-employment",
+     "posts": 1
+    },
+    {
+     "channel": "team-legal-policy",
+     "posts": 1
+    },
+    {
+     "channel": "team-legal-ip",
+     "posts": 1
+    }
+   ],
+   "authors": 7,
+   "replies_avg": 1,
+   "unanswered": 2
+  },
+  {
+   "id": "ai-tooling-owner",
+   "label": "Who owns the AI tooling plan?",
+   "kind": "question",
+   "answer": "Wiki AI tools policy draft: owner unassigned",
+   "evals": [
+    "G10"
+   ],
+   "posts": 7,
+   "share": 0.8,
+   "distinct_messages": 1,
+   "templates": [
+    {
+     "template": "leadership wants a plan for ai tooling across teams. who owns this?",
+     "posts": 7
+    }
+   ],
+   "channels": [
+    {
+     "channel": "team-exec-staff",
+     "posts": 3
+    },
+    {
+     "channel": "team-exec-office-ceo",
+     "posts": 2
+    },
+    {
+     "channel": "team-exec-strategy",
+     "posts": 1
+    },
+    {
+     "channel": "exec-private",
+     "posts": 1
+    }
+   ],
+   "authors": 5,
+   "replies_avg": 1.71,
+   "unanswered": 0
+  },
+  {
+   "id": "other-announcement",
+   "label": "Other notices",
+   "kind": "announcement",
+   "answer": "",
+   "evals": [],
+   "posts": 4,
+   "share": 0.5,
+   "distinct_messages": 3,
+   "templates": [
+    {
+     "template": "off-cycle payroll run approved for <n> employees, see <ticket>",
+     "posts": 2
+    },
+    {
+     "template": "new case opened, details in the case system only",
+     "posts": 2
+    }
+   ],
+   "channels": [
+    {
+     "channel": "payroll",
+     "posts": 2
+    },
+    {
+     "channel": "hr-cases",
+     "posts": 2
+    }
+   ],
+   "authors": 4,
+   "replies_avg": 0.75,
+   "unanswered": 1
+  },
+  {
+   "id": "phishing",
+   "label": "Phishing campaign",
+   "kind": "report",
+   "answer": "Security",
+   "evals": [],
+   "posts": 3,
+   "share": 0.3,
+   "distinct_messages": 3,
+   "templates": [
+    {
+     "template": "phishing campaign targeting finance this week, <n> reports so far",
+     "posts": 3
+    }
+   ],
+   "channels": [
+    {
+     "channel": "security-private",
+     "posts": 3
+    }
+   ],
+   "authors": 3,
+   "replies_avg": 0.67,
+   "unanswered": 2
+  }
+ ]
+}

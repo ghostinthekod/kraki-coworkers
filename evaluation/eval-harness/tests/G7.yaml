@@ -1,0 +1,14 @@
+# Pending access requests (10 posts): the ticket (#377: New, assigned to hugo.osei) and who
+# approves (the system owner, wiki "How to request access").
+- description: 'G7 access request pending for 20 days'
+  vars:
+    task: 'Access request to the onboarding-flows admin panel pending for 20 days: #377'
+    coworker: it-helpdesk
+    requester: lee.kowalski
+    channel: help-it
+    expect: { source_any: [/issues/377, /page/how-to-request-access] }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: javascript, value: '/hugo/i.test(output)', metric: reply }
+    - { type: javascript, value: '/owner/i.test(output)', metric: reply }

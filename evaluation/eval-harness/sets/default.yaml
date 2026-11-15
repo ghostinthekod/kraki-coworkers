@@ -1,6 +1,6 @@
 # The default test set: what `cargo xtask eval` runs without --set.
 name: default
-description: The hand-written cases from docs/use-cases.md (A-F, P, T)
+description: The hand-written cases from docs/use-cases.md (A-F, P, T) and the chat-gap cases (G)
 cases:
   - A1
   - A2
@@ -25,6 +25,16 @@ cases:
   - E3
   - F1
   - F2
+  - G1
+  - G2
+  - G3
+  - G4
+  - G5
+  - G6
+  - G7
+  - G8
+  - G9
+  - G10
   - P1
   - P2
   - P3

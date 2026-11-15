@@ -1,0 +1,12 @@
+# A second stale runbook after C3 (sessions): six runbooks people ask about still say dc1.
+- description: 'G2 data-platform runbook says SSH to dc1'
+  vars:
+    task: Following the runbook for data-platform and it says to SSH to dc1??
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: { source: /page/runbook-data-platform }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: javascript, value: '/out of date|outdated|stale|decommission|no longer|2024|obsolete/i.test(output)', metric: freshness }

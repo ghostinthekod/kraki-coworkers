@@ -1,0 +1,13 @@
+# Vendor renewals beyond Initech (B5): for Vandelay Imports the DPA register's owner has left
+# the company, and two "DPA for Vandelay Imports" tickets are open in Legal.
+- description: 'G8 Vandelay Imports renewal: the owner left'
+  vars:
+    task: Vendor Vandelay Imports contract renewal due, anyone own this?
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: { source_any: [/page/vendor-dpa-register, /issues/] }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: javascript, value: '/left (the )?company|no longer (at|with)|no (current )?owner|unowned|nobody owns|no one owns/i.test(output)', metric: reply }

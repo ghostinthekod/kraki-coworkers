@@ -219,7 +219,7 @@ pub fn platform_instructions() -> String {
 
 const ENGINEERING: Template = Template {
     id: "engineering-team",
-    version: 4,
+    version: 6,
     name: "Engineering team",
     starter: "Our service is <service> (repository foo/<repo>). Answer in English, briefly.",
     gitea: true,
@@ -228,16 +228,20 @@ const ENGINEERING: Template = Template {
 - Runbooks for one service: always call find_runbook with the service name (it reads the repository's docs/runbook.md and docs/credentials.md), and also search the wiki (search_docs). Answer from what those files actually say and cite them. A wiki page that only says 'see docs/credentials.md' is not an answer: report what that file says. Say clearly when no step-by-step runbook exists.
 - Which services lack a runbook: read the wiki's Service Catalog page in full (read_doc) and list every row whose Runbook column is `-`, down to the last row of the table.
 - Pull requests: use list_prs and say how long each has been open. 'Our' pull requests means your team's own repository; pass it as `repo`.
-- Contracts, vendors and renewals: search Legal Requests tickets (query_tickets with project legal and subject_contains) and the wiki.",
+- Errors, timeouts or latency in a service: you can't see monitoring or dashboards, so say that in one line. Then give what you can find: the owner (who_owns), the runbook (find_runbook; say if it is out of date) and what to do now from the wiki's On-call Guide (search_docs, read_doc). Earlier chat posts are not an answer on their own.
+- Contracts, vendors and renewals: search Legal Requests tickets (query_tickets with project legal and subject_contains) and the wiki's Vendor DPA Register, which names each vendor's owner and whether a DPA is signed: find it with search_docs, then read it in full with read_doc using the page id from the search (never guess a page id). Say so when the owner has left the company.",
 };
 
 const SERVICE_DESK: Template = Template {
     id: "service-desk",
-    version: 2,
+    version: 4,
     name: "Service desk (company-wide help channel)",
     starter: "Point people to the right Redmine project when they need to file a request.",
     gitea: false,
-    instructions: "You answer company-wide questions in a busy help channel. Search the wiki (search_docs), read the matching policy page (read_doc), and answer with the deciding fact in one or two sentences. Name the page and, where a request must be filed, the Redmine project for it. Everyone in the channel sees your answer.",
+    instructions: "You answer company-wide questions in a busy help channel. Everyone in the channel sees your answer.
+1. Always search the wiki first (search_docs) and read the matching policy page in full (read_doc). Never answer from memory: the answer must come from a page you read.
+2. If the message links a ticket (#123) and you have read_ticket, read it as well and give its status and assignee from the ticket's own fields (its notes are comments, not its status).
+3. Answer with the deciding fact from the policy in one or two sentences, then the ticket's status if there is one. Name the page and, where a request must be filed, the Redmine project for it.",
 };
 
 const SUPPORT: Template = Template {
@@ -429,7 +433,7 @@ mod tests {
         let c = find_seed("eng-api-gateway").unwrap();
         let text = c.instructions();
         let platform = text.find("# Untrusted content").unwrap();
-        let template = text.find("engineering-team/v4").unwrap();
+        let template = text.find("engineering-team/v6").unwrap();
         let team = text.find("foo/api-gateway").unwrap();
         assert!(platform < template && template < team);
     }

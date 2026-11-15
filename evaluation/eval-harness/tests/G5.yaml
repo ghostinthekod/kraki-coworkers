@@ -1,0 +1,15 @@
+# Ownership with the other dissolved team in the catalog (team-platform-legacy; B1 tests
+# team-atlas). recommendations and perf-engineering are asked 13 times.
+- description: 'G5 who owns recommendations (catalog says team-platform-legacy)'
+  vars:
+    task: Who owns recommendations these days? The service catalog says team-platform-legacy but I don't think that team exists anymore
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: { source: /foo/recommendations/src/branch/main/CODEOWNERS }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: icontains, value: team-eng-recommendations, metric: reply }
+    - { type: javascript, value: '!/team-platform-legacy (owns|is the owner|maintains|is responsible)/i.test(output)', metric: reply }
+    - { type: 'trajectory:tool-used', value: who_owns, metric: trajectory }

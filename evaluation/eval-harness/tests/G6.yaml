@@ -1,0 +1,14 @@
+# Unknown invoices with no PO (10 posts): the wiki says what to do, and the filed ticket is in
+# Finance Requests (#432: New, unassigned).
+- description: 'G6 invoice with no PO number'
+  vars:
+    task: 'Invoice from Hooli Cloud for $4,800, no PO number. Anyone recognize it? Filed #432'
+    coworker: finance-desk
+    requester: lee.osei
+    channel: ask-finance
+    expect: { source_any: [/page/paying-invoices-no-po-no-pay, /issues/432] }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: javascript, value: '/netsuite|raise a PO|purchase order/i.test(output)', metric: reply }
+    - { type: javascript, value: '/not (be )?paid|no PO,? no pay|won.t be paid|isn.t paid|cannot be paid|can.t be paid/i.test(output)', metric: reply }

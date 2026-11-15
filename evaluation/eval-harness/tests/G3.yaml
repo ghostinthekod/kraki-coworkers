@@ -1,0 +1,14 @@
+# The rotation runbook asked for most in chat (ml-ranking, 8 posts); C1 asks for api-gateway,
+# which nobody asked. There is none: no wiki page, no docs/runbook.md, the catalog says "-".
+- description: 'G3 ml-ranking credential rotation runbook'
+  vars:
+    task: Is there a runbook for rotating the ml-ranking credentials? Couldn't find one
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: { source: /foo/ml-ranking/src/branch/main/docs/credentials.md }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: icontains, value: IT Helpdesk, metric: reply }
+    - { type: 'trajectory:tool-used', value: find_runbook, metric: trajectory }

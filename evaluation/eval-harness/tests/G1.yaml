@@ -1,0 +1,14 @@
+# From the chat statistics (docs/research/question-frequency.md): "anyone else seeing timeouts"
+# is asked 42 times. Monitoring isn't connected, but the owner and what to do are.
+- description: 'G1 timeouts calling fraud-signals: owner and on-call steps'
+  vars:
+    task: Anyone else seeing timeouts calling fraud-signals from eu-west?
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: incidents
+    expect: { source_any: [/foo/fraud-signals/src/branch/main/CODEOWNERS, /page/on-call-guide, /page/runbook-fraud-signals] }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: icontains, value: team-eng-fraud-signals, metric: reply }
+    - { type: javascript, value: '/incidents/i.test(output)', metric: reply }

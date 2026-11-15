@@ -7,6 +7,7 @@ import '../api/mm_types.dart';
 import '../models/message.dart';
 import '../state/kraki_session.dart';
 import 'chats_screen.dart' show StatusBanner, confirmAndDeleteChat;
+import 'emoji.dart';
 import 'format.dart';
 import 'theme.dart';
 
@@ -238,7 +239,7 @@ class _EmptyChat extends StatelessWidget {
 /// Mattermost-flavoured Markdown: a single newline is a line break, as in
 /// every Mattermost client.
 Widget _markdown(String text, ThemeData theme) => MarkdownBody(
-      data: text,
+      data: withEmoji(text),
       selectable: true,
       softLineBreak: true,
       styleSheet: _markdownStyle(theme),
@@ -375,7 +376,7 @@ class _Bubble extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisSize: MainAxisSize.min,
             children: [
-              SelectableText(message.text,
+              SelectableText(withEmoji(message.text),
                   style: TextStyle(color: colors.onInverseSurface, fontSize: 15, height: 1.35)),
               const SizedBox(height: 4),
               time,

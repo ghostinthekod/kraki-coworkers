@@ -5,6 +5,7 @@ import '../models/chat.dart';
 import '../state/app_state.dart';
 import '../state/kraki_session.dart';
 import 'chat_screen.dart';
+import 'emoji.dart';
 import 'format.dart';
 import 'theme.dart';
 
@@ -217,7 +218,7 @@ class _ChatTile extends StatelessWidget {
                       Row(
                         children: [
                           Expanded(
-                            child: Text(chat.title,
+                            child: Text(withEmoji(chat.title),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.titleSmall
@@ -254,7 +255,7 @@ class _ChatTile extends StatelessWidget {
                               ),
                             ])
                           : Text(
-                              '${chat.lastFromKraki ? '' : 'You: '}${plainPreview(chat.preview)}',
+                              '${chat.lastFromKraki ? '' : 'You: '}${plainPreview(withEmoji(chat.preview))}',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodyMedium

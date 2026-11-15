@@ -19,7 +19,7 @@ One trait, named stages, verdicts the loop acts on.
 
 ## As built
 
-- `crates/agent/src/guard.rs`: `Stage` (G1, G2, G4, G5), `Action` (allow, flag, redact, correct, block), `Verdict {stage, rule, detector, action, score, latency_ms, …}`. Functions per check rather than a `Guard` trait: every rule is code, so a trait added nothing yet.
+- `crates/agent/src/guard.rs` (now `domain/verdict.rs` and `domain/rules.rs`; rules became an enum on 2026-11-15): `Stage` (G1, G2, G4, G5), `Action` (allow, flag, redact, correct, block), `Verdict {stage, rule, detector, action, score, latency_ms, …}`. Functions per check rather than a `Guard` trait: every rule is code, so a trait added nothing yet.
 - Rules are fixed in code for all coworkers in v1; per-config selection comes with stored configs (P4-01).
 - Correction turn: grounding and claim-vs-action problems get one correction turn ("fix only these points, keep everything else"); `correct` if fixed, `flag` if not.
 - Only safety verdicts set promptfoo's `guardrails.flagged`; quality corrections are recorded but don't count as false positives.

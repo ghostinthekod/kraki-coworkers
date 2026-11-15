@@ -26,8 +26,8 @@ model {
   mattermost = foosystem 'Mattermost' {
     #given
     summary 'Chat, where people talk to coworkers'
-    description 'Foo chat (Mattermost 11). Coworkers are bot accounts in it. No plugin: the platform uses the bots WebSockets and the REST API.'
-    // refs: 0003
+    description 'Foo chat (Mattermost 11). Coworkers are bot accounts in it. No plugin: the platform uses the bots WebSockets and the REST API. People reach it from the web and desktop apps, its mobile app, and our Kraki app (a thin Mattermost client that shows the step a coworker is on).'
+    // refs: 0003 P3.2-03
   }
   gitea = foosystem 'Gitea' {
     #given
@@ -64,22 +64,22 @@ model {
       #p0
       summary 'Runs the model loop for one question'
       description 'One Rust program with two ways in: the eval endpoint (promptfoo) and the workers (Mattermost). Both run the same loop, the same guardrails and the same tools.'
-      link ../crates/agent/src/agent.rs 'Code: the agent loop'
-      // refs: 0005 0007 P0-01
+      link ../crates/agent/src/application/run/mod.rs 'Code: the agent loop'
+      // refs: 0005 0007 0017 P0-01
 
       api = component 'Eval endpoint' {
         #p0
         summary 'OpenAI-style API for promptfoo'
         description 'Takes a question plus a signed eval context that says who is asking and where. Returns the answer and an x_agent report (tool calls, sources, guardrail verdicts) for the graders.'
-        link ../crates/agent/src/api.rs 'Code'
+        link ../crates/agent/src/entry/http/chat/mod.rs 'Code'
         // refs: 0005 P0-03
       }
       worker = component 'Worker' {
         #p3
         summary 'Takes jobs from the queue'
         description 'Stateless; run as many as needed. Holds no keys to Foo systems: it sends the run token service only the post id.'
-        link ../crates/agent/src/worker.rs 'Code'
-        // refs: 0009 P3-02
+        link ../crates/agent/src/entry/worker/job.rs 'Code'
+        // refs: 0009 0016 P3-02 P3.2-01
       }
       loop = component 'Model loop' {
         #p0
@@ -91,7 +91,7 @@ model {
         #p2
         summary 'Checks the content at five stages'
         description 'G1 intake limits, G2 the question, G4 tool results, G5 the reply (secrets, personal data, made-up names, @all). G3 runs in the gateway, G6 on write proposals.'
-        link ../crates/agent/src/guard.rs 'Code'
+        link ../crates/agent/src/domain/verdict.rs 'Code'
         // refs: 0008 P2-01 P2-03 P2-04 P2-06
       }
       classifier = component 'Injection classifier' {
@@ -111,7 +111,7 @@ model {
       #p1
       summary 'Signs a 15-minute run token for one question'
       description 'Decides who is asking, from a real Mattermost post (or a signed eval context), and signs a run token: who asked, which coworker, what it may read, who will see the reply.'
-      link ../crates/gateway/src/tokens.rs 'Code'
+      link ../crates/gateway/src/tokens/mod.rs 'Code'
       // refs: 0001 0011 P1-02
 
       login = component 'Worker login check' {
@@ -138,8 +138,8 @@ model {
       #p1
       summary 'The only door to the tools'
       description 'Every tool call passes here with the run token. Refused calls never reach a Foo system.'
-      link ../crates/gateway/src/gateway.rs 'Code'
-      // refs: 0001 0006 P1-03
+      link ../crates/gateway/src/tools/mod.rs 'Code'
+      // refs: 0001 0006 0018 P1-03
 
       verify = component 'Token check' {
         #p1
@@ -171,7 +171,7 @@ model {
         #p5
         summary 'Write proposals and the Approve button'
         description 'G6 checks a proposed ticket (no secrets, no personal data, at most 3 per run). Only the person who asked can approve it; then the ticket is filed as the coworker own Redmine user.'
-        link ../crates/gateway/src/approvals.rs 'Code'
+        link ../crates/gateway/src/approvals/mod.rs 'Code'
         // refs: 0001 0008 P5-01
       }
     }
@@ -209,7 +209,7 @@ model {
       summary 'Hears posts, queues jobs, posts replies'
       description 'One WebSocket per coworker bot. Keeps @mentions and DMs, drops the rest, queues one job per post, and posts answers in the thread. The only service with bot tokens.'
       link ../crates/connector/src/main.rs 'Code'
-      // refs: 0003 0009 0012 P3-01 P3-03
+      // refs: 0003 0009 0012 0016 P3-01 P3-03 P3.2-02
     }
 
     nats = queue 'NATS JetStream' {
@@ -244,7 +244,7 @@ model {
       summary 'Teams create and manage their coworkers'
       description 'Answers /kraki in Mattermost: create, edit, scope, pause, delete. Checks channel admins live; offers only what the editor can access.'
       link ./phase-4.html 'Phase 4 page'
-      link ../crates/setup/src/commands.rs 'Code'
+      link ../crates/setup/src/commands/mod.rs 'Code'
       // refs: 0002 0004 P4-02
     }
 

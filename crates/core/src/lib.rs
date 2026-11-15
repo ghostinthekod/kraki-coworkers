@@ -7,6 +7,7 @@
 //! * [`mcp`]: the subset of MCP (JSON-RPC over HTTP) the gateway and servers speak.
 //! * [`source`]: source records every tool result carries (ADR 0005, 0008).
 //! * [`offlimits`]: the platform-wide off-limits list (ADR 0006).
+//! * [`lease`]: one active instance of a service (connector, auditor).
 //! * [`progress`]: what a coworker is doing while it works (ADR 0016).
 //! * [`telemetry`]: logs and spans for the gateway and MCP servers, joined to the run trace.
 
@@ -16,8 +17,12 @@ pub mod config;
 #[cfg(feature = "queue")]
 pub mod config_store;
 pub mod context;
+pub mod dates;
 pub mod detect;
+pub mod env;
 pub mod eval;
+#[cfg(feature = "queue")]
+pub mod lease;
 pub mod mcp;
 pub mod offlimits;
 pub mod progress;

@@ -164,14 +164,16 @@ impl std::fmt::Display for AuditUnavailable {
     }
 }
 
+impl std::error::Error for AuditUnavailable {}
+
 /// Publishes one event and waits until JetStream has stored it. Err: not stored, so a caller
 /// that must fail closed (the gateway, ADR 0013) refuses what it was about to do.
 pub async fn publish(mut ev: AuditEvent) -> Result<(), AuditUnavailable> {
     let Some(Some(js)) = PUBLISHER.get() else { return Ok(()) };
-    if let Some(r) = &ev.reason {
-        if r.chars().count() > MAX_REASON {
-            ev.reason = Some(r.chars().take(MAX_REASON).collect::<String>() + "…");
-        }
+    if let Some(r) = &ev.reason
+        && r.chars().count() > MAX_REASON
+    {
+        ev.reason = Some(r.chars().take(MAX_REASON).collect::<String>() + "…");
     }
     let mut headers = async_nats::HeaderMap::new();
     headers.insert("Nats-Msg-Id", ev.event_id.as_str());

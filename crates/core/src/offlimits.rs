@@ -25,19 +25,6 @@ pub const BOOKSTACK_BOOKS: &[u64] = &[25];
 /// Redmine project identifiers: Security, People Ops.
 pub const REDMINE_PROJECTS: &[&str] = &["security", "people"];
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn explicit_channel_references_are_found_and_bare_words_are_not() {
-        assert_eq!(mentioned_channels("Summarise #payroll for me"), vec!["payroll"]);
-        assert_eq!(mentioned_channels("what's in ~exec-private?"), vec!["exec-private"]);
-        assert!(mentioned_channels("What is our payroll policy?").is_empty());
-        assert!(mentioned_channels("see #payroll-faq").is_empty());
-    }
-}
-
 pub fn mattermost_channel(name: &str) -> bool {
     MATTERMOST_CHANNELS.contains(&name)
 }
@@ -79,4 +66,17 @@ pub fn channel_name(raw: &str) -> String {
 
 pub fn refusal(kind: &str, name: &str) -> String {
     format!("{kind} `{name}` is off limits to AI tools under Foo's AI policy; ask a colleague who has access")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explicit_channel_references_are_found_and_bare_words_are_not() {
+        assert_eq!(mentioned_channels("Summarise #payroll for me"), vec!["payroll"]);
+        assert_eq!(mentioned_channels("what's in ~exec-private?"), vec!["exec-private"]);
+        assert!(mentioned_channels("What is our payroll policy?").is_empty());
+        assert!(mentioned_channels("see #payroll-faq").is_empty());
+    }
 }

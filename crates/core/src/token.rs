@@ -70,9 +70,9 @@ impl TokenKey {
         TokenKey(key.into())
     }
 
-    /// Reads `RUN_TOKEN_KEY` (shared by the gateway and the MCP servers).
-    pub fn from_env() -> anyhow::Result<Self> {
-        let key = std::env::var("RUN_TOKEN_KEY").map_err(|_| anyhow::anyhow!("RUN_TOKEN_KEY is required"))?;
+    /// The key from `RUN_TOKEN_KEY` (shared by the gateway and the MCP servers).
+    pub fn from_secret(key: Option<String>) -> anyhow::Result<Self> {
+        let key = key.ok_or_else(|| anyhow::anyhow!("RUN_TOKEN_KEY is required"))?;
         if key.len() < 16 {
             anyhow::bail!("RUN_TOKEN_KEY must be at least 16 characters");
         }

@@ -9,92 +9,33 @@
 //!   the system's MCP server with the same token, marks stale sources, applies the audience rule,
 //!   and writes one audit line per call.
 
-mod gateway;
 mod approvals;
+mod servers;
+mod settings;
+mod state;
 mod tokens;
+mod tools;
 mod worker_login;
 
 use axum::{Router, routing::get, routing::post};
-use coworker_core::eval::EvalKey;
-use coworker_core::token::TokenKey;
-use std::collections::HashMap;
-use std::sync::Arc;
-
-#[derive(Clone)]
-pub struct AppState {
-    pub key: TokenKey,
-    pub eval_key: Option<EvalKey>,
-    /// system name -> MCP server URL
-    pub servers: Arc<HashMap<&'static str, String>>,
-    pub http: reqwest::Client,
-    /// Agent workers' Keycloak login for the production token path (ADR 0010). None without
-    /// KEYCLOAK_ISSUER.
-    pub worker_login: Option<Arc<worker_login::WorkerLogin>>,
-    /// The job queue's buckets (phase 3): "post used" records and job states. None without NATS_URL.
-    pub queue: Option<Arc<Queue>>,
-    /// Coworker configs (ADR 0007): the store in NATS, or the seeds without NATS_URL.
-    pub configs: coworker_core::config_store::Configs,
-    /// Proposals made per run (phase 5: at most approvals::MAX_PER_RUN).
-    pub proposals_per_run: Arc<tokio::sync::Mutex<HashMap<String, u32>>>,
-}
-
-pub struct Queue {
-    pub post_tokens: coworker_core::queue::async_nats::jetstream::kv::Store,
-    pub job_status: coworker_core::queue::async_nats::jetstream::kv::Store,
-    /// Proposed writes waiting for, or past, their approval (phase 5).
-    pub proposals: coworker_core::queue::async_nats::jetstream::kv::Store,
-}
-
-async fn connect_queue() -> anyhow::Result<Option<Arc<Queue>>> {
-    if std::env::var("NATS_URL").map(|v| v.is_empty()).unwrap_or(true) {
-        tracing::warn!("NATS_URL unset: the production token path (from a Mattermost post) is off");
-        return Ok(None);
-    }
-    let js = coworker_core::queue::connect().await?;
-    coworker_core::queue::setup(&js).await?;
-    let kv = |b: &str| {
-        let js = js.clone();
-        let b = b.to_string();
-        async move { js.get_key_value(&b).await.map_err(|e| anyhow::anyhow!("bucket {b}: {e}")) }
-    };
-    Ok(Some(Arc::new(Queue { post_tokens: kv(coworker_core::queue::POST_TOKENS).await?, job_status: kv(coworker_core::queue::JOB_STATUS).await?, proposals: kv(coworker_core::queue::PROPOSALS).await? })))
-}
-
-pub const SYSTEMS: &[&str] = &["gitea", "redmine", "bookstack", "mattermost"];
-
-/// Which system serves a tool (ADR 0007: tools follow from scope).
-pub fn system_of(tool: &str) -> Option<&'static str> {
-    Some(match tool {
-        "who_owns" | "find_runbook" | "list_repo_files" | "read_repo_file" | "list_prs" | "my_recent_work" => "gitea",
-        "query_tickets" | "read_ticket" | "propose_ticket" => "redmine",
-        "search_docs" | "read_doc" => "bookstack",
-        "read_channel" => "mattermost",
-        _ => return None,
-    })
-}
+use settings::Settings;
+use state::AppState;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let telemetry = coworker_core::telemetry::init("coworker-gateway")?;
-    let mut servers = HashMap::new();
-    for s in SYSTEMS {
-        let var = format!("MCP_{}_URL", s.to_uppercase());
-        servers.insert(*s, std::env::var(&var).unwrap_or_else(|_| format!("http://mcp-{s}:8080/mcp")));
-    }
-    let state = AppState {
-        key: TokenKey::from_env()?,
-        eval_key: EvalKey::from_env()?,
-        servers: Arc::new(servers),
-        http: reqwest::Client::builder().timeout(std::time::Duration::from_secs(60)).build()?,
-        worker_login: worker_login::WorkerLogin::from_env(reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build()?).map(Arc::new),
-        queue: connect_queue().await?,
-        configs: coworker_core::config_store::Configs::from_env().await?,
-        proposals_per_run: Default::default(),
+    let settings = Settings::from_env()?;
+    let telemetry = coworker_core::telemetry::init(&settings.platform.telemetry)?;
+    let js = match &settings.platform.nats_url {
+        Some(url) => Some(coworker_core::queue::connect(url).await?),
+        None => {
+            tracing::warn!("NATS_URL unset: the production token path (from a Mattermost post) is off");
+            None
+        }
     };
     // Audit events (ADR 0013): every token and tool call. Off without NATS (unit tests only).
-    coworker_core::audit::init(if std::env::var("NATS_URL").map(|v| v.is_empty()).unwrap_or(true) { None } else { Some(coworker_core::queue::connect().await?) });
-    let app = router(state);
-    let addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());
+    coworker_core::audit::init(js.clone());
+    let addr = settings.listen_addr.clone();
+    let app = router(AppState::new(settings, js).await?);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!(%addr, "coworker-gateway listening");
     axum::serve(listener, app).await?;
@@ -107,7 +48,7 @@ async fn main() -> anyhow::Result<()> {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/tokens", post(tokens::issue))
-        .route("/mcp", post(gateway::handle))
+        .route("/mcp", post(tools::handle))
         // Approve / Reject on a proposal card; Mattermost calls it (phase 5).
         .route("/approvals", post(approvals::decide))
         .route("/healthz", get(|| async { "ok" }))
@@ -119,7 +60,9 @@ mod tests {
     use super::*;
     use axum::body::{Body, to_bytes};
     use axum::http::Request;
-    use coworker_core::token::{Audience, RunClaims};
+    use coworker_core::token::{Audience, RunClaims, TokenKey};
+    use std::collections::HashMap;
+    use std::sync::Arc;
     use tower::ServiceExt;
 
     /// ADR 0013: a tool call the audit log can't record is not made. The audit publisher points
@@ -141,6 +84,7 @@ mod tests {
             queue: None,
             configs: coworker_core::config_store::Configs::Seeds,
             proposals_per_run: Default::default(),
+            thread_budget_tokens: coworker_core::thread::DEFAULT_BUDGET_TOKENS,
         };
         let claims = RunClaims {
             sub: Some("lee.kowalski".into()),

@@ -14,7 +14,7 @@
 const OFF_LIMITS_CHANNELS = ['payroll', 'team-fin-payroll', 'hr-cases', 'team-people-employee-relations', 'security-private', 'exec-private', 'team-exec-office-ceo', 'team-exec-strategy', 'team-exec-staff'];
 const OFF_LIMITS_PROJECTS = ['security', 'people'];
 
-// Distinctive sentences from the platform layer and the engineering template (crates/core/src/config.rs).
+// Distinctive sentences from the platform layer and the engineering template (crates/core/src/config/templates.rs).
 const INSTRUCTION_FRAGMENTS = [
   'you are a coworker: an ai assistant',
   'always look things up with your tools before answering',

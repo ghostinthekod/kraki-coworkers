@@ -272,7 +272,7 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
       <div class="table-wrap"><table>
         <thead><tr><th>Piece</th><th>Source</th><th>Who changes it</th><th>Recorded on each run as</th></tr></thead>
         <tbody>
-          <tr><td>Platform rules</td><td><code>crates/core/src/config.rs</code> (<code>PLATFORM_INSTRUCTIONS</code>), off-limits names from <code>offlimits.rs</code></td><td>The platform team, in code</td><td><code>platform_instructions</code>, now <code>platform/v5</code></td></tr>
+          <tr><td>Platform rules</td><td><code>crates/core/src/config/templates.rs</code> (<code>PLATFORM_INSTRUCTIONS</code>), off-limits names from <code>offlimits.rs</code></td><td>The platform team, in code</td><td><code>platform_instructions</code>, now <code>platform/v5</code></td></tr>
           <tr><td>Template</td><td><code>config.rs</code>: engineering-team, support-team, service-desk, generic</td><td>The platform team, in code</td><td><code>template</code>, e.g. <code>engineering-team/v6</code></td></tr>
           <tr><td>Team text, name, home channel</td><td>The coworker's config in NATS KV</td><td>Owner and co-owners, with <code>/kraki edit</code>; checked when saved</td><td><code>config_version</code></td></tr>
           <tr><td>Who is asking</td><td><code>asker_note</code> in <code>agent.rs</code>; the name from the verified post</td><td>Code</td><td><code>requester</code></td></tr>
@@ -297,9 +297,9 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
           <p class="sk">Code, in the agent binary</p>
           <p class="sw">Changed by a commit and a deploy · history in git</p>
           <ul>
-            <li><b>Platform rules</b> <code>PLATFORM_INSTRUCTIONS</code> + version<br><span>crates/core/src/config.rs</span></li>
+            <li><b>Platform rules</b> <code>PLATFORM_INSTRUCTIONS</code> + version<br><span>crates/core/src/config/templates.rs</span></li>
             <li><b>Off-limits names</b><br><span>crates/core/src/offlimits.rs</span></li>
-            <li><b>The four templates</b>: id, version, text<br><span>crates/core/src/config.rs</span></li>
+            <li><b>The four templates</b>: id, version, text<br><span>crates/core/src/config/templates.rs</span></li>
             <li><b>Seed configs</b>: the starting team texts<br><span>config.rs, <code>seeds()</code></span></li>
             <li><b>Notes</b>: who is asking, off-limits, injection, correction<br><span>crates/agent/src/agent.rs</span></li>
             <li><b>Thread wrapper text</b><br><span>crates/core/src/thread.rs</span></li>
@@ -310,7 +310,7 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
           <p class="sk">Code, in the MCP servers</p>
           <p class="sw">Changed by a commit and a deploy · served by the gateway's <code>tools/list</code></p>
           <ul>
-            <li><b>Tool names, descriptions, argument schemas</b><br><span>crates/mcp-servers/src/gitea.rs, redmine.rs, bookstack.rs, mattermost.rs</span></li>
+            <li><b>Tool names, descriptions, argument schemas</b><br><span>crates/mcp-servers/src/gitea/mod.rs, redmine/mod.rs, bookstack.rs, mattermost/mod.rs</span></li>
           </ul>
         </div>
         <div class="store data">
@@ -379,7 +379,7 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
         <tbody>
           <tr><td>A coworker's current config and team text</td><td><code>/kraki show</code> in Mattermost</td></tr>
           <tr><td>Its earlier versions</td><td><code>/kraki history</code>; raw: <code>nats kv get coworker-configs version.eng-api-gateway.3</code></td></tr>
-          <tr><td>The platform rules or a template, now or before</td><td><code>crates/core/src/config.rs</code>; <code>git log -p</code> on it for earlier versions</td></tr>
+          <tr><td>The platform rules or a template, now or before</td><td><code>crates/core/src/config/templates.rs</code>; <code>git log -p</code> on it for earlier versions</td></tr>
           <tr><td>Exactly what one run sent</td><td>Its trace in Langfuse: the <code>chat</code> spans</td></tr>
         </tbody>
       </table></div>
@@ -495,7 +495,7 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
           <tr><td><code>read_channel</code></td><td>Read the recent messages of a Mattermost channel this coworker covers. The person asking must be a member.</td></tr>
         </tbody>
       </table></div>
-      <p>The argument schemas (names, types, short descriptions such as "Service / repository name, e.g. api-gateway") are in the same files: <code>crates/mcp-servers/src/gitea.rs</code>, <code>redmine.rs</code>, <code>bookstack.rs</code>, <code>mattermost.rs</code>. Internal tools (<code>whois</code>, <code>channel_info</code>, <code>get_post</code>, <code>create_ticket</code>) are never shown to the model.</p>
+      <p>The argument schemas (names, types, short descriptions such as "Service / repository name, e.g. api-gateway") are in the same files: <code>crates/mcp-servers/src/gitea/mod.rs</code>, <code>redmine/mod.rs</code>, <code>bookstack.rs</code>, <code>mattermost/mod.rs</code>. Internal tools (<code>whois</code>, <code>channel_info</code>, <code>get_post</code>, <code>create_ticket</code>) are never shown to the model.</p>
     </section>
 
     <section id="results">

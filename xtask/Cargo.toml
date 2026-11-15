@@ -23,3 +23,6 @@ tungstenite = "=0.24.0"
 # bootstrap: the alerts page's admin password, stored hashed (ADR 0014).
 argon2 = "0.5"
 hex = "0.4"
+
+[lints]
+workspace = true

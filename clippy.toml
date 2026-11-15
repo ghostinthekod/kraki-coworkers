@@ -1,0 +1,2 @@
+# Functions longer than this are probably doing more than one job.
+too-many-lines-threshold = 60

@@ -25,7 +25,7 @@ Stateless agent workers take jobs from NATS JetStream, and the run token comes f
 
 ## As built (2026-11-14)
 
-- Worker = the agent image with `ROLE=worker` (`crates/agent/src/worker.rs`), Compose service `agent-worker`.
+- Worker = the agent image with `ROLE=worker` (`crates/agent/src/entry/worker/`; since the 2026-11-15 restructure), Compose service `agent-worker`.
 - Token service production path: the worker sends `{post_id, coworker, job_id}` with `WORKER_SECRET` (interim until Keycloak, P4-03). The gateway reads the post through the Mattermost MCP server's new gateway-only tool `get_post`; checks: not a bot or system post, addressed to the bot (mention, DM, its thread), channel allowed and not off limits, at most 24 h old; then the `post-tokens` record. The question text also comes from the post, not from the job.
 - Not done: the per-coworker limit on parallel runs (one worker pool limit only, `WORKER_PARALLEL_RUNS`).
 - Checked: gateway stopped 90 s (not 10 min) while a mention waited: answered once after restart, retried as "unavailable", never counted as a failure. A worker killed mid-run: the job came back after 60 s to the other worker (delivered=2) and was answered once. Forged post id: 404. Token for an answered job: 409. Same post, other job id: 409. Wrong worker secret: 401.

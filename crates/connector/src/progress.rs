@@ -11,10 +11,13 @@
 //! - Which post belongs to which job is kept in memory and in the connector's KV bucket
 //!   (`progress.<job>`), so a sweep can remove posts left behind by a crash or a restart.
 
-use super::{Bot, Connector};
+use crate::mattermost::Bot;
+use crate::{Connector, until_ok};
 use coworker_core::progress::{self, Step};
 use coworker_core::queue;
 use futures::StreamExt;
+use reqwest::Method;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -69,18 +72,31 @@ fn due(s: &Shown, now: Instant) -> bool {
     !s.done && !s.busy && !s.label.is_empty() && s.label != s.shown && s.last_edit.is_none_or(|t| now.duration_since(t) >= EDIT_EVERY)
 }
 
+/// One create or edit to make, taken while its job is marked busy.
+struct Edit {
+    job: String,
+    post_id: Option<String>,
+    label: String,
+    channel_id: String,
+    root_id: String,
+    coworker: String,
+}
+
+/// A progress post as saved in the connector's KV bucket, so the sweep finds it after a restart.
+#[derive(Serialize, Deserialize)]
+struct Saved {
+    post_id: String,
+    job_id: String,
+    #[serde(default)]
+    coworker: String,
+    #[serde(default)]
+    at_ms: i64,
+}
+
 impl Connector {
     /// Follows `progress.>` and keeps each job's progress post up to date.
     pub(crate) async fn show_progress(self: Arc<Self>) {
-        let mut sub = loop {
-            match self.nats.subscribe(progress::SUBJECTS).await {
-                Ok(s) => break s,
-                Err(e) => {
-                    tracing::warn!(error = %e, "couldn't subscribe to progress steps; retrying");
-                    tokio::time::sleep(Duration::from_secs(2)).await;
-                }
-            }
-        };
+        let mut sub = until_ok("couldn't subscribe to progress steps", || self.nats.subscribe(progress::SUBJECTS)).await;
         let mut tick = tokio::time::interval(Duration::from_millis(250));
         let mut sweep = tokio::time::interval(Duration::from_secs(30));
         loop {
@@ -102,96 +118,100 @@ impl Connector {
     }
 
     async fn on_step(&self, step: Step) {
-        {
-            let mut map = self.progress.lock().await;
-            if let Some(s) = map.get_mut(&step.job_id) {
-                accept(s, &step);
-                return;
-            }
+        if let Some(s) = self.progress.lock().await.get_mut(&step.job_id) {
+            accept(s, &step);
+            return;
         }
         // The first step of a job: where to post it, and whether it's still worth posting.
         let st = queue::get_status(&self.status, &step.job_id).await;
         if st.channel_id.is_empty() {
             return;
         }
-        let finished = st.replied || matches!(st.state.as_str(), "failed" | "expired");
         let mut map = self.progress.lock().await;
-        let s = map.entry(step.job_id.clone()).or_insert_with(|| Shown::new(st.channel_id, st.root_id, step.coworker.clone()));
-        if finished {
+        let s = map.entry(step.job_id.clone()).or_insert_with(|| Shown::new(st.channel_id.clone(), st.root_id.clone(), step.coworker.clone()));
+        if st.is_over() {
             s.done = true;
         } else {
             accept(s, &step);
         }
     }
 
-    /// Creates or edits every progress post that is due.
+    /// Creates or edits every progress post that is due, each in its own task.
     async fn flush(self: Arc<Self>) {
-        let now = Instant::now();
-        let work: Vec<(String, Option<String>, String, String, String, String)> = {
-            let mut map = self.progress.lock().await;
-            map.iter_mut()
-                .filter(|(_, s)| due(s, now))
-                .map(|(job, s)| {
-                    s.busy = true;
-                    (job.clone(), s.post_id.clone(), s.label.clone(), s.channel_id.clone(), s.root_id.clone(), s.coworker.clone())
-                })
-                .collect()
-        };
-        for (job, post_id, label, channel_id, root_id, coworker) in work {
-            let c = self.clone();
-            tokio::spawn(async move { c.show(job, post_id, label, channel_id, root_id, coworker).await });
+        for edit in self.take_due(Instant::now()).await {
+            tokio::spawn(self.clone().show(edit));
         }
     }
 
-    async fn show(&self, job: String, post_id: Option<String>, label: String, channel_id: String, root_id: String, coworker: String) {
-        let Some(bot) = self.bot(&coworker).await else {
-            if let Some(s) = self.progress.lock().await.get_mut(&job) {
+    /// The edits due now; their jobs are busy until the edit is done.
+    async fn take_due(&self, now: Instant) -> Vec<Edit> {
+        let mut map = self.progress.lock().await;
+        map.iter_mut()
+            .filter(|(_, s)| due(s, now))
+            .map(|(job, s)| {
+                s.busy = true;
+                Edit { job: job.clone(), post_id: s.post_id.clone(), label: s.label.clone(), channel_id: s.channel_id.clone(), root_id: s.root_id.clone(), coworker: s.coworker.clone() }
+            })
+            .collect()
+    }
+
+    async fn show(self: Arc<Self>, e: Edit) {
+        let Some(bot) = self.bot(&e.coworker).await else {
+            if let Some(s) = self.progress.lock().await.get_mut(&e.job) {
                 s.busy = false;
                 s.done = true;
             }
             return;
         };
-        let text = progress::post_text(&label);
-        let result = match &post_id {
-            None => {
-                let body = json!({ "channel_id": channel_id, "root_id": root_id, "message": text, "props": { progress::POST_PROP: job } });
-                self.mm_send(&bot, reqwest::Method::POST, "/api/v4/posts", Some(body)).await.map(|p| p["id"].as_str().map(str::to_string))
-            }
-            Some(id) => self.mm_send(&bot, reqwest::Method::PUT, &format!("/api/v4/posts/{id}/patch"), Some(json!({ "message": text }))).await.map(|_| None),
-        };
-        let ok = result.is_ok();
-        let created = match result {
-            Ok(c) => c,
-            Err(e) => {
-                tracing::debug!(job, error = %e, "couldn't show a progress step");
-                None
-            }
-        };
+        let sent = self.send_step(&bot, &e).await;
+        if let Err(err) = &sent {
+            tracing::debug!(job = %e.job, error = %err, "couldn't show a progress step");
+        }
+        let created = sent.as_ref().ok().cloned().flatten();
         if let Some(id) = &created {
-            let record = json!({ "post_id": id, "job_id": job, "coworker": coworker, "at_ms": queue::now_ms() });
-            let _ = self.cursors.put(kv_key(&job), record.to_string().into()).await;
+            self.save(&e, id).await;
         }
-        // The answer may have come in meanwhile: then this task removes the post.
-        let remove = {
-            let mut map = self.progress.lock().await;
-            match map.get_mut(&job) {
-                Some(s) => {
-                    s.busy = false;
-                    s.last_edit = Some(Instant::now());
-                    if ok {
-                        s.shown = label;
-                    }
-                    if created.is_some() {
-                        s.post_id = created.clone();
-                    }
-                    if s.done { s.post_id.take() } else { None }
-                }
-                None => created,
+        let shown = sent.is_ok().then_some(e.label);
+        if let Some(id) = self.edited(&e.job, shown, created).await {
+            self.remove_progress_post(&bot, &e.job, &id).await;
+        }
+    }
+
+    /// Creates the progress post (and returns its id) or edits it.
+    async fn send_step(&self, bot: &Bot, e: &Edit) -> anyhow::Result<Option<String>> {
+        let text = progress::post_text(&e.label);
+        match &e.post_id {
+            None => {
+                let body = json!({ "channel_id": e.channel_id, "root_id": e.root_id, "message": text, "props": { progress::POST_PROP: e.job } });
+                let post = self.mm.send(bot, Method::POST, "/api/v4/posts", Some(body)).await?;
+                Ok(post["id"].as_str().map(str::to_string))
             }
-        };
-        if let Some(id) = remove {
-            self.remove_progress_post(&bot, &job, &id).await;
+            Some(id) => {
+                self.mm.send(bot, Method::PUT, &format!("/api/v4/posts/{id}/patch"), Some(json!({ "message": text }))).await?;
+                Ok(None)
+            }
         }
+    }
+
+    async fn save(&self, e: &Edit, post_id: &str) {
+        let saved = Saved { post_id: post_id.into(), job_id: e.job.clone(), coworker: e.coworker.clone(), at_ms: queue::now_ms() };
+        let _ = self.cursors.put(kv_key(&e.job), serde_json::to_vec(&saved).unwrap_or_default().into()).await;
+    }
+
+    /// Records a finished create or edit. The answer may have come in meanwhile: then returns the
+    /// post for this task to remove.
+    async fn edited(&self, job: &str, shown: Option<String>, created: Option<String>) -> Option<String> {
+        let mut map = self.progress.lock().await;
+        let Some(s) = map.get_mut(job) else { return created };
+        s.busy = false;
+        s.last_edit = Some(Instant::now());
+        if let Some(label) = shown {
+            s.shown = label;
+        }
+        if created.is_some() {
+            s.post_id = created;
+        }
+        if s.done { s.post_id.take() } else { None }
     }
 
     /// The answer is posted: no more steps for this job, and its progress post goes.
@@ -207,7 +227,7 @@ impl Connector {
         // Not seen since this connector started (a restart): the post id is in KV, if there is one.
         let post = match (post, known) {
             (Some(p), _) => Some(p),
-            (None, false) => self.saved_post(job_id).await.map(|(p, _, _)| p),
+            (None, false) => self.saved(&kv_key(job_id)).await.map(|s| s.post_id),
             (None, true) => None,
         };
         if let Some(id) = post {
@@ -215,58 +235,52 @@ impl Connector {
         }
     }
 
-    /// (post id, coworker, at_ms) saved for a job.
-    async fn saved_post(&self, job_id: &str) -> Option<(String, String, i64)> {
-        let bytes = self.cursors.get(kv_key(job_id)).await.ok().flatten()?;
-        let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-        Some((v["post_id"].as_str()?.to_string(), v["coworker"].as_str().unwrap_or_default().to_string(), v["at_ms"].as_i64().unwrap_or(0)))
+    async fn saved(&self, key: &str) -> Option<Saved> {
+        let bytes = self.cursors.get(key).await.ok().flatten()?;
+        serde_json::from_slice(&bytes).ok()
     }
 
     async fn remove_progress_post(&self, bot: &Bot, job_id: &str, post_id: &str) {
-        if let Err(e) = self.mm_send(bot, reqwest::Method::DELETE, &format!("/api/v4/posts/{post_id}"), None).await {
+        if let Err(e) = self.mm.send(bot, Method::DELETE, &format!("/api/v4/posts/{post_id}"), None).await {
             // Never leave a stale "Checking…" behind.
             tracing::warn!(job = job_id, error = %e, "couldn't delete the progress post; marking it done");
-            let _ = self.mm_send(bot, reqwest::Method::PUT, &format!("/api/v4/posts/{post_id}/patch"), Some(json!({ "message": "Done." }))).await;
+            let _ = self.mm.send(bot, Method::PUT, &format!("/api/v4/posts/{post_id}/patch"), Some(json!({ "message": "Done." }))).await;
         }
         let _ = self.cursors.delete(kv_key(job_id)).await;
     }
 
-    /// Removes progress posts whose job is answered, failed or expired, or that are older than 10
-    /// minutes (a crashed worker, a connector restart), and forgets old jobs.
+    /// Removes progress posts left behind (see [`Self::sweep`]), and forgets old jobs.
     async fn sweep_progress(&self) {
-        if let Ok(mut keys) = self.cursors.keys().await {
-            let mut saved = Vec::new();
-            while let Some(Ok(k)) = keys.next().await {
-                if k.starts_with(KEY_PREFIX) {
-                    saved.push(k);
-                }
-            }
-            for key in saved {
-                let Ok(Some(bytes)) = self.cursors.get(&key).await else { continue };
-                let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) else { continue };
-                let (Some(job), Some(post)) = (v["job_id"].as_str(), v["post_id"].as_str()) else { continue };
-                let st = queue::get_status(&self.status, job).await;
-                let old = queue::now_ms() - v["at_ms"].as_i64().unwrap_or(0) > MAX_AGE_MS;
-                if !(st.replied || matches!(st.state.as_str(), "failed" | "expired") || old) {
-                    continue;
-                }
-                let Some(bot) = self.bot(v["coworker"].as_str().unwrap_or_default()).await else { continue };
-                {
-                    let mut map = self.progress.lock().await;
-                    if let Some(s) = map.get_mut(job) {
-                        if s.busy {
-                            continue;
-                        }
-                        s.done = true;
-                        s.post_id = None;
-                    }
-                }
-                tracing::info!(job, "sweeping a progress post left behind");
-                self.remove_progress_post(&bot, job, post).await;
-            }
+        for key in self.saved_keys().await {
+            self.sweep(&key).await;
         }
         let max_age = Duration::from_millis(MAX_AGE_MS as u64);
         self.progress.lock().await.retain(|_, s| s.busy || s.since.elapsed() < max_age);
+    }
+
+    async fn saved_keys(&self) -> Vec<String> {
+        let Ok(keys) = self.cursors.keys().await else { return Vec::new() };
+        keys.filter_map(|k| async move { k.ok().filter(|k| k.starts_with(KEY_PREFIX)) }).collect().await
+    }
+
+    /// Removes a saved progress post whose job is answered, failed or expired, or that is older
+    /// than 10 minutes (a crashed worker, a connector restart).
+    async fn sweep(&self, key: &str) {
+        let Some(saved) = self.saved(key).await else { return };
+        let old = queue::now_ms() - saved.at_ms > MAX_AGE_MS;
+        if !old && !queue::get_status(&self.status, &saved.job_id).await.is_over() {
+            return;
+        }
+        let Some(bot) = self.bot(&saved.coworker).await else { return };
+        if let Some(s) = self.progress.lock().await.get_mut(&saved.job_id) {
+            if s.busy {
+                return;
+            }
+            s.done = true;
+            s.post_id = None;
+        }
+        tracing::info!(job = %saved.job_id, "sweeping a progress post left behind");
+        self.remove_progress_post(&bot, &saved.job_id, &saved.post_id).await;
     }
 }
 

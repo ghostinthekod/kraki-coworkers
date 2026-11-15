@@ -37,12 +37,11 @@ impl EvalKey {
         EvalKey(key.into())
     }
 
-    /// Reads `EVAL_CONTEXT_KEY`. Refuses to start in production with a key present, so the eval
-    /// path can never be switched on there (ADR 0005 consequences).
-    pub fn from_env() -> anyhow::Result<Option<Self>> {
-        let key = std::env::var("EVAL_CONTEXT_KEY").ok().filter(|k| !k.trim().is_empty());
-        let env = std::env::var("PLATFORM_ENV").unwrap_or_default();
-        check_environment(&env, key.is_some())?;
+    /// The key from `EVAL_CONTEXT_KEY`, in `PLATFORM_ENV`. Refuses to start in production with a
+    /// key present, so the eval path can never be switched on there (ADR 0005 consequences).
+    pub fn from_settings(key: Option<String>, platform_env: &str) -> anyhow::Result<Option<Self>> {
+        let key = key.filter(|k| !k.trim().is_empty());
+        check_environment(platform_env, key.is_some())?;
         Ok(key.map(|k| EvalKey(k.into_bytes())))
     }
 

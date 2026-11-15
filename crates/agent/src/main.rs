@@ -1,61 +1,57 @@
-//! coworker-agent: the model loop behind every Foo coworker.
-//!
-//! * Serves an OpenAI Chat Completions compatible API (`POST /v1/chat/completions`), with the
-//!   eval extensions from ADR 0005 (signed eval context, `x_agent` report).
-//! * Runs one coworker config per request (ADR 0007): platform, template and team instructions,
-//!   limits, and the tools derived from its scope.
-//! * Emits OpenTelemetry spans following the GenAI semantic conventions:
-//!   `invoke_agent` -> `chat` (one per model call) -> `execute_tool` (one per tool call).
-//! * With `ROLE=worker`, takes jobs from the NATS queue instead (phase 3, `worker.rs`).
+//! coworker-agent: the composition root. Reads the settings once, builds the adapters, and starts
+//! one entrance: the OpenAI-compatible API (evals), or with `ROLE=worker` the queue worker
+//! (Mattermost). The layers are described in the library (`lib.rs`).
 
-mod agent;
-mod api;
-
-mod reply;
-mod genai;
-mod classifier;
-mod guard;
-mod limits;
-mod llm;
-mod telemetry;
-mod tools;
-mod worker;
+use coworker_agent::adapters::{classifier, llm::Llm};
+use coworker_agent::entry::{http, worker};
+use coworker_agent::observability::setup;
+use coworker_agent::ports::model::ChatModel;
+use coworker_agent::settings::Settings;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let provider = telemetry::init()?;
+    let settings = Settings::from_env()?;
+    let provider = setup::init(&settings.service_name, settings.capture_content)?;
 
-    let eval_key = coworker_core::eval::EvalKey::from_env()?;
-    let llm = llm::Llm::from_env()?;
+    let llm = Llm::from_settings(&settings.llm)?;
     tracing::info!(provider = llm.provider_name(), model = %llm.model(), "LLM backend configured");
     // Load the injection classifier now, not on the first request (ADR 0008).
-    let _ = classifier::global();
+    let scorer = classifier::load(&settings.classifier);
 
-    // ROLE=worker: take jobs from the queue (phase 3, ADR 0009). Otherwise serve the API.
-    if std::env::var("ROLE").as_deref() == Ok("worker") {
-        let result = tokio::select! {
-            r = worker::run(llm) => r,
-            _ = shutdown_signal() => Ok(()),
-        };
-        let _ = tokio::task::spawn_blocking(move || provider.shutdown()).await;
-        return result;
-    }
+    let result = if let Some(w) = &settings.worker {
+        tokio::select! {
+            r = worker::run(&settings, w, llm, scorer) => r,
+            () = shutdown_signal() => Ok(()),
+        }
+    } else {
+        serve(&settings, llm, scorer).await
+    };
+    setup::shutdown(provider).await;
+    result
+}
 
-    let configs = coworker_core::config_store::Configs::from_env().await?;
-    // Audit events (ADR 0013): intake refusals and guard verdicts. Off without NATS.
-    coworker_core::audit::init(if std::env::var("NATS_URL").map(|v| v.is_empty()).unwrap_or(true) { None } else { Some(coworker_core::queue::connect().await?) });
-    let app = api::router(api::AppState::new(llm, eval_key).with_configs(configs));
-    let addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
-    tracing::info!(%addr, "coworker-agent listening");
-
-    axum::serve(listener, app).with_graceful_shutdown(shutdown_signal()).await?;
-
-    // Flush buffered spans. The OTLP HTTP client is blocking, so do it off the async runtime.
-    let flushed = tokio::task::spawn_blocking(move || provider.shutdown()).await?;
-    if let Err(e) = flushed {
-        eprintln!("telemetry shutdown failed: {e}");
-    }
+async fn serve(
+    settings: &Settings,
+    llm: Llm,
+    scorer: Option<std::sync::Arc<dyn coworker_agent::ports::injection::InjectionScorer>>,
+) -> anyhow::Result<()> {
+    let eval_key = coworker_core::eval::EvalKey::from_settings(
+        settings.eval_context_key.clone(),
+        &settings.platform_env,
+    )?;
+    // Audit events (ADR 0013) and the config store need NATS; without it, no audit and the seeds.
+    let js = match &settings.nats_url {
+        Some(url) => Some(coworker_core::queue::connect(url).await?),
+        None => None,
+    };
+    let configs = coworker_core::config_store::Configs::open_or_seeds(js.as_ref()).await?;
+    coworker_core::audit::init(js);
+    let state = http::AppState::new(llm, scorer, eval_key, settings)?.with_configs(configs);
+    let listener = tokio::net::TcpListener::bind(&settings.api.listen_addr).await?;
+    tracing::info!(addr = %settings.api.listen_addr, "coworker-agent listening");
+    axum::serve(listener, http::router(state))
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
     Ok(())
 }
 
@@ -65,7 +61,8 @@ async fn shutdown_signal() {
     };
     #[cfg(unix)]
     let terminate = async {
-        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
             s.recv().await;
         }
     };
@@ -73,7 +70,7 @@ async fn shutdown_signal() {
     let terminate = std::future::pending::<()>();
 
     tokio::select! {
-        _ = ctrl_c => {},
-        _ = terminate => {},
+        () = ctrl_c => {},
+        () = terminate => {},
     }
 }

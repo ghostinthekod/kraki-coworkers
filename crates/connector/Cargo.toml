@@ -19,3 +19,6 @@ tracing = "0.1"
 # Spans: the intake span starts each question's trace (coworker_core::telemetry).
 tracing-opentelemetry = "0.34"
 opentelemetry = "0.33"
+
+[lints]
+workspace = true

@@ -19,3 +19,6 @@ uuid = { version = "1", features = ["v4"] }
 argon2 = "0.5"
 hex = "0.4"
 tracing = "0.1"
+
+[lints]
+workspace = true

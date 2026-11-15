@@ -17,5 +17,5 @@ Protect the shared model from floods.
 
 ## As built
 
-- `crates/agent/src/limits.rs`, in memory: 20 requests per person and 120 per coworker per minute, a 5-minute cooldown after 3 refusals in 10 minutes, a daily token budget per coworker (2,000,000), and a 4,000-character message limit. All set by env.
+- `crates/agent/src/limits.rs` (now `domain/limits.rs`, checked by the API and, since 2026-11-15, the worker too), in memory: 20 requests per person and 120 per coworker per minute, a 5-minute cooldown after 3 refusals in 10 minutes, a daily token budget per coworker (2,000,000), and a 4,000-character message limit. All set by env.
 - Refusals are polite replies with a G1 verdict. With several agent workers (ADR 0009) this moves to a shared store.

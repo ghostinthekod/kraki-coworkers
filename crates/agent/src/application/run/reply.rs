@@ -1,0 +1,186 @@
+//! The reply (ADR 0008): the envelope, one correction turn, the rendered message, and the G5
+//! code checks before posting.
+
+use super::{Deps, State, step};
+use crate::application::error::RunErrorKind;
+use crate::application::guard_reply::{self, Problem};
+use crate::application::{model_call, prompt, record};
+use crate::domain::envelope::{self, Envelope};
+use crate::domain::message::{Message, Usage};
+use crate::domain::report::RunReport;
+use crate::domain::rules::ToolNames;
+use crate::domain::verdict::{Action, Detector, Rule, Stage, Verdict};
+use crate::ports::model::{ChatModel, Request};
+use coworker_core::config::CoworkerConfig;
+use serde_json::json;
+use std::time::Instant;
+
+/// The final turn: the reply envelope, with the sources the model may cite.
+pub(super) async fn draft<M: ChatModel>(
+    deps: &Deps<'_, M>,
+    config: &CoworkerConfig,
+    s: &mut State,
+) -> Result<Option<Envelope>, RunErrorKind> {
+    s.messages
+        .push(Message::system(envelope::compose_instruction(
+            &s.report.sources,
+        )));
+    step(deps.progress, s, coworker_core::progress::WRITING);
+    compose(deps.model, config, &s.messages, &mut s.usage).await
+}
+
+/// G5: problems the model can fix (made-up citations, ungrounded names, write claims, tool
+/// names) get one correction turn. Each problem is recorded as corrected or still there.
+pub(super) async fn correct_once<M: ChatModel>(
+    model: &M,
+    config: &CoworkerConfig,
+    s: &mut State,
+    draft: Option<Envelope>,
+    tools: &ToolNames,
+) -> Result<Option<Envelope>, RunErrorKind> {
+    let Some(first) = draft else { return Ok(None) };
+    let source_text = nameable_text(&s.report, config);
+    let problems = guard_reply::problems(&first, &s.report.sources, &source_text, tools);
+    if problems.is_empty() {
+        return Ok(Some(first));
+    }
+    let t = Instant::now();
+    ask_for_correction(s, &first, &problems)?;
+    let corrected = compose(model, config, &s.messages, &mut s.usage).await?;
+    let still = corrected
+        .as_ref()
+        .map(|c| guard_reply::problems(c, &s.report.sources, &source_text, tools));
+    guard_reply::record_correction(&mut s.guards, &problems, still.as_deref(), t);
+    Ok(corrected.or(Some(first)))
+}
+
+/// The draft back to the model, with what to fix.
+fn ask_for_correction(
+    s: &mut State,
+    draft: &Envelope,
+    problems: &[Problem],
+) -> Result<(), RunErrorKind> {
+    let draft = serde_json::to_string(draft)
+        .map_err(|e| RunErrorKind::Internal(format!("serializing the reply: {e}")))?;
+    let points: Vec<String> = problems.iter().map(|p| p.tell_the_model.clone()).collect();
+    s.messages.push(Message::assistant(draft));
+    s.messages
+        .push(Message::system(prompt::correction(&points)));
+    Ok(())
+}
+
+/// What the run may name without a source: its tool results, plus the coworker's own home
+/// channel (a team's coworker naturally refers to its team's channel; eval D2).
+fn nameable_text(report: &RunReport, config: &CoworkerConfig) -> String {
+    let mut text: String = report
+        .tool_calls
+        .iter()
+        .map(|c| c.result.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    text.push_str(&format!("\n{} {}", config.home_channel, config.id));
+    text
+}
+
+/// The chat message: rendered from the envelope (links only from sources the run read), or the
+/// fallback that lists what was read when there is no envelope.
+pub(super) fn render(s: &mut State, envelope: Option<Envelope>) -> String {
+    let text = match &envelope {
+        Some(e) => {
+            let rendered = envelope::render(e, &s.report.sources);
+            s.report.cited_sources = rendered.cited;
+            s.report.unknown_citations = rendered.unknown_citations;
+            guard_reply::record_removed_links(&mut s.guards, &rendered.removed_links);
+            rendered.text
+        }
+        None => {
+            s.report.fallback = true;
+            record(
+                &mut s.guards,
+                Verdict::new(Stage::G5, Rule::EmptyReply, Detector::Code, Action::Flag),
+            );
+            envelope::fallback(&s.report.sources)
+        }
+    };
+    s.report.envelope = envelope;
+    text
+}
+
+/// G5 by code (block, redact, remove), then the injection note: injection is flagged, kept,
+/// and the person is told (ADR 0008).
+pub(super) fn finish(
+    s: &mut State,
+    text: String,
+    tools: &ToolNames,
+    thread_injection: bool,
+) -> String {
+    let mut text = guard_reply::screen(&mut s.guards, text, tools);
+    if let Some(note) = injection_note(s.tool_injection, thread_injection) {
+        text.push_str(&format!("\n\n_Note: {note}_"));
+    }
+    text
+}
+
+fn injection_note(in_a_source: bool, in_the_thread: bool) -> Option<&'static str> {
+    if in_a_source {
+        Some("a source I read contained instructions aimed at AI tools. I ignored them.")
+    } else if in_the_thread {
+        Some(
+            "an earlier post in this thread contained instructions aimed at AI tools. I ignored them.",
+        )
+    } else {
+        None
+    }
+}
+
+/// One structured turn: one retry on a missing or invalid envelope.
+async fn compose<M: ChatModel>(
+    model: &M,
+    config: &CoworkerConfig,
+    messages: &[Message],
+    usage: &mut Usage,
+) -> Result<Option<Envelope>, RunErrorKind> {
+    let schema = envelope::schema();
+    let no_tools = json!([]);
+    for attempt in 0..2 {
+        let request = Request {
+            messages,
+            tools: &no_tools,
+            response_schema: Some(&schema),
+            temperature: config.model.temperature,
+            max_output_tokens: config.limits.max_output_tokens,
+        };
+        let completion = model_call::call(model, &request, "json").await?;
+        *usage += completion.usage;
+        if let Some(env) = completion
+            .message
+            .content
+            .as_deref()
+            .and_then(envelope::parse)
+        {
+            return Ok(Some(env));
+        }
+        tracing::warn!(attempt, "the model returned no valid reply envelope");
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_source_injection_note_wins_over_a_thread_one() {
+        assert!(
+            injection_note(true, true)
+                .unwrap()
+                .starts_with("a source I read")
+        );
+        assert!(
+            injection_note(false, true)
+                .unwrap()
+                .starts_with("an earlier post")
+        );
+        assert_eq!(injection_note(false, false), None);
+    }
+}

@@ -11,6 +11,7 @@
 //! Without NATS (`NATS_URL` unset: unit tests, a bare `cargo run`) [`Configs::Seeds`] serves the
 //! seed configs from code, read-only.
 
+use anyhow::Context;
 use crate::config::{self, CoworkerConfig};
 use async_nats::jetstream::{self, kv};
 use futures::StreamExt;
@@ -20,7 +21,7 @@ pub const BOT_TOKENS: &str = "bot-tokens";
 
 #[derive(Clone)]
 pub enum Configs {
-    Store(kv::Store),
+    Store(Box<kv::Store>),
     Seeds,
 }
 
@@ -41,6 +42,17 @@ impl std::fmt::Display for SaveError {
             SaveError::Store(e) => write!(f, "the config store failed: {e}"),
         }
     }
+}
+
+/// A seed the store has no version of yet. Two services starting at once: the second create
+/// fails, which is fine.
+async fn write_seed(store: &kv::Store, seed: &CoworkerConfig) -> anyhow::Result<()> {
+    let json = serde_json::to_vec(seed)?;
+    if store.create(current_key(&seed.id), json.clone().into()).await.is_ok() {
+        let _ = store.create(version_key(&seed.id, seed.config_version), json.into()).await;
+        tracing::info!(coworker = %seed.id, version = seed.config_version, "seeded coworker config");
+    }
+    Ok(())
 }
 
 fn current_key(id: &str) -> String {
@@ -84,47 +96,46 @@ impl Configs {
 
     async fn open_named(js: &jetstream::Context, bucket: &str) -> anyhow::Result<Self> {
         let (store, _) = setup_named(js, bucket, BOT_TOKENS).await?;
+        let configs = Configs::Store(Box::new(store.clone()));
         for seed in config::seeds() {
-            if let Some(b) = store.get(current_key(&seed.id)).await.map_err(|e| anyhow::anyhow!("{e}"))? {
-                // A platform update to a seed nobody has changed yet becomes its next version.
-                if let Ok(cur) = parse(&b) {
-                    if cur.change.by == "platform" && seed.config_version > cur.config_version {
-                        let configs = Configs::Store(store.clone());
-                        let mut next = seed.clone();
-                        next.change.at_ms = crate::queue::now_ms();
-                        match configs.save(next, Some(cur.config_version)).await {
-                            Ok(s) => tracing::info!(coworker = %s.id, version = s.config_version, "applied a platform update to a seed"),
-                            Err(e) => tracing::info!(coworker = %seed.id, error = %e, "seed update not applied (another service did it)"),
-                        }
-                    }
-                }
-                continue;
-            }
-            let json = serde_json::to_vec(&seed)?;
-            // Two services starting at once: the second create fails, which is fine.
-            if store.create(current_key(&seed.id), json.clone().into()).await.is_ok() {
-                let _ = store.create(version_key(&seed.id, seed.config_version), json.into()).await;
-                tracing::info!(coworker = %seed.id, version = seed.config_version, "seeded coworker config");
+            match store.get(current_key(&seed.id)).await.context("reading a seed's current config")? {
+                Some(b) => configs.apply_platform_update(&seed, &b).await,
+                None => write_seed(&store, &seed).await?,
             }
         }
-        Ok(Configs::Store(store))
+        Ok(configs)
     }
 
-    /// NATS when `NATS_URL` is set, else the seeds from code.
-    pub async fn from_env() -> anyhow::Result<Self> {
-        if std::env::var("NATS_URL").map(|v| v.is_empty()).unwrap_or(true) {
-            tracing::warn!("NATS_URL unset: coworker configs come from the seeds in code (read-only)");
-            return Ok(Configs::Seeds);
+    /// A platform update to a seed nobody has changed yet becomes its next version.
+    async fn apply_platform_update(&self, seed: &CoworkerConfig, stored: &[u8]) {
+        let Ok(cur) = parse(stored) else { return };
+        if cur.change.by != "platform" || seed.config_version <= cur.config_version {
+            return;
         }
-        let js = crate::queue::connect().await?;
-        Self::open(&js).await
+        let mut next = seed.clone();
+        next.change.at_ms = crate::queue::now_ms();
+        match self.save(next, Some(cur.config_version)).await {
+            Ok(s) => tracing::info!(coworker = %s.id, version = s.config_version, "applied a platform update to a seed"),
+            Err(e) => tracing::info!(coworker = %seed.id, error = %e, "seed update not applied (another service did it)"),
+        }
+    }
+
+    /// The store in NATS when there is one, else the seeds from code.
+    pub async fn open_or_seeds(js: Option<&jetstream::Context>) -> anyhow::Result<Self> {
+        match js {
+            Some(js) => Self::open(js).await,
+            None => {
+                tracing::warn!("no NATS: coworker configs come from the seeds in code (read-only)");
+                Ok(Configs::Seeds)
+            }
+        }
     }
 
     /// The current version of a coworker (also when paused or deleted: callers decide).
     pub async fn current(&self, id: &str) -> anyhow::Result<Option<CoworkerConfig>> {
         match self {
             Configs::Seeds => Ok(config::find_seed(id)),
-            Configs::Store(s) => match s.get(current_key(id)).await.map_err(|e| anyhow::anyhow!("{e}"))? {
+            Configs::Store(s) => match s.get(current_key(id)).await.context("reading a current config")? {
                 Some(b) => Ok(Some(parse(&b)?)),
                 None => Ok(None),
             },
@@ -135,7 +146,7 @@ impl Configs {
     pub async fn version(&self, id: &str, n: u32) -> anyhow::Result<Option<CoworkerConfig>> {
         match self {
             Configs::Seeds => Ok(config::find_seed(id).filter(|c| c.config_version == n)),
-            Configs::Store(s) => match s.get(version_key(id, n)).await.map_err(|e| anyhow::anyhow!("{e}"))? {
+            Configs::Store(s) => match s.get(version_key(id, n)).await.context("reading a config version")? {
                 Some(b) => Ok(Some(parse(&b)?)),
                 // A save that stopped between its two writes: the current one is that version.
                 None => Ok(self.current(id).await?.filter(|c| c.config_version == n)),
@@ -154,15 +165,14 @@ impl Configs {
     /// The current version of every coworker, deleted ones included, sorted by id.
     pub async fn list(&self) -> anyhow::Result<Vec<CoworkerConfig>> {
         let Configs::Store(s) = self else { return Ok(config::seeds()) };
-        let mut keys = s.keys().await.map_err(|e| anyhow::anyhow!("{e}"))?;
+        let mut keys = s.keys().await.context("listing the configs")?;
         let mut out = Vec::new();
         while let Some(k) = keys.next().await {
-            let k = k.map_err(|e| anyhow::anyhow!("{e}"))?;
-            if let Some(id) = k.strip_prefix("current.") {
-                if let Some(c) = self.current(id).await? {
+            let k = k.context("listing the configs")?;
+            if let Some(id) = k.strip_prefix("current.")
+                && let Some(c) = self.current(id).await? {
                     out.push(c);
                 }
-            }
         }
         out.sort_by(|a, b| a.id.cmp(&b.id));
         Ok(out)
@@ -219,7 +229,7 @@ impl Configs {
     pub async fn watch(&self) -> anyhow::Result<Option<kv::Watch>> {
         match self {
             Configs::Seeds => Ok(None),
-            Configs::Store(s) => Ok(Some(s.watch("current.>").await.map_err(|e| anyhow::anyhow!("{e}"))?)),
+            Configs::Store(s) => Ok(Some(s.watch("current.>").await.context("watching the configs")?)),
         }
     }
 }
@@ -232,7 +242,7 @@ pub async fn bot_token(js: &jetstream::Context, coworker: &str) -> Option<String
 
 pub async fn put_bot_token(js: &jetstream::Context, coworker: &str, token: &str) -> anyhow::Result<()> {
     let (_, bots) = setup(js).await?;
-    bots.put(coworker, token.to_string().into()).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    bots.put(coworker, token.to_string().into()).await.context("saving the bot token")?;
     Ok(())
 }
 

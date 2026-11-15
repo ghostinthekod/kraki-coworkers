@@ -73,7 +73,3 @@ impl Http {
         self.send(path, extra).await?.text().await.map_err(|e| HttpError { status: None, message: e.to_string() })
     }
 }
-
-pub fn env(name: &str) -> anyhow::Result<String> {
-    std::env::var(name).map_err(|_| anyhow::anyhow!("{name} is required (run `cargo xtask bootstrap`)"))
-}

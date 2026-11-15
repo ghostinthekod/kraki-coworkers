@@ -345,13 +345,13 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
         <table>
           <thead><tr><th>File</th><th>What it does with NATS</th></tr></thead>
           <tbody>
-            <tr><td><code>crates/core/src/queue.rs</code></td><td class="wrap">The streams, the workers' consumer, the buckets, and the <code>Job</code>, <code>Reply</code> and <code>JobStatus</code> messages.</td></tr>
+            <tr><td><code>crates/core/src/queue/</code></td><td class="wrap">The streams, the workers' consumer and the buckets (<code>mod.rs</code>); the <code>Job</code> and <code>Reply</code> messages (<code>job.rs</code>); <code>JobStatus</code> (<code>status.rs</code>); proposals (<code>proposal.rs</code>).</td></tr>
             <tr><td><code>crates/core/src/config_store.rs</code></td><td class="wrap"><code>coworker-configs</code> and <code>bot-tokens</code>: versions, compare-and-set, watch.</td></tr>
             <tr><td><code>crates/core/src/audit.rs</code></td><td class="wrap">The <code>AUDIT</code> stream and the publish helper that waits for NATS to confirm.</td></tr>
-            <tr><td><code>crates/connector/src/main.rs</code></td><td class="wrap">Publishing jobs, the lease, catch-up cursors, posting replies, the delay watcher, following configs.</td></tr>
+            <tr><td><code>crates/connector/src/</code>: <code>intake.rs</code>, <code>catch_up.rs</code>, <code>replies.rs</code>, <code>bots.rs</code></td><td class="wrap">Publishing jobs, catch-up cursors, posting replies and the delay watcher, following configs. The lease is <code>crates/core/src/lease.rs</code>.</td></tr>
             <tr><td><code>crates/agent/src/worker.rs</code></td><td class="wrap">Pulling jobs, progress, ack, nak and term, publishing answers.</td></tr>
-            <tr><td><code>crates/gateway/src/tokens.rs</code>, <code>approvals.rs</code></td><td class="wrap"><code>post-tokens</code> and <code>proposals</code>.</td></tr>
-            <tr><td><code>crates/auditor/src/main.rs</code></td><td class="wrap">The <code>auditor</code> consumer and its lease; alerts published to <code>REPLIES</code>.</td></tr>
+            <tr><td><code>crates/gateway/src/tokens/post.rs</code>, <code>approvals/</code></td><td class="wrap"><code>post-tokens</code> and <code>proposals</code>.</td></tr>
+            <tr><td><code>crates/auditor/src/main.rs</code></td><td class="wrap">The <code>auditor</code> consumer (its lease: <code>crates/core/src/lease.rs</code>); alerts published to <code>REPLIES</code>.</td></tr>
           </tbody>
         </table>
       </div>

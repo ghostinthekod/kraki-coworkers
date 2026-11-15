@@ -10,6 +10,8 @@ coworker-core = { path = "../core", features = ["queue"] }
 futures = "0.3"
 anyhow = "1"
 axum = "0.8"
+# HeaderMap for reading the caller's trace context; the same version axum and opentelemetry-http use.
+http = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "sync", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -32,3 +34,6 @@ opentelemetry-otlp = { version = "0.33", default-features = false, features = ["
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
+
+[lints]
+workspace = true

@@ -29,10 +29,8 @@ pub struct Access {
 }
 
 impl Systems {
-    pub fn from_env() -> Self {
-        let pair = |url: &str, url_default: &str, key: &str| std::env::var(key).ok().filter(|k| !k.is_empty()).map(|k| (std::env::var(url).unwrap_or_else(|_| url_default.into()), k));
-        let gitea = pair("GITEA_URL", "http://gitea:3000", "GITEA_TOKEN");
-        let redmine = pair("REDMINE_URL", "http://redmine:3000", "REDMINE_API_KEY");
+    /// Gitea and Redmine as (URL, admin credential); a missing one leaves its choices empty.
+    pub fn new(gitea: Option<(String, String)>, redmine: Option<(String, String)>) -> Self {
         if gitea.is_none() || redmine.is_none() {
             tracing::warn!(gitea = gitea.is_some(), redmine = redmine.is_some(), "missing system credentials; scope choices from those systems are empty");
         }

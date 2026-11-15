@@ -23,6 +23,15 @@ pub struct WorkerLogin {
     keys: RwLock<HashMap<String, DecodingKey>>,
 }
 
+/// Why a worker login was not accepted.
+#[derive(Debug)]
+pub enum LoginError {
+    /// Keycloak couldn't be reached (an outage: 503).
+    Unavailable(String),
+    /// Not a valid token of an allowed client (401).
+    Refused(String),
+}
+
 #[derive(Debug, Deserialize)]
 struct Claims {
     #[serde(default)]
@@ -49,14 +58,6 @@ struct Jwk {
 }
 
 impl WorkerLogin {
-    /// From KEYCLOAK_ISSUER (e.g. http://keycloak:8080/realms/foo) and TOKEN_CLIENTS
-    /// (default `coworker-worker`). None when KEYCLOAK_ISSUER is unset: no production path.
-    pub fn from_env(http: reqwest::Client) -> Option<Self> {
-        let issuer = std::env::var("KEYCLOAK_ISSUER").ok().filter(|i| !i.is_empty())?.trim_end_matches('/').to_string();
-        let clients = std::env::var("TOKEN_CLIENTS").unwrap_or_else(|_| "coworker-worker".into()).split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect();
-        Some(Self::new(http, issuer, clients))
-    }
-
     pub fn new(http: reqwest::Client, issuer: String, clients: Vec<String>) -> Self {
         WorkerLogin { http, issuer, clients, keys: RwLock::new(HashMap::new()) }
     }
@@ -69,11 +70,10 @@ impl WorkerLogin {
             if k.kty != "RSA" || k.use_.as_deref().is_some_and(|u| u != "sig") || k.alg.as_deref().is_some_and(|a| a != "RS256") {
                 continue;
             }
-            if let (Some(kid), Some(n), Some(e)) = (k.kid, k.n, k.e) {
-                if let Ok(key) = DecodingKey::from_rsa_components(&n, &e) {
+            if let (Some(kid), Some(n), Some(e)) = (k.kid, k.n, k.e)
+                && let Ok(key) = DecodingKey::from_rsa_components(&n, &e) {
                     keys.insert(kid, key);
                 }
-            }
         }
         *self.keys.write().await = keys;
         Ok(())
@@ -88,15 +88,15 @@ impl WorkerLogin {
     }
 
     /// The client the token was issued to, if it is a valid token of an allowed client.
-    /// Err((true, why)): Keycloak couldn't be reached (an outage, 503); Err((false, why)): refused (401).
-    pub async fn verify(&self, token: &str) -> Result<String, (bool, String)> {
-        let header = decode_header(token).map_err(|_| (false, "not a Keycloak token".to_string()))?;
+    pub async fn verify(&self, token: &str) -> Result<String, LoginError> {
+        let refused = |why: &str| LoginError::Refused(why.into());
+        let header = decode_header(token).map_err(|_| refused("not a Keycloak token"))?;
         if header.alg != Algorithm::RS256 {
-            return Err((false, "not an RS256 token".into()));
+            return Err(refused("not an RS256 token"));
         }
-        let kid = header.kid.ok_or((false, "the token names no key".to_string()))?;
-        let key = self.key(&kid).await.map_err(|e| (true, e))?.ok_or((false, "the token's key isn't one of the realm's keys".to_string()))?;
-        check(token, &key, &self.issuer, &self.clients).map_err(|e| (false, e))
+        let kid = header.kid.ok_or_else(|| refused("the token names no key"))?;
+        let key = self.key(&kid).await.map_err(LoginError::Unavailable)?.ok_or_else(|| refused("the token's key isn't one of the realm's keys"))?;
+        check(token, &key, &self.issuer, &self.clients).map_err(LoginError::Refused)
     }
 }
 

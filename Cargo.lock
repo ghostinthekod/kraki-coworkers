@@ -443,6 +443,7 @@ dependencies = [
  "axum",
  "coworker-core",
  "futures",
+ "http",
  "opentelemetry",
  "opentelemetry-http",
  "opentelemetry-otlp",

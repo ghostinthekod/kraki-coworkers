@@ -13,6 +13,7 @@
 mod access;
 mod commands;
 mod mm;
+mod settings;
 mod signed;
 
 use axum::{Form, Json, Router, extract::State, routing::get, routing::post};
@@ -36,36 +37,15 @@ pub struct App {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let telemetry = coworker_core::telemetry::init("coworker-setup")?;
-    let need = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty()).ok_or_else(|| anyhow::anyhow!("{k} is required (cargo xtask bootstrap)"));
-    let mm = mm::Mattermost::new(&std::env::var("MATTERMOST_URL").unwrap_or_else(|_| "http://mattermost:8065".into()), &need("MATTERMOST_TOKEN")?);
-    let js = coworker_core::queue::connect().await?;
-    let configs = Configs::open(&js).await?;
-    coworker_core::audit::init(Some(js.clone()));
-    let slash_tokens: Vec<String> = std::env::var("SETUP_SLASH_TOKENS").unwrap_or_default().split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
-    if slash_tokens.is_empty() {
-        tracing::warn!("SETUP_SLASH_TOKENS is empty: /kraki is refused until `cargo xtask bootstrap` registers it");
-    }
-    let key = std::env::var("SETUP_STATE_KEY").ok().filter(|k| !k.is_empty()).map(String::into_bytes).unwrap_or_else(|| {
-        tracing::warn!("SETUP_STATE_KEY unset: a random key; open dialogs and card buttons stop working on restart");
-        uuid::Uuid::new_v4().as_bytes().to_vec()
-    });
-    let app = Arc::new(App {
-        mm,
-        systems: access::Systems::from_env(),
-        configs,
-        js,
-        slash_tokens,
-        key,
-        url: std::env::var("SETUP_URL").unwrap_or_else(|_| "http://setup:8080".into()).trim_end_matches('/').to_string(),
-    });
+    let settings = settings::Settings::from_env()?;
+    let telemetry = coworker_core::telemetry::init(&settings.platform.telemetry)?;
+    let addr = settings.listen_addr.clone();
     let router = Router::new()
         .route("/slash", post(slash))
         .route("/dialog", post(dialog))
         .route("/action", post(action))
         .route("/healthz", get(|| async { "ok" }))
-        .with_state(app);
-    let addr = std::env::var("LISTEN_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());
+        .with_state(Arc::new(App::new(settings).await?));
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!(%addr, "coworker-setup listening");
     axum::serve(listener, router).await?;
@@ -73,6 +53,30 @@ async fn main() -> anyhow::Result<()> {
         let _ = p.shutdown();
     }
     Ok(())
+}
+
+impl App {
+    async fn new(settings: settings::Settings) -> anyhow::Result<Self> {
+        let js = coworker_core::queue::connect(settings.platform.nats_url()).await?;
+        let configs = Configs::open(&js).await?;
+        coworker_core::audit::init(Some(js.clone()));
+        if settings.slash_tokens.is_empty() {
+            tracing::warn!("SETUP_SLASH_TOKENS is empty: /kraki is refused until `cargo xtask bootstrap` registers it");
+        }
+        let key = settings.state_key.unwrap_or_else(|| {
+            tracing::warn!("SETUP_STATE_KEY unset: a random key; open dialogs and card buttons stop working on restart");
+            uuid::Uuid::new_v4().as_bytes().to_vec()
+        });
+        Ok(App {
+            mm: mm::Mattermost::new(&settings.mattermost_url, &settings.mattermost_token),
+            systems: access::Systems::new(settings.gitea, settings.redmine),
+            configs,
+            js,
+            slash_tokens: settings.slash_tokens,
+            key,
+            url: settings.url,
+        })
+    }
 }
 
 async fn slash(State(app): State<Arc<App>>, Form(form): Form<HashMap<String, String>>) -> Json<Value> {

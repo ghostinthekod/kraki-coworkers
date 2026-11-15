@@ -6,3 +6,13 @@ members = ["crates/core", "crates/agent", "crates/gateway", "crates/mcp-servers"
 
 [profile.release]
 strip = true
+
+# One lint policy for every crate (each member has `[lints] workspace = true`).
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+# Functions that do several jobs (single responsibility; threshold in clippy.toml).
+too_many_lines = "warn"
+dbg_macro = "warn"
+todo = "warn"

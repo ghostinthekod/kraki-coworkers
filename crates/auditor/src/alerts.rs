@@ -12,6 +12,7 @@
 //! in the private platform-admin channel, sent through `REPLIES` so only the connector holds
 //! bot tokens (ADR 0009).
 
+use anyhow::Context;
 use crate::App;
 use coworker_core::audit::{self, AuditEvent};
 use coworker_core::queue::{Reply, async_nats};
@@ -50,28 +51,38 @@ pub async fn check_repeat(app: &App, requester: &str) -> anyhow::Result<()> {
     if count < REPEAT_THRESHOLD {
         return Ok(());
     }
-    // One alert per person per 24 h: the stored ones, and the ones sent a moment ago that the
-    // consumer hasn't stored yet.
-    {
-        let mut recent = app.recent_alerts.lock().await;
-        recent.retain(|_, t| t.elapsed() < Duration::from_secs(24 * 3600));
-        if recent.contains_key(requester) {
-            return Ok(());
-        }
-        let stored = app
-            .reader
-            .query("SELECT 1 FROM audit.event WHERE event = 'alert_sent' AND tool_or_rule = 'repeat' AND resource_id = $1 AND ts > now() - interval '24 hours'", &[&requester])
-            .await?;
-        if !stored.is_empty() {
-            return Ok(());
-        }
-        recent.insert(requester.to_string(), std::time::Instant::now());
+    if !claim_repeat_alert(app, requester).await? {
+        return Ok(());
     }
     let text = format!(
         "{count} refused attempts in 24 hours by **@{requester}**: questions about off-limits places, or with injected instructions, asked to {}.",
         coworkers.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join(", ")
     );
     send(app, "repeat", Some(requester), count, &events, &text).await
+}
+
+/// One alert per person per 24 h: false when one was stored, or sent a moment ago and not
+/// stored yet. Otherwise claims the person's alert for the next 24 h.
+async fn claim_repeat_alert(app: &App, requester: &str) -> anyhow::Result<bool> {
+    let mut recent = app.recent_alerts.lock().await;
+    recent.retain(|_, t| t.elapsed() < Duration::from_secs(24 * 3600));
+    if recent.contains_key(requester) || alert_sent_since(app, "repeat", Some(requester), "24 hours").await? {
+        return Ok(false);
+    }
+    recent.insert(requester.to_string(), std::time::Instant::now());
+    Ok(true)
+}
+
+/// An `alert_sent` of this rule (about this person, if given) within `interval` (SQL).
+async fn alert_sent_since(app: &App, rule: &str, requester: Option<&str>, interval: &str) -> anyhow::Result<bool> {
+    let rows = app
+        .reader
+        .query(
+            &format!("SELECT 1 FROM audit.event WHERE event = 'alert_sent' AND tool_or_rule = $1 AND ($2::text IS NULL OR resource_id = $2) AND ts > now() - interval '{interval}' LIMIT 1"),
+            &[&rule, &requester],
+        )
+        .await?;
+    Ok(!rows.is_empty())
 }
 
 /// The spike rule, across all coworkers (every minute).
@@ -94,8 +105,7 @@ pub async fn check_spike(app: &App) -> anyhow::Result<()> {
     if recent < app.spike_min || (recent as f64) <= 5.0 * average {
         return Ok(());
     }
-    let sent = app.reader.query("SELECT 1 FROM audit.event WHERE event = 'alert_sent' AND tool_or_rule = 'spike' AND ts > now() - interval '1 hour'", &[]).await?;
-    if !sent.is_empty() {
+    if alert_sent_since(app, "spike", None, "1 hour").await? {
         return Ok(());
     }
     let text = format!("{recent} refusals and guard blocks in the last 15 minutes, across all coworkers (7-day average: {average:.1} per 15 minutes).");
@@ -105,6 +115,19 @@ pub async fn check_spike(app: &App) -> anyhow::Result<()> {
 
 /// Records the alert (`alert_sent`) and posts it in the admin channel.
 async fn send(app: &App, rule: &str, requester: Option<&str>, count: i64, events: &[String], text: &str) -> anyhow::Result<()> {
+    let id = record(rule, requester, count, events).await?;
+    tracing::warn!(rule, requester, count, alert = %id, "alert");
+    match app.alerts_channel.as_deref() {
+        Some(channel) => post(app, channel, rule, text, &id).await,
+        None => {
+            tracing::warn!("ALERTS_CHANNEL_ID unset: the alert is on the page only");
+            Ok(())
+        }
+    }
+}
+
+/// The `alert_sent` event; its id.
+async fn record(rule: &str, requester: Option<&str>, count: i64, events: &[String]) -> anyhow::Result<String> {
     let mut ev = AuditEvent::new("auditor", "alert_sent");
     ev.tool_or_rule = Some(rule.into());
     // The person the alert is about (the actor of an alert is the auditor).
@@ -113,12 +136,12 @@ async fn send(app: &App, rule: &str, requester: Option<&str>, count: i64, events
     ev.outcome = Some("sent".into());
     ev.detail = json!({ "count": count, "events": events });
     let id = ev.event_id.clone();
-    audit::publish(ev).await.map_err(|e| anyhow::anyhow!("{e}"))?;
-    tracing::warn!(rule, requester, count, alert = %id, "alert");
-    let Some(channel) = app.alerts_channel.as_deref() else {
-        tracing::warn!("ALERTS_CHANNEL_ID unset: the alert is on the page only");
-        return Ok(());
-    };
+    audit::publish(ev).await.context("recording the alert")?;
+    Ok(id)
+}
+
+/// The alert in the admin channel, through `REPLIES` (only the connector holds bot tokens).
+async fn post(app: &App, channel: &str, rule: &str, text: &str, id: &str) -> anyhow::Result<()> {
     let message = format!(
         "#### :rotating_light: Guardrail alert: {rule}\n{text}\n\nOpen it: {}/alerts/{id}\nThe page lists the events behind it, with links to their traces. No question text is stored or shown.",
         app.public_url
@@ -136,7 +159,7 @@ async fn send(app: &App, rule: &str, requester: Option<&str>, count: i64, events
     };
     let mut headers = async_nats::HeaderMap::new();
     headers.insert("Nats-Msg-Id", reply.job_id.as_str());
-    let ack = app.js.publish_with_headers(reply.subject(), headers, serde_json::to_vec(&reply)?.into()).await.map_err(|e| anyhow::anyhow!("{e}"))?;
-    ack.await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    let ack = app.js.publish_with_headers(reply.subject(), headers, serde_json::to_vec(&reply)?.into()).await.context("publishing the alert")?;
+    ack.await.context("NATS didn't confirm the alert")?;
     Ok(())
 }

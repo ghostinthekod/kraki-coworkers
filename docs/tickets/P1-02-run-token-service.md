@@ -19,5 +19,5 @@ Issue short-lived signed run tokens with requester, coworker, scope and audience
 
 ## As built
 
-- Lives in the gateway as `POST /tokens` (`crates/gateway/src/tokens.rs`). HS256 with `RUN_TOKEN_KEY`, 15 minutes. Claims: `sub`, `email`, `act`, `config_version`, `scope`, `audience`, `home_channel`, `freshness_threshold_days`, `run_id`.
+- Lives in the gateway as `POST /tokens` (`crates/gateway/src/tokens/`). HS256 with `RUN_TOKEN_KEY`, 15 minutes. Claims: `sub`, `email`, `act`, `config_version`, `scope`, `audience`, `home_channel`, `freshness_threshold_days`, `run_id`.
 - Eval path only: the signed eval context is checked again here, not trusted from the agent. The production path from a verified post is P3-02; asymmetric keys are a production change.

@@ -80,6 +80,7 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 |---|---|---|---|
 | [P5-01](P5-01-proposals-and-approvals.md) | Proposed writes and approvals | P3-03, P2-03 | done (known gaps) |
 | [P5-02](P5-02-scheduler.md) | Read-only scheduler | P4-01 | dropped |
+| [P5-03](P5-03-wiki-roles-and-page-proposals.md) | Wiki read with the requester's roles, and proposed wiki pages | P1-06, P5-01 | todo |
 
 ## Phase 6: Production path
 

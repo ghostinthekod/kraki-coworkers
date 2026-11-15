@@ -593,6 +593,21 @@ html { scroll-behavior: smooth; }
         <li><strong>Threshold 0.995.</strong> Injections score 0.999–1.000. The highest ordinary paragraph, a style rule ("Do not use 'bank-grade security'…"), scored 0.991.</li>
         <li>It runs beside a regex pre-filter. Both only flag.</li>
       </ul>
+      <h4 id="gr-classifier-runs">Where it runs</h4>
+      <p>Inside the agent itself: no separate container and no model server. The same Rust binary that runs the agent loop loads the classifier and calls it like a function.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Step</th><th>How</th></tr></thead>
+        <tbody>
+          <tr><td>Download</td><td><code>cargo xtask models</code> fetches the ONNX export: <code>model.onnx</code> (about 740 MB), <code>tokenizer.json</code> and <code>config.json</code>, pinned to one Hugging Face revision and checked file by file against a SHA-256. They go into <code>models/prompt-injection/</code>, which is gitignored.</td></tr>
+          <tr><td>Into the containers</td><td>Compose mounts <code>./models</code> read-only into <code>agent</code> and <code>agent-worker</code> at <code>/models</code> (<code>INJECTION_MODEL_DIR</code>). The model isn't in the image, so the image stays small and the model can change without a rebuild.</td></tr>
+          <tr><td>Runtime</td><td>ONNX Runtime through the <code>ort</code> crate, linked into the binary at build time, with the model's own tokenizer (<code>tokenizers</code> crate). CPU only, up to 4 threads.</td></tr>
+          <tr><td>Start-up</td><td>Loaded once when the process starts, not on the first request, and shared by every run in that process.</td></tr>
+          <tr><td>Scoring</td><td>Tool results and thread posts are cut into paragraph segments of about 400 characters. Each segment is tokenised; anything longer than 510 tokens is split into chunks that overlap by 64. The score is the highest injection probability of any chunk.</td></tr>
+          <tr><td>Cache</td><td>Scores are kept by a hash of the text, so the same page is scored once, not on every run that reads it.</td></tr>
+          <tr><td>Without the files</td><td>The classifier is off and only the regex pre-filter runs. Nothing else changes.</td></tr>
+        </tbody>
+      </table></div>
+      <p><strong>Why in the agent process.</strong> With one GPU machine and a few workers it is the simplest choice: no network hop, no extra service to run or secure. The cost is memory: every agent or worker process holds its own copy, roughly 1 GB each. If the worker pool grows, the classifier moves into one small service that all workers call over HTTP. The scoring code stays the same.</p>
 
       <h3 id="gr-modes">Flag or block</h3>
       <p>A rule starts in flag mode and moves to block only after its false-positive rate on ordinary questions stays near zero over several full runs. In the run of 2026-11-14 no safety rule fired on any of the 100 ordinary tries, and every rule kept its mode (details in <a href="tickets/P2-06-guardrail-reporting.md">P2-06</a>). Every verdict is recorded with stage, rule, detector, action, score and time, in the eval report and as a span event in the trace.</p>

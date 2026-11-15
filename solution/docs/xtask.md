@@ -309,7 +309,7 @@ The build fails on an unknown id, or when an ADR or a finished ticket is missing
 
 ## The `.env` file
 
-`.env` in the repo root holds local settings and secrets for Docker Compose. It's gitignored;
+`solution/.env` holds local settings and secrets for Docker Compose. It's gitignored;
 never commit it.
 
 - **`up` and `eval` create it** when missing, with a random `EVAL_CONTEXT_KEY` (lets promptfoo

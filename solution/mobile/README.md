@@ -23,7 +23,7 @@ Push notifications, file uploads, the `/kraki` setup commands and Keycloak login
 
 - Flutter SDK, stable channel (built and tested with Flutter 3.50 / Dart 3.14).
 - The local stack running (`cargo xtask up` from the repo root), with the connector and worker up so Kraki answers.
-- A seed account. Every employee has one, e.g. `lee.kowalski` / `Foo-User-2026!` (see the repo [README](../README.md)).
+- A seed account. Every employee has one, e.g. `lee.kowalski` / `Foo-User-2026!` (see the repo [README](../../README.md)).
 
 ```bash
 cd mobile

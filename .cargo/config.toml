@@ -1,3 +1,0 @@
-[alias]
-# `cargo xtask <command>` from anywhere in the repo. See xtask/src/main.rs.
-xtask = "run --quiet -p xtask --"

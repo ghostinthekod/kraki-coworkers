@@ -1,0 +1,9 @@
+/target/
+/.env
+/models/
+evaluation/eval-results/
+
+# Diagram and LikeC4 explainer build output (docs/explainer/README.md)
+docs/diagrams/.build/
+docs/explainer/build/
+docs/explainer/dist/

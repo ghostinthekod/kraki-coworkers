@@ -1,0 +1,529 @@
+# The coworker platform: our services, on top of Foo Corp's systems in
+# ../docker-compose.yml. `cargo xtask up` starts both, as project `kraki`:
+#   docker compose -p kraki -f solution/docker-compose.yml --profile platform up -d
+# The provided stack alone still starts from the repository root, as its README says.
+
+include:
+  - ../docker-compose.yml
+
+services:
+  # ---------------------------------------------------------------------------
+  # Coworker platform (profile: platform). `cargo xtask up` starts it.
+  # ---------------------------------------------------------------------------
+  agent:
+    profiles: [platform]
+    build: &build
+      context: .
+      args: { PACKAGE: coworker-agent, BIN: coworker-agent }
+    image: foo/coworker-agent:dev
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      PLATFORM_ENV: eval
+      LLM_MODE: ${LLM_MODE:-openai}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:14b}
+      # Eval-only: lets promptfoo say who is asking (ADR 0005). Never set in production.
+      EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
+      GATEWAY_URL: http://gateway:8080
+      # Coworker configs (ADR 0007, 0015): the versioned store in NATS KV.
+      NATS_URL: nats://agent:${NATS_AGENT_PASSWORD:-local-agent}@nats:4222
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: coworker-agent
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"
+      RUST_LOG: info
+      # Injection classifier (ADR 0008), from `cargo xtask models`; without it only the regex runs.
+      INJECTION_MODEL_DIR: /models/prompt-injection
+    volumes:
+      - ./models:/models:ro
+    healthcheck: &healthcheck
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]   # the image has no curl
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      gateway:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+
+  # Job queue (ADR 0009): JetStream streams RUNS and REPLIES, and the KV buckets. The services
+  # create what they need at start (coworker_core::queue::setup).
+  nats:
+    profiles: [platform]
+    image: nats:2.14.10-alpine
+    restart: unless-stopped
+    command: ["-c", "/etc/nats/nats.conf"]
+    environment:
+      NATS_SETUP_PASSWORD: ${NATS_SETUP_PASSWORD:-local-setup}
+      NATS_DEV_PASSWORD: ${NATS_DEV_PASSWORD:-local-dev}
+      NATS_AGENT_PASSWORD: ${NATS_AGENT_PASSWORD:-local-agent}
+      NATS_WORKER_PASSWORD: ${NATS_WORKER_PASSWORD:-local-worker}
+      NATS_GATEWAY_PASSWORD: ${NATS_GATEWAY_PASSWORD:-local-gateway}
+      NATS_CONNECTOR_PASSWORD: ${NATS_CONNECTOR_PASSWORD:-local-connector}
+      NATS_AUDITOR_PASSWORD: ${NATS_AUDITOR_PASSWORD:-local-auditor}
+    ports:
+      - "127.0.0.1:4222:4222"   # for debugging with the nats CLI
+      - "127.0.0.1:8222:8222"   # monitoring
+    volumes:
+      - natsdata:/data
+      - ./deploy/nats/nats.conf:/etc/nats/nats.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Run token service + MCP gateway (ADR 0001, 0006). Holds no system credentials.
+  gateway:
+    profiles: [platform]
+    build:
+      <<: *build
+      args: { PACKAGE: coworker-gateway, BIN: coworker-gateway }
+    image: foo/coworker-gateway:dev
+    restart: unless-stopped
+    environment:
+      PLATFORM_ENV: eval
+      RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # tool input/output on spans (eval stack only)
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
+      EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
+      # Production token path: workers log in to Keycloak (ADR 0010); the post-tokens bucket.
+      KEYCLOAK_ISSUER: http://keycloak:8080/realms/foo
+      TOKEN_CLIENTS: coworker-worker
+      NATS_URL: nats://gateway:${NATS_GATEWAY_PASSWORD:-local-gateway}@nats:4222
+      RUST_LOG: info
+    healthcheck: *healthcheck
+    depends_on:
+      mcp-gitea: { condition: service_healthy }
+      mcp-redmine: { condition: service_healthy }
+      mcp-bookstack: { condition: service_healthy }
+      mcp-mattermost: { condition: service_healthy }
+      nats: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+
+  # Keycloak (ADR 0010, phase 4): realm `foo` with the worker pool's client `coworker-worker`,
+  # the audience `run-token-service`, and `coworker-console` (production, disabled). Dev mode:
+  # the realm is imported from deploy/keycloak on every fresh start; nothing else is stored.
+  keycloak:
+    profiles: [platform]
+    image: quay.io/keycloak/keycloak:26.0.7
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm", "--hostname=http://keycloak:8080", "--health-enabled=true"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-Foo-Admin-2026!}
+      # Filled into the realm file on import (${WORKER_CLIENT_SECRET} there).
+      WORKER_CLIENT_SECRET: ${WORKER_CLIENT_SECRET:-}
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./deploy/keycloak:/opt/keycloak/data/import:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+
+  # Agent workers (ADR 0009): take jobs from NATS, any worker any job. Same image as the agent.
+  # Scale with: docker compose -p kraki --profile platform up -d --scale agent-worker=3
+  agent-worker:
+    profiles: [platform]
+    image: foo/coworker-agent:dev
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      ROLE: worker
+      PLATFORM_ENV: eval
+      LLM_MODE: ${LLM_MODE:-openai}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:14b}
+      GATEWAY_URL: http://gateway:8080
+      # The worker pool's Keycloak login (ADR 0010), from cargo xtask bootstrap.
+      KEYCLOAK_ISSUER: http://keycloak:8080/realms/foo
+      WORKER_CLIENT_ID: coworker-worker
+      WORKER_CLIENT_SECRET: ${WORKER_CLIENT_SECRET:-}
+      NATS_URL: nats://worker:${NATS_WORKER_PASSWORD:-local-worker}@nats:4222
+      WORKER_PARALLEL_RUNS: "1"
+      INJECTION_MODEL_DIR: /models/prompt-injection
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: coworker-agent-worker
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"
+      RUST_LOG: info
+    volumes:
+      - ./models:/models:ro
+    depends_on:
+      agent: { condition: service_healthy }   # same image, built by the agent service
+      gateway: { condition: service_healthy }
+      nats: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+
+  # Mattermost connector (ADR 0009): the only service with bot tokens. One active; a second
+  # instance (--scale connector=2) waits as the standby.
+  connector:
+    profiles: [platform]
+    build:
+      <<: *build
+      args: { PACKAGE: coworker-connector, BIN: coworker-connector }
+    image: foo/coworker-connector:dev
+    restart: unless-stopped
+    environment:
+      MATTERMOST_URL: http://mattermost:8065
+      NATS_URL: nats://connector:${NATS_CONNECTOR_PASSWORD:-local-connector}@nats:4222
+      BOT_TOKEN_ENG_API_GATEWAY: ${BOT_TOKEN_ENG_API_GATEWAY:-}
+      # Posts the auditor's alerts in ~platform-alerts (ADR 0013).
+      ALERTS_BOT_TOKEN: ${ALERTS_BOT_TOKEN:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # post and reply text on spans (eval stack only)
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      RUST_LOG: info
+    depends_on:
+      nats: { condition: service_healthy }
+      mattermost: { condition: service_started }
+
+  # Coworker setup in Mattermost (ADR 0004, phase 4): answers /kraki, its dialogs and the setup
+  # card's buttons. Holds the Mattermost admin token (creates bots) and reads Gitea and Redmine
+  # as the editor, so scope choices never exceed what that person can access (ADR 0002).
+  setup:
+    profiles: [platform]
+    build:
+      <<: *build
+      args: { PACKAGE: coworker-setup, BIN: coworker-setup }
+    image: foo/coworker-setup:dev
+    restart: unless-stopped
+    environment:
+      MATTERMOST_URL: http://mattermost:8065
+      MATTERMOST_TOKEN: ${MATTERMOST_TOKEN:-}
+      GITEA_URL: http://gitea:3000
+      GITEA_TOKEN: ${GITEA_TOKEN:-}
+      REDMINE_URL: http://redmine:3000
+      REDMINE_API_KEY: ${REDMINE_API_KEY:-}
+      NATS_URL: nats://setup:${NATS_SETUP_PASSWORD:-local-setup}@nats:4222
+      SETUP_URL: http://setup:8080
+      SETUP_SLASH_TOKENS: ${SETUP_SLASH_TOKENS:-}
+      SETUP_STATE_KEY: ${SETUP_STATE_KEY:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      RUST_LOG: info
+    healthcheck: *healthcheck
+    depends_on:
+      nats: { condition: service_healthy }
+      mattermost: { condition: service_started }
+
+  # Audit log (ADR 0013): database coworker_audit on the existing Postgres, roles audit_owner,
+  # audit_writer (insert only) and audit_reader (select only), table audit.event. One-shot.
+  audit-db-init:
+    profiles: [platform]
+    image: postgres:16-alpine
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGPASSWORD: mmpass
+      AUDIT_OWNER_PASSWORD: ${AUDIT_OWNER_PASSWORD:-}
+      AUDIT_WRITER_PASSWORD: ${AUDIT_WRITER_PASSWORD:-}
+      AUDIT_READER_PASSWORD: ${AUDIT_READER_PASSWORD:-}
+    volumes:
+      - ./deploy/audit:/audit:ro
+    entrypoint: ["sh", "/audit/init.sh"]
+
+  # The auditor (ADR 0013, 0014): stores the AUDIT stream in Postgres, raises refused-attempt
+  # alerts in ~platform-alerts, and serves the alerts page for platform admins.
+  auditor:
+    profiles: [platform]
+    build:
+      <<: *build
+      args: { PACKAGE: coworker-auditor, BIN: coworker-auditor }
+    image: foo/coworker-auditor:dev
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8096:8080"   # the alerts page (sign-in required)
+    environment:
+      NATS_URL: nats://auditor:${NATS_AUDITOR_PASSWORD:-local-auditor}@nats:4222
+      AUDIT_WRITER_URL: postgres://audit_writer:${AUDIT_WRITER_PASSWORD:-}@postgres:5432/coworker_audit
+      AUDIT_READER_URL: postgres://audit_reader:${AUDIT_READER_PASSWORD:-}@postgres:5432/coworker_audit
+      ALERTS_CHANNEL_ID: ${ALERTS_CHANNEL_ID:-}
+      AUDITOR_ADMINS: ${AUDITOR_ADMINS:-}
+      AUDITOR_PUBLIC_URL: http://localhost:8096
+      LANGFUSE_PROJECT_URL: http://localhost:3100/project/foo-coworkers
+      RUST_LOG: info
+    healthcheck: *healthcheck
+    depends_on:
+      nats: { condition: service_healthy }
+      audit-db-init: { condition: service_completed_successfully }
+
+  # One MCP server per system, each with only its own system's credential (ADR 0001).
+  # Credentials come from `cargo xtask bootstrap` (.env).
+  mcp-gitea:
+    profiles: [platform]
+    build: &mcp-build
+      <<: *build
+      args: { PACKAGE: coworker-mcp-servers, BIN: coworker-mcp-servers }
+    image: foo/coworker-mcp-servers:dev
+    restart: unless-stopped
+    environment:
+      SYSTEM: gitea
+      GITEA_URL: http://gitea:3000
+      GITEA_TOKEN: ${GITEA_TOKEN:-}
+      RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # tool input/output on spans (eval stack only)
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
+    healthcheck: *healthcheck
+
+  mcp-redmine:
+    profiles: [platform]
+    image: foo/coworker-mcp-servers:dev
+    restart: unless-stopped
+    environment:
+      SYSTEM: redmine
+      REDMINE_URL: http://redmine:3000
+      REDMINE_API_KEY: ${REDMINE_API_KEY:-}
+      RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # tool input/output on spans (eval stack only)
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
+    healthcheck: *healthcheck
+    depends_on:
+      mcp-gitea: { condition: service_started }   # same image, built once by mcp-gitea
+
+  mcp-bookstack:
+    profiles: [platform]
+    image: foo/coworker-mcp-servers:dev
+    restart: unless-stopped
+    environment:
+      SYSTEM: bookstack
+      BOOKSTACK_URL: http://wiki
+      BOOKSTACK_TOKEN_ID: ${BOOKSTACK_TOKEN_ID:-}
+      BOOKSTACK_TOKEN_SECRET: ${BOOKSTACK_TOKEN_SECRET:-}
+      RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # tool input/output on spans (eval stack only)
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
+    healthcheck: *healthcheck
+    depends_on:
+      mcp-gitea: { condition: service_started }
+
+  mcp-mattermost:
+    profiles: [platform]
+    image: foo/coworker-mcp-servers:dev
+    restart: unless-stopped
+    environment:
+      SYSTEM: mattermost
+      MATTERMOST_URL: http://mattermost:8065
+      MATTERMOST_TOKEN: ${MATTERMOST_TOKEN:-}
+      RUN_TOKEN_KEY: ${RUN_TOKEN_KEY:-local-run-token-key}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318   # spans join the run trace (P2-06)
+      OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT: "true"   # tool input/output on spans (eval stack only)
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
+      OTEL_BSP_SCHEDULE_DELAY: "200"
+    healthcheck: *healthcheck
+    depends_on:
+      mcp-gitea: { condition: service_started }
+
+  # ---------------------------------------------------------------------------
+  # Observability (profile: observability, ADR 0005): OTel Collector + Langfuse.
+  # Adapted from Langfuse's own docker-compose.yml. Local-only defaults below are fine on
+  # 127.0.0.1 only; override any of them in .env before Langfuse's first start.
+  # ---------------------------------------------------------------------------
+  otel-collector:
+    profiles: [observability]
+    image: otel/opentelemetry-collector:0.115.0
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      LANGFUSE_AUTH_B64: ${LANGFUSE_AUTH_B64:-cGstbGYtbG9jYWw6c2stbGYtbG9jYWw=}   # base64(public:secret key)
+    volumes:
+      - ./deploy/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:14318:4318"   # host access for local runs (4318 is often taken)
+    depends_on:
+      langfuse-web:
+        condition: service_started
+
+  # One eval run (profile: eval): docker compose -p kraki --profile eval run --rm --use-aliases promptfoo
+  # `cargo xtask eval` wraps it. Results land in ./evaluation/eval-results (gitignored).
+  promptfoo:
+    profiles: [eval]
+    image: ghcr.io/promptfoo/promptfoo:0.125.1
+    working_dir: /evals
+    entrypoint: ["sh", "/evals/run.sh"]
+    volumes:
+      - ./evaluation/eval-harness:/evals:ro
+      - ./evaluation/eval-results:/out
+    environment:
+      RUN_NAME: ${RUN_NAME:-}
+      RUN_KIND: ${RUN_KIND:-eval}
+      RUN_META: ${RUN_META:-}
+      CONFIG: ${CONFIG:-/evals/promptfooconfig.yaml}
+      PROGRESS_TOTAL: ${PROGRESS_TOTAL:-}
+      REPEAT: ${REPEAT:-}
+      FILTER: ${FILTER:-}
+      CONFIG_VERSIONS: ${CONFIG_VERSIONS:-}   # cargo xtask eval --config <coworker>@<version>
+      EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
+      PROMPTFOO_CONFIG_DIR: /out/.promptfoo
+      PROMPTFOO_DISABLE_TELEMETRY: "1"
+      PROMPTFOO_DISABLE_UPDATE: "1"
+      PROMPTFOO_DISABLE_SHARING: "1"
+      PROMPTFOO_DISABLE_REMOTE_GENERATION: "true"
+      PROMPTFOO_TRACE_FETCH_MAX_ATTEMPTS: "10"
+      PROMPTFOO_TRACE_FETCH_RETRY_DELAY_MS: "1000"
+      LANGFUSE_HOST: http://langfuse-web:3000
+      LANGFUSE_AUTH_B64: ${LANGFUSE_AUTH_B64:-cGstbGYtbG9jYWw6c2stbGYtbG9jYWw=}
+      LANGFUSE_ENVIRONMENT: eval
+    depends_on:
+      agent:
+        condition: service_healthy
+
+  # Creates Langfuse's database on the existing Postgres (its init scripts only run on a fresh volume).
+  langfuse-db-init:
+    profiles: [observability]
+    image: postgres:16-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: mmpass
+    entrypoint:
+      - sh
+      - -c
+      - |
+        psql -h postgres -U mmuser -d mattermost -tc "SELECT 1 FROM pg_roles WHERE rolname='langfuse'" | grep -q 1 \
+          || psql -h postgres -U mmuser -d mattermost -c "CREATE USER langfuse WITH PASSWORD 'langfusepass'"
+        psql -h postgres -U mmuser -d mattermost -tc "SELECT 1 FROM pg_database WHERE datname='langfuse'" | grep -q 1 \
+          || psql -h postgres -U mmuser -d mattermost -c "CREATE DATABASE langfuse OWNER langfuse"
+
+  langfuse-worker:
+    profiles: [observability]
+    image: docker.langfuse.com/langfuse/langfuse-worker:4.77.0
+    restart: unless-stopped
+    depends_on: &langfuse-depends-on
+      langfuse-db-init:
+        condition: service_completed_successfully
+      minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    environment: &langfuse-env
+      NEXTAUTH_URL: http://localhost:3100
+      DATABASE_URL: postgresql://langfuse:langfusepass@postgres:5432/langfuse
+      SALT: ${LANGFUSE_SALT:-local-salt}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      TELEMETRY_ENABLED: "false"
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:-clickhouse}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:-miniosecret}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:-miniosecret}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: ${LANGFUSE_REDIS_PASSWORD:-myredissecret}
+
+  langfuse-web:
+    profiles: [observability]
+    image: docker.langfuse.com/langfuse/langfuse:4.77.0
+    restart: unless-stopped
+    depends_on: *langfuse-depends-on
+    ports:
+      - "127.0.0.1:3100:3000"   # 3000 is Gitea's
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-local-nextauth-secret}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:9090
+      LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: http://minio:9000
+      # Headless first-start provisioning: org, project, API keys and an admin user.
+      LANGFUSE_INIT_ORG_ID: foo-org
+      LANGFUSE_INIT_ORG_NAME: Foo
+      LANGFUSE_INIT_PROJECT_ID: foo-coworkers
+      LANGFUSE_INIT_PROJECT_NAME: foo-coworkers
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local}
+      LANGFUSE_INIT_USER_EMAIL: admin@foo.example
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_ADMIN_PASSWORD:-Foo-Admin-2026!}
+
+  clickhouse:
+    profiles: [observability]
+    image: clickhouse/clickhouse-server:26.8.36.3
+    restart: unless-stopped
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:-clickhouse}
+    volumes:
+      - lf_clickhouse:/var/lib/clickhouse
+      - lf_clickhouse_logs:/var/log/clickhouse-server
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    profiles: [observability]
+    image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: ${LANGFUSE_MINIO_PASSWORD:-miniosecret}
+    ports:
+      - "127.0.0.1:9090:9000"   # media links the browser opens
+    volumes:
+      - lf_minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  redis:
+    profiles: [observability]
+    image: valkey/valkey:8.0
+    restart: unless-stopped
+    command: ["valkey-server", "--requirepass", "${LANGFUSE_REDIS_PASSWORD:-myredissecret}", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - lf_redis:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "-a", "${LANGFUSE_REDIS_PASSWORD:-myredissecret}", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+
+
+volumes:
+  lf_clickhouse:
+  lf_clickhouse_logs:
+  lf_minio:
+  lf_redis:
+  natsdata:

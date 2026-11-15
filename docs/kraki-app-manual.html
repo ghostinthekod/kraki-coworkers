@@ -141,6 +141,28 @@ figure.phone figcaption { font-size: 13px; color: var(--muted); text-align: cent
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 </style>
 
+<!-- docs-tabs -->
+<style>
+/* Shared docs tab bar: the same on every hand-written page (docs/architecture.html and friends).
+   Uses the page's own colour tokens. Not sticky, so it never covers the sticky sidebar. */
+.docs-tabs { max-width: 1340px; margin: 0 auto; border-bottom: 1px solid var(--line); }
+.docs-tabs-inner { display: flex; align-items: center; gap: 6px 18px; overflow-x: auto; padding-block: 10px; scrollbar-width: thin; }
+.docs-tabs-brand { font-family: var(--font-display); font-weight: 600; font-size: 14px; color: var(--fg); white-space: nowrap; margin-right: 4px; }
+.docs-tabs-group { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+.docs-tabs-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-right: 6px; }
+.docs-tabs a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 5px 10px; border-radius: 6px; }
+.docs-tabs a:hover { color: var(--fg); background: var(--surface-2); }
+.docs-tabs a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.docs-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+<nav class="docs-tabs" aria-label="Documentation">
+  <div class="docs-tabs-inner">
+    <span class="docs-tabs-brand">Foo coworkers</span>
+    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html">Architecture</a><a href="nats.html">NATS</a><a href="phase-4.html">Setup (phase 4)</a><a href="explainer.html">Clickable explainer</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Guides"><span class="docs-tabs-label">Guides</span><a href="user-manual.html">Kraki manual</a><a href="kraki-app-manual.html" aria-current="page">App manual</a></div>
+  </div>
+</nav>
+<!-- /docs-tabs -->
 <div class="shell">
   <nav class="toc" aria-label="Contents">
     <details id="toc-details" open>

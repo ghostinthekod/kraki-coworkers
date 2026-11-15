@@ -139,6 +139,28 @@ dialog#viewer::backdrop { background: rgba(0, 0, 0, 0.5); }
 html { scroll-behavior: smooth; }
 </style>
 
+<!-- docs-tabs -->
+<style>
+/* Shared docs tab bar: the same on every hand-written page (docs/architecture.html and friends).
+   Uses the page's own colour tokens. Not sticky, so it never covers the sticky sidebar. */
+.docs-tabs { max-width: 1340px; margin: 0 auto; border-bottom: 1px solid var(--line); }
+.docs-tabs-inner { display: flex; align-items: center; gap: 6px 18px; overflow-x: auto; padding-block: 10px; scrollbar-width: thin; }
+.docs-tabs-brand { font-family: var(--font-display); font-weight: 600; font-size: 14px; color: var(--fg); white-space: nowrap; margin-right: 4px; }
+.docs-tabs-group { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+.docs-tabs-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-right: 6px; }
+.docs-tabs a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 5px 10px; border-radius: 6px; }
+.docs-tabs a:hover { color: var(--fg); background: var(--surface-2); }
+.docs-tabs a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.docs-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+<nav class="docs-tabs" aria-label="Documentation">
+  <div class="docs-tabs-inner">
+    <span class="docs-tabs-brand">Foo coworkers</span>
+    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html" aria-current="page">Architecture</a><a href="nats.html">NATS</a><a href="phase-4.html">Setup (phase 4)</a><a href="explainer.html">Clickable explainer</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Guides"><span class="docs-tabs-label">Guides</span><a href="user-manual.html">Kraki manual</a><a href="kraki-app-manual.html">App manual</a></div>
+  </div>
+</nav>
+<!-- /docs-tabs -->
 <div class="shell">
   <nav class="toc" aria-label="Contents">
     <details open>
@@ -199,6 +221,14 @@ html { scroll-behavior: smooth; }
         <li><a href="#decisions">Decision log</a></li>
       </ol>
     </div>
+    <div class="toc-group">
+      <p>Deep dives</p>
+      <ol>
+        <li><a href="nats.html">NATS: the job queue ↗</a></li>
+        <li><a href="phase-4.html">Setup with /kraki ↗</a></li>
+        <li><a href="explainer.html">Clickable explainer ↗</a></li>
+      </ol>
+    </div>
     </details>
   </nav>
 
@@ -207,7 +237,7 @@ html { scroll-behavior: smooth; }
       <p class="eyebrow">System design</p>
       <h1>Foo Coworker Platform</h1>
       <p class="lede">Any team at Foo can set up an AI coworker in its Mattermost channel. The coworker answers questions from Gitea, BookStack and Redmine. It only sees what the person asking may see, and it changes nothing without that person's approval.</p>
-      <p class="lede" style="font-size:16px;margin-top:10px">Prefer to click through it? <a href="explainer.html">Open the clickable explainer</a>: the parts, the 15 decisions, how it was built phase by phase, and six step-by-step walkthroughs.</p>
+      <p class="lede" style="font-size:16px;margin-top:10px">Prefer to click through it? <a href="explainer.html">Open the clickable explainer</a>: the parts, the 15 decisions, how it was built phase by phase, and six step-by-step walkthroughs. How the job queue works in depth: <a href="nats.html">the NATS page</a>.</p>
       <div class="stats">
         <div class="stat"><b>3,021</b><span>people, all on Mattermost</span></div>
         <div class="stat"><b>~300</b><span>team channels, one admin each</span></div>
@@ -287,6 +317,7 @@ html { scroll-behavior: smooth; }
     <section id="queue">
       <h2>Jobs and outages</h2>
       <p>Every request becomes a job in <strong>NATS JetStream</strong>, a small open-source message server (Go, Apache-2.0). Three separate services handle a job: the <strong>Mattermost connector</strong> brings it in and posts the reply, any free <strong>agent worker</strong> runs it, and the <strong>gateway</strong> handles tokens and tool calls. If one of them is down, the job waits. It is answered later, not lost and not answered twice.</p>
+      <p class="muted">The full story of NATS here (every stream and bucket, one job step by step, what happens when each part fails, and how duplicates are prevented) is on its own page: <a href="nats.html">NATS: where the work waits</a>.</p>
       <figure class="diagram">
         <div class="scroll"><img class="d-light" src="diagrams/queue-light.svg" width="1541" height="1299" style="max-width: 1541px; min-width: 1310px" alt="Sequence: Mattermost sends the post to the connector, which publishes a job to the NATS stream RUNS and adds a reaction; any free worker takes the job, gets a run token and calls tools while saying it is still working; it publishes the reply to the REPLIES stream and acknowledges the job; the connector takes the reply, posts it in the thread and acknowledges it."><img class="d-dark" src="diagrams/queue-dark.svg" width="1541" height="1299" style="max-width: 1541px; min-width: 1310px" alt="Sequence: Mattermost sends the post to the connector, which publishes a job to the NATS stream RUNS and adds a reaction; any free worker takes the job, gets a run token and calls tools while saying it is still working; it publishes the reply to the REPLIES stream and acknowledges the job; the connector takes the reply, posts it in the thread and acknowledges it."></div>
         <figcaption>A job leaves RUNS only when a worker says it is done (step 9). A reply leaves REPLIES only when it is posted (step 12).</figcaption>

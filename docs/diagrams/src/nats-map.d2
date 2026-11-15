@@ -1,0 +1,42 @@
+direction: right
+
+conn: "Connector" {class: core}
+worker: "Agent workers" {class: core}
+gw: "Gateway and\nrun token service" {class: core}
+setup: "Setup (/kraki)" {class: core}
+auditor: "Auditor" {class: core}
+
+nats: "NATS JetStream (one server, file storage)" {
+  class: group
+
+  streams: "Streams: messages that wait until handled" {
+    class: inner
+    runs: "RUNS\nruns.<coworker>.<source>\nwork queue, 48 h" {class: queue}
+    replies: "REPLIES\nreplies.<coworker>\nwork queue, 48 h" {class: queue}
+    audit: "AUDIT\naudit.<service>.<event>\nkept 7 days, no deletes" {class: queue}
+  }
+
+  kv: "Key-value buckets: small shared records" {
+    class: inner
+    status: "job-status\none record per job, 48 h" {class: store}
+    tokens: "post-tokens\none job per post, 24 h" {class: store}
+    configs: "coworker-configs\nevery version, kept" {class: store}
+    props: "proposals\nticket drafts, 7 days" {class: store}
+    misc: "connector cursors · bot-tokens\nconnector-lease · auditor-lease" {class: store}
+  }
+}
+
+conn -> nats.streams.runs: "jobs"
+nats.streams.runs -> worker: "pull"
+worker -> nats.streams.replies: "answers"
+nats.streams.replies -> conn: "pull, post"
+gw -> nats.streams.audit: "tool calls, tokens"
+worker -> nats.streams.audit: "guard verdicts"
+nats.streams.audit -> auditor: "pull, store"
+auditor -> nats.streams.replies: "alerts"
+setup -> nats.kv.configs: "new versions"
+nats.kv.configs -> conn: "watch"
+gw -> nats.kv.tokens: "create once"
+gw -> nats.kv.props: "compare-and-set"
+worker -> nats.kv.status: "state"
+conn -> nats.kv.misc: "cursor, lease"

@@ -1,0 +1,23 @@
+direction: right
+
+pulled: "Worker takes the job" {class: core}
+q: "How did the run end?" {class: decision}
+
+ans: "Answered\npublish to REPLIES, ack\njob removed" {class: allow}
+ref: "Refused (403, 404, 409)\npost the refusal, terminate\njob removed" {class: allow}
+out: "Something is down\nmodel, gateway, token service, audit log\nnak: back in 30 s, not a failure" {class: refuse}
+fail: "Failed\ncount it; nak, back in 30 s" {class: refuse}
+fallback: "3rd failure\npost \"Sorry, I couldn't…\", terminate" {class: later}
+crash: "Worker dies mid-run\nno ack within 60 s:\nredelivered to another worker" {class: refuse}
+old: "Job older than 24 h\npost \"Please ask again\", terminate" {class: later}
+
+pulled -> q
+q -> ans
+q -> ref
+q -> out
+q -> fail
+fail -> fallback: "after 3"
+out -> pulled: "later" {class: reply}
+fail -> pulled: "later" {class: reply}
+crash -> pulled: "redelivery" {class: reply}
+pulled -> old: "first check"

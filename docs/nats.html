@@ -1,0 +1,355 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NATS in the Coworker Platform</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: the architecture page's shell. Sticky contents on the left, one reading column;
+   diagrams scroll sideways inside their frame. Palette and type of docs/architecture.html. */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --fg: #141a22;
+  --muted: #586273;
+  --line: #d9dee6;
+  --accent: #1f5fbf;
+  --accent-soft: #e6eefa;
+  --ok: #1d7a4c;
+  --ok-soft: #e3f4ea;
+  --warn: #9a5b00;
+  --warn-soft: #fdf1df;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4; --line: #29313d;
+    --accent: #7fa8ff; --accent-soft: #1a2640; --ok: #62c994; --ok-soft: #14271d; --warn: #f0b45c; --warn-soft: #2b2214; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4; --line: #29313d;
+  --accent: #7fa8ff; --accent-soft: #1a2640; --ok: #62c994; --ok-soft: #14271d; --warn: #f0b45c; --warn-soft: #2b2214; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+code { font-family: var(--font-mono); font-size: 0.86em; background: var(--surface-2); padding: 0.1em 0.35em; border-radius: 5px; overflow-wrap: anywhere; }
+pre { font-family: var(--font-mono); font-size: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; overflow-x: auto; margin: 10px 0; }
+pre code { background: none; padding: 0; font-size: inherit; }
+
+.shell { max-width: 1340px; margin: 0 auto; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 44px; align-items: start; }
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); max-height: 100vh; overflow-y: auto; padding: 28px 4px 28px 0; }
+nav.toc summary { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 4px 10px; list-style: none; cursor: default; }
+nav.toc summary::-webkit-details-marker { display: none; }
+nav.toc ol { list-style: none; margin: 8px 0 0 10px; padding: 0; border-left: 1px solid var(--line); }
+nav.toc a { display: block; padding: 4px 10px; margin-left: -1px; border-left: 2px solid transparent; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.4; }
+nav.toc a:hover { color: var(--fg); background: var(--surface-2); }
+nav.toc a.current { color: var(--accent); border-left-color: var(--accent); font-weight: 500; }
+main { min-width: 0; padding-top: 24px; }
+@media (max-width: 960px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.toc { position: static; max-height: none; overflow: visible; padding: 16px 0 0; }
+  nav.toc details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px 12px; }
+  nav.toc summary { cursor: pointer; font-size: 13px; }
+  nav.toc summary::after { content: " ▾"; }
+  nav.toc details:not([open]) summary::after { content: " ▸"; }
+}
+
+header.hero { padding-bottom: 24px; border-bottom: 1px solid var(--line); }
+.eyebrow { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); font-weight: 600; margin: 0 0 8px; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; line-height: 1.2; }
+h1 { font-size: clamp(30px, 4.5vw, 42px); margin: 0 0 12px; letter-spacing: -0.01em; }
+h2 { font-size: 26px; margin: 0 0 10px; }
+h3 { font-size: 18px; margin: 26px 0 6px; }
+.lede { font-size: 18px; color: var(--muted); max-width: 66ch; margin: 0; }
+section { padding-top: 40px; scroll-margin-top: 12px; }
+h3 { scroll-margin-top: 12px; }
+p, li { max-width: 72ch; }
+ul, ol { padding-left: 22px; }
+li + li { margin-top: 4px; }
+.muted { color: var(--muted); }
+
+.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 20px 0 0; }
+.three div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+.three b { display: block; font-family: var(--font-display); margin-bottom: 4px; }
+.three span { color: var(--muted); font-size: 15px; }
+
+.table-wrap { overflow-x: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; background: var(--surface-2); }
+tr:last-child td { border-bottom: 0; }
+td:first-child { white-space: nowrap; }
+td.wrap { white-space: normal; }
+
+figure { margin: 18px 0; }
+figure.diagram .scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
+figure.diagram img { display: block; height: auto; }
+figure.diagram img.d-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) figure.diagram img.d-light { display: none; }
+  :root:not([data-theme="light"]) figure.diagram img.d-dark { display: block; }
+}
+:root[data-theme="dark"] figure.diagram img.d-light { display: none; }
+:root[data-theme="dark"] figure.diagram img.d-dark { display: block; }
+figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 80ch; }
+
+.callout { background: var(--accent-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin: 16px 0; max-width: 80ch; }
+.callout strong:first-child { display: block; font-family: var(--font-display); margin-bottom: 2px; }
+.callout.warn { background: var(--warn-soft); }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<div class="shell">
+  <nav class="toc" aria-label="Contents">
+    <details id="toc-details" open>
+      <summary>On this page</summary>
+      <ol>
+        <li><a href="#why">Why NATS</a></li>
+        <li><a href="#words">The words you need</a></li>
+        <li><a href="#map">What lives in NATS</a></li>
+        <li><a href="#journey">One question, through NATS</a></li>
+        <li><a href="#failures">When something fails</a></li>
+        <li><a href="#once">Never twice, never lost</a></li>
+        <li><a href="#kv">The buckets in detail</a></li>
+        <li><a href="#run">Running and looking inside</a></li>
+        <li><a href="#production">Limits and production</a></li>
+        <li><a href="#code">Where it is in the code</a></li>
+      </ol>
+    </details>
+  </nav>
+
+  <main>
+    <header class="hero">
+      <p class="eyebrow">Foo coworker platform · architecture</p>
+      <h1>NATS: where the work waits</h1>
+      <p class="lede">Every question to a coworker becomes a job in NATS, every answer waits there until it is posted, and every audit event passes through it on the way to Postgres. NATS also keeps the coworkers' configs and a few small shared records. This page explains what is in it, how the services use it, and what happens when something breaks.</p>
+      <div class="three">
+        <div><b>3 streams</b><span>Jobs (<code>RUNS</code>), answers (<code>REPLIES</code>) and audit events (<code>AUDIT</code>).</span></div>
+        <div><b>8 key-value buckets</b><span>Job states, one-job-per-post records, coworker configs, bot tokens, drafts, cursors, two leases.</span></div>
+        <div><b>One server</b><span>NATS 2.11 with JetStream, in Docker Compose, writing to disk. Apache-2.0.</span></div>
+      </div>
+    </header>
+
+    <section id="why">
+      <h2>Why NATS</h2>
+      <p>The platform answers questions from Mattermost. Between a post and its answer, several services must work in turn, and any of them may be down for a while: the model, the gateway, Mattermost itself. We wanted a question asked during an outage to be answered afterwards, not lost (<a href="adr/0009-job-queue-on-nats-jetstream.md">ADR 0009</a>).</p>
+      <ul>
+        <li><strong>Work waits safely.</strong> A job is on disk in NATS until a worker has finished it. Nothing is lost when a service restarts.</li>
+        <li><strong>Any worker takes any job.</strong> Workers hold no state and no keys, so we run as many as the model can serve.</li>
+        <li><strong>The connector and the workers are apart.</strong> Only the connector talks to Mattermost and holds bot tokens; workers only see jobs.</li>
+        <li><strong>One dependency for several needs.</strong> The same server keeps the coworker configs (<a href="adr/0015-coworker-configs-in-nats-kv.md">ADR 0015</a>) and buffers the audit log in front of Postgres (<a href="adr/0013-audit-log-in-postgres-via-nats.md">ADR 0013</a>).</li>
+      </ul>
+      <p class="muted">NATS is an open-source messaging server. <strong>JetStream</strong> is its storage layer: it keeps messages on disk until they are handled, and offers key-value buckets on the same storage. We use only JetStream, never plain fire-and-forget messages.</p>
+    </section>
+
+    <section id="words">
+      <h2>The words you need</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Word</th><th>What it means here</th></tr></thead>
+          <tbody>
+            <tr><td>Stream</td><td class="wrap">A list of stored messages, like <code>RUNS</code>. Messages stay until they are acknowledged (a work queue) or until they are too old.</td></tr>
+            <tr><td>Subject</td><td class="wrap">A message's address, dotted: <code>runs.eng-api-gateway.mention</code>. A stream collects subjects by pattern, e.g. <code>runs.&gt;</code>.</td></tr>
+            <tr><td>Message id</td><td class="wrap">A name the sender gives a message (<code>Nats-Msg-Id</code>). The same id twice within the <em>duplicate window</em> (2 hours) is stored once.</td></tr>
+            <tr><td>Consumer</td><td class="wrap">A named reader of a stream, kept by the server: <code>workers</code> on <code>RUNS</code>, <code>connector</code> on <code>REPLIES</code>, <code>auditor</code> on <code>AUDIT</code>. Each message goes to one member of that reader.</td></tr>
+            <tr><td>Pull</td><td class="wrap">The reader asks for the next message when it is ready, so a busy worker never gets more than it can do.</td></tr>
+            <tr><td>Ack</td><td class="wrap">"Done": the message is removed (work queue) or marked handled.</td></tr>
+            <tr><td>Nak</td><td class="wrap">"Not now": the message comes back after a delay we choose (30 seconds for a job).</td></tr>
+            <tr><td>Term</td><td class="wrap">"Never again": stop delivering this message (a refusal, a job that is too old, the 3rd failure).</td></tr>
+            <tr><td>Progress</td><td class="wrap">"Still working": resets the timer that would otherwise hand the message to someone else.</td></tr>
+            <tr><td>Ack wait</td><td class="wrap">How long a reader may hold a message without an ack before it is delivered again: 60 s for jobs, 30 s for answers and audit events.</td></tr>
+            <tr><td>Key-value bucket</td><td class="wrap">A small table of keys and values on JetStream: <code>job-status</code>, <code>coworker-configs</code>…</td></tr>
+            <tr><td>Revision, compare-and-set</td><td class="wrap">Every write gets a revision number. "Create" only works if the key is new; "update" only if the revision is the one you read. That's how two services never overwrite each other.</td></tr>
+            <tr><td>Watch</td><td class="wrap">Being told about every change to some keys, as it happens.</td></tr>
+            <tr><td>Lease</td><td class="wrap">A key with a short lifetime that one instance keeps renewing, to say "I am the active one".</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="map">
+      <h2>What lives in NATS</h2>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/nats-map-light.svg" width="1502" height="1474" style="max-width: 1100px; min-width: 820px; width: 100%" alt="Map of NATS: the connector publishes jobs to RUNS, workers pull them and publish answers to REPLIES, the connector posts them; the gateway and workers write AUDIT, the auditor stores it; setup writes coworker-configs, which the connector watches; the gateway uses post-tokens and proposals; workers write job-status; the connector keeps cursors and its lease."><img class="d-dark" src="diagrams/nats-map-dark.svg" width="1502" height="1474" style="max-width: 1100px; min-width: 820px; width: 100%" alt="Map of NATS: the connector publishes jobs to RUNS, workers pull them and publish answers to REPLIES, the connector posts them; the gateway and workers write AUDIT, the auditor stores it; setup writes coworker-configs, which the connector watches; the gateway uses post-tokens and proposals; workers write job-status; the connector keeps cursors and its lease."></div>
+        <figcaption>Who writes and who reads each stream and bucket.</figcaption>
+      </figure>
+
+      <h3>The streams</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Stream</th><th>Subjects</th><th>Kept</th><th>Written by</th><th>Read by</th><th>What a message is</th></tr></thead>
+          <tbody>
+            <tr><td><code>RUNS</code></td><td><code>runs.&lt;coworker&gt;.&lt;source&gt;</code></td><td class="wrap">Until acked (work queue), at most 48 h</td><td class="wrap">Connector</td><td class="wrap">Consumer <code>workers</code>: all agent workers share it</td><td class="wrap">A job: post id, coworker, source (mention, dm), channel, thread root, post time, trace id. <strong>No question text and no name:</strong> the run token service reads those from Mattermost.</td></tr>
+            <tr><td><code>REPLIES</code></td><td><code>replies.&lt;coworker&gt;</code></td><td class="wrap">Until acked (work queue), at most 48 h</td><td class="wrap">Workers (answers, refusals, fallbacks), the auditor (alerts)</td><td class="wrap">Consumer <code>connector</code></td><td class="wrap">An answer to post: the thread, the text, its kind, the ids of any ticket drafts to show as cards.</td></tr>
+            <tr><td><code>AUDIT</code></td><td><code>audit.&lt;service&gt;.&lt;event&gt;</code></td><td class="wrap">7 days, no deletes or purges; a full stream refuses new events</td><td class="wrap">Token service, gateway, workers, connector, setup, auditor</td><td class="wrap">Consumer <code>auditor</code>, which stores each in Postgres</td><td class="wrap">An audit event: who, which coworker, which tool or rule, the outcome and reason. Never content.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>The buckets</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Bucket</th><th>Keys</th><th>Kept</th><th>Written by</th><th>What for</th></tr></thead>
+          <tbody>
+            <tr><td><code>job-status</code></td><td><code>&lt;post&gt;.&lt;coworker&gt;</code></td><td>48 h</td><td class="wrap">Connector, workers</td><td class="wrap">Each job's state (queued, running, done, failed, expired), its failure count, and whether the answer was posted or the "I'm delayed" note sent.</td></tr>
+            <tr><td><code>post-tokens</code></td><td><code>&lt;post&gt;.&lt;coworker&gt;</code></td><td>24 h</td><td class="wrap">Run token service</td><td class="wrap">One job per post: which job owns this post and how many run tokens it has had (at most 3).</td></tr>
+            <tr><td><code>coworker-configs</code></td><td><code>current.&lt;id&gt;</code>, <code>version.&lt;id&gt;.&lt;n&gt;</code></td><td>Forever</td><td class="wrap">Setup (and the seeds, once)</td><td class="wrap">Every version of every coworker (<a href="adr/0015-coworker-configs-in-nats-kv.md">ADR 0015</a>).</td></tr>
+            <tr><td><code>bot-tokens</code></td><td><code>&lt;coworker&gt;</code></td><td>Forever</td><td class="wrap">Setup, the connector (copying bootstrap's)</td><td class="wrap">Each coworker bot's Mattermost token. Read only by the connector and setup.</td></tr>
+            <tr><td><code>proposals</code></td><td>proposal id</td><td>7 days</td><td class="wrap">Gateway</td><td class="wrap">Ticket drafts waiting for approval, and their state (pending, executing, approved, failed, rejected, expired).</td></tr>
+            <tr><td><code>connector</code></td><td><code>cursor.&lt;coworker&gt;.&lt;channel&gt;</code></td><td>Forever</td><td class="wrap">Connector</td><td class="wrap">The time of the last post queued per bot and channel, for catching up after a break.</td></tr>
+            <tr><td><code>connector-lease</code></td><td><code>active</code></td><td>15 s</td><td class="wrap">Connector</td><td class="wrap">Which connector instance is active.</td></tr>
+            <tr><td><code>auditor-lease</code></td><td><code>active</code></td><td>15 s</td><td class="wrap">Auditor</td><td class="wrap">Which auditor instance is active.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted"><code>coworker-configs</code> and <code>bot-tokens</code> are created by the config store; the other six by the queue setup.</p>
+    </section>
+
+    <section id="journey">
+      <h2>One question, through NATS</h2>
+      <p>Lee writes <code>@kraki who owns billing?</code> in a channel. This is what happens in NATS.</p>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/nats-job-light.svg" width="1436" height="1486" style="max-width: 1000px; min-width: 760px; width: 100%" alt="Sequence: the connector records the job as queued, publishes it to RUNS with the message id post:coworker, adds an hourglass and moves its cursor; one worker pulls the job, marks it running, sends progress every 30 seconds, publishes the answer to REPLIES, marks it done and acks; the connector pulls the answer, posts it in the thread and acks."><img class="d-dark" src="diagrams/nats-job-dark.svg" width="1436" height="1486" style="max-width: 1000px; min-width: 760px; width: 100%" alt="Sequence: the connector records the job as queued, publishes it to RUNS with the message id post:coworker, adds an hourglass and moves its cursor; one worker pulls the job, marks it running, sends progress every 30 seconds, publishes the answer to REPLIES, marks it done and acks; the connector pulls the answer, posts it in the thread and acks."></div>
+      </figure>
+      <ol>
+        <li><strong>The status comes first.</strong> The connector writes <code>queued</code> to <code>job-status</code> before publishing, so a fast worker never finds a job without a status.</li>
+        <li><strong>The job is published with its own id</strong>, <code>&lt;post&gt;:&lt;coworker&gt;</code>. If the same post event arrives twice (a WebSocket reconnect, catch-up), NATS stores the job once and says "duplicate".</li>
+        <li><strong>Only after NATS confirms</strong> does the connector add ⏳ and move its catch-up cursor. If NATS didn't confirm, the cursor stays, and catch-up queues the post again later.</li>
+        <li><strong>One worker pulls it.</strong> The consumer gives each job to one worker. At most 8 jobs are out at once (<code>MAX_RUNS_IN_FLIGHT</code>), so the one model isn't flooded.</li>
+        <li><strong>Progress every 30 seconds</strong> while the run takes its time; without it, after 60 seconds NATS would think the worker died and hand the job to another.</li>
+        <li><strong>The answer is published before the job is acked.</strong> If the worker dies between the two, the job comes back, sees <code>done</code> in <code>job-status</code>, and is simply acked: the question isn't answered twice.</li>
+        <li><strong>The connector posts and then acks.</strong> If Mattermost is down, the answer waits in <code>REPLIES</code> and is tried again every 10 seconds.</li>
+      </ol>
+      <p class="muted">The job and the answer carry the question's trace id, so the connector, the worker and the run token service all appear in one trace in Langfuse.</p>
+    </section>
+
+    <section id="failures">
+      <h2>When something fails</h2>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/nats-outcomes-light.svg" width="1657" height="625" style="max-width: 1200px; min-width: 900px; width: 100%" alt="The outcomes of a job: answered or refused remove it; an outage or a failure sends it back after 30 seconds; the third failure posts a fallback; a crashed worker's job is redelivered after 60 seconds; a job older than 24 hours is answered with please ask again."><img class="d-dark" src="diagrams/nats-outcomes-dark.svg" width="1657" height="625" style="max-width: 1200px; min-width: 900px; width: 100%" alt="The outcomes of a job: answered or refused remove it; an outage or a failure sends it back after 30 seconds; the third failure posts a fallback; a crashed worker's job is redelivered after 60 seconds; a job older than 24 hours is answered with please ask again."></div>
+        <figcaption>An outage is not a failure: the job waits without counting against it.</figcaption>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>What breaks</th><th>What NATS does</th><th>What the person sees</th></tr></thead>
+          <tbody>
+            <tr><td>A worker dies mid-run</td><td class="wrap">No ack or progress for 60 s: the job is delivered to another worker.</td><td class="wrap">The answer, a little later.</td></tr>
+            <tr><td>The model, gateway, token service or audit log is down</td><td class="wrap">The worker naks the job (back in 30 s) and pauses fetching for 30 s. Not counted as a failure.</td><td class="wrap">⏳, then "I'm delayed, but I have your question" after 3 minutes, then the answer.</td></tr>
+            <tr><td>A run fails for another reason</td><td class="wrap">Counted in <code>job-status</code>; nak, back in 30 s. On the 3rd failure: a fallback answer, then term.</td><td class="wrap">"Sorry, I couldn't put together an answer this time…"</td></tr>
+            <tr><td>A job waited more than 24 hours</td><td class="wrap">The worker answers "please ask again" and terms it.</td><td class="wrap">"Sorry, I couldn't get to this. Please ask again."</td></tr>
+            <tr><td>The connector is down</td><td class="wrap">Answers wait in <code>REPLIES</code>. New posts wait in Mattermost; on restart the connector reads every channel since its cursor and queues what it missed. A standby connector takes over after the 15 s lease runs out.</td><td class="wrap">The answer, after the restart.</td></tr>
+            <tr><td>Mattermost is down when posting</td><td class="wrap">The connector naks the answer; back in 10 s.</td><td class="wrap">The answer, when Mattermost is back.</td></tr>
+            <tr><td>Postgres is down</td><td class="wrap">Audit events wait in <code>AUDIT</code> (kept 7 days); the auditor naks and retries.</td><td class="wrap">Nothing: questions are answered as usual.</td></tr>
+            <tr><td>NATS itself is down</td><td class="wrap">Nothing can be queued or recorded. The connector keeps its cursor and catches up afterwards; the gateway refuses tool calls it can't record (fail closed).</td><td class="wrap">No ⏳; the answer after NATS is back.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="once">
+      <h2>Never twice, never lost</h2>
+      <p>Messages can be delivered more than once (that's the price of never losing one). Four guards make sure a question is answered once and a ticket filed once.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Guard</th><th>Stops</th></tr></thead>
+          <tbody>
+            <tr><td>Message ids, 2-hour window</td><td class="wrap">The same post queued twice, or the same answer published twice. Jobs and answers both use <code>&lt;post&gt;:&lt;coworker&gt;</code>.</td></tr>
+            <tr><td><code>job-status</code>: <code>done</code>, <code>replied</code></td><td class="wrap">A redelivered job being run again after its answer was published; a redelivered answer being posted twice.</td></tr>
+            <tr><td><code>post-tokens</code>: create once</td><td class="wrap">A second job for the same post, or more than 3 run tokens for one job. A token for a post that already belongs to another job is refused (409).</td></tr>
+            <tr><td><code>proposals</code>: compare-and-set</td><td class="wrap">A double click on Approve filing two tickets: the draft moves <code>pending</code> → <code>executing</code> in one step, so only one click wins.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="kv">
+      <h2>The buckets in detail</h2>
+      <h3>coworker-configs: versions that are never overwritten</h3>
+      <p><code>current.&lt;id&gt;</code> holds a coworker's latest version and changes only by compare-and-set: a save names the version it started from, and is refused if someone saved in between. <code>version.&lt;id&gt;.&lt;n&gt;</code> keeps each version, written once. The connector <strong>watches</strong> <code>current.&gt;</code>, so a coworker created in Mattermost starts listening within seconds, and a deleted one stops. The run token service reads the current version on every token (paused or deleted means no token), and the worker loads exactly the version the token names.</p>
+      <h3>Leases: one active connector, one active auditor</h3>
+      <p>The connector must not open each bot's WebSocket twice, and the auditor must not send each alert twice. Each instance tries to <em>create</em> the key <code>active</code> in its lease bucket; only one succeeds. The winner renews it every 5 seconds by compare-and-set; the key expires after 15 seconds without renewal. A standby retries every 5 seconds and takes over once it expires. An instance that loses its lease (it was paused too long) exits, so two are never active.</p>
+      <h3>Catch-up cursors</h3>
+      <p>For each bot and channel, <code>connector</code> keeps the time of the last post it queued. It moves only after NATS has confirmed the job. After a reconnect, the connector asks Mattermost for every post since that time and queues them again; message ids make the overlap harmless. A channel seen for the first time starts at "now": old history isn't answered.</p>
+      <h3>post-tokens and job-status</h3>
+      <p>The first run token for a post <em>creates</em> <code>&lt;post&gt;.&lt;coworker&gt;</code> = <code>&lt;job&gt;|1</code>; later tokens update the count by compare-and-set, up to 3, and only for the same job while it isn't done. <code>job-status</code> is read by the connector's delay watcher too: a job still <code>queued</code> after 3 minutes gets one "I'm delayed" note.</p>
+      <h3>proposals</h3>
+      <p>A ticket draft waits here for up to 24 hours. The decision moves it through its states by compare-and-set, and the card in Mattermost is updated to match.</p>
+    </section>
+
+    <section id="run">
+      <h2>Running and looking inside</h2>
+      <p>NATS runs in Docker Compose (profile <code>platform</code>) as <code>nats:2.11-alpine</code> with JetStream on and its data on the volume <code>natsdata</code>:</p>
+      <pre><code>command: ["-js", "-sd", "/data", "-m", "8222"]</code></pre>
+      <ul>
+        <li><strong>No setup step.</strong> Every service creates the streams, consumers and buckets it needs when it starts (<code>queue::setup</code>, <code>config_store::setup</code>, <code>audit::setup</code>). Creating something that exists changes nothing.</li>
+        <li><strong>Ports:</strong> <code>127.0.0.1:4222</code> for clients (debugging only; the services use <code>nats://nats:4222</code> inside Docker) and <code>127.0.0.1:8222</code> for monitoring.</li>
+        <li><strong>Monitoring page:</strong> <code>http://localhost:8222/jsz?streams=true&amp;consumers=true</code> shows each stream's message count and each consumer's pending and redelivered messages. <code>http://localhost:8222/healthz?js-enabled-only=true</code> is the health check Compose uses.</li>
+        <li><strong>With the NATS command-line tool</strong>, from a throwaway container on the stack's network:</li>
+      </ul>
+      <pre><code>docker run --rm -it --network kraki_default natsio/nats-box nats -s nats://nats:4222 stream ls</code></pre>
+      <pre><code>docker run --rm -it --network kraki_default natsio/nats-box nats -s nats://nats:4222 kv ls</code></pre>
+      <ul>
+        <li><strong>More workers:</strong> <code>docker compose -p kraki --profile platform up -d --scale agent-worker=3</code>. Each worker runs <code>WORKER_PARALLEL_RUNS</code> jobs at a time (1 in Compose), and <code>MAX_RUNS_IN_FLIGHT</code> (8) caps all of them together.</li>
+        <li><strong>A standby connector:</strong> <code>--scale connector=2</code>. The second waits for the lease.</li>
+      </ul>
+    </section>
+
+    <section id="production">
+      <h2>Limits and production</h2>
+      <div class="callout warn"><strong>Locally there is no NATS login</strong>Any service on the network could read any stream or bucket, including <code>bot-tokens</code>. That's acceptable on a laptop, not in production.</div>
+      <ul>
+        <li><strong>Accounts and permissions:</strong> setup may write <code>coworker-configs</code> and <code>bot-tokens</code>; only the connector may read <code>bot-tokens</code>; the JetStream API that deletes or edits <code>AUDIT</code> is blocked for everyone (<a href="adr/0015-coworker-configs-in-nats-kv.md">ADR 0015</a>, <a href="adr/0013-audit-log-in-postgres-via-nats.md">ADR 0013</a>).</li>
+        <li><strong>Three servers</strong> in a cluster, with every stream and bucket replicated three times, so losing one server loses nothing.</li>
+        <li><strong>TLS</strong> between services and NATS, and backups of the volume, since NATS holds the coworker configs.</li>
+        <li><strong>Scale is not the limit:</strong> one model on one GPU is. NATS handles far more jobs than the model can answer; <code>MAX_RUNS_IN_FLIGHT</code> exists to protect the model, not NATS.</li>
+      </ul>
+    </section>
+
+    <section id="code">
+      <h2>Where it is in the code</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>File</th><th>What it does with NATS</th></tr></thead>
+          <tbody>
+            <tr><td><code>crates/core/src/queue.rs</code></td><td class="wrap">The streams, the workers' consumer, the buckets, and the <code>Job</code>, <code>Reply</code> and <code>JobStatus</code> messages.</td></tr>
+            <tr><td><code>crates/core/src/config_store.rs</code></td><td class="wrap"><code>coworker-configs</code> and <code>bot-tokens</code>: versions, compare-and-set, watch.</td></tr>
+            <tr><td><code>crates/core/src/audit.rs</code></td><td class="wrap">The <code>AUDIT</code> stream and the publish helper that waits for NATS to confirm.</td></tr>
+            <tr><td><code>crates/connector/src/main.rs</code></td><td class="wrap">Publishing jobs, the lease, catch-up cursors, posting replies, the delay watcher, following configs.</td></tr>
+            <tr><td><code>crates/agent/src/worker.rs</code></td><td class="wrap">Pulling jobs, progress, ack, nak and term, publishing answers.</td></tr>
+            <tr><td><code>crates/gateway/src/tokens.rs</code>, <code>approvals.rs</code></td><td class="wrap"><code>post-tokens</code> and <code>proposals</code>.</td></tr>
+            <tr><td><code>crates/auditor/src/main.rs</code></td><td class="wrap">The <code>auditor</code> consumer and its lease; alerts published to <code>REPLIES</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>More: <a href="adr/0009-job-queue-on-nats-jetstream.md">ADR 0009</a> (the job queue), <a href="adr/0013-audit-log-in-postgres-via-nats.md">ADR 0013</a> (the audit stream), <a href="adr/0015-coworker-configs-in-nats-kv.md">ADR 0015</a> (the configs); <a href="architecture.html">the architecture page</a> and <a href="explainer.html">the clickable explainer</a> (Structure → Inside NATS).</p>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a[href^="#"]'));
+  var targets = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); });
+  function update() {
+    var y = window.scrollY + 120, current = 0;
+    targets.forEach(function (t, i) { if (t && t.getBoundingClientRect().top + window.scrollY <= y) current = i; });
+    links.forEach(function (a, i) { a.classList.toggle('current', i === current); });
+  }
+  window.addEventListener('scroll', update, { passive: true });
+  update();
+  var d = document.getElementById('toc-details');
+  if (d && window.matchMedia('(max-width: 960px)').matches) d.open = false;
+})();
+</script>

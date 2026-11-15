@@ -25,6 +25,10 @@ pub(super) async fn draft<M: ChatModel>(
         .push(Message::system(envelope::compose_instruction(
             &s.report.sources,
         )));
+    // Source titles are other people's text: data in a user message, never in the instruction.
+    if let Some(list) = envelope::source_list(&s.report.sources) {
+        s.messages.push(Message::user(list));
+    }
     step(deps.progress, s, coworker_core::progress::WRITING);
     compose(deps.model, config, &s.messages, &mut s.usage).await
 }

@@ -87,7 +87,7 @@ impl Worker {
             .await
             .map_err(anyhow::Error::from_boxed)
             .context("opening the workers' consumer")?;
-        let configs = Configs::open(&js).await?;
+        let configs = Configs::open_reader(&js).await?;
         coworker_core::audit::init(Some(js.clone()));
         let w = Worker {
             llm,

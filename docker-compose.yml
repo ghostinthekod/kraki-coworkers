@@ -203,7 +203,7 @@ services:
       EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
       GATEWAY_URL: http://gateway:8080
       # Coworker configs (ADR 0007, 0015): the versioned store in NATS KV.
-      NATS_URL: nats://nats:4222
+      NATS_URL: nats://agent:${NATS_AGENT_PASSWORD:-local-agent}@nats:4222
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: coworker-agent
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval
@@ -231,12 +231,21 @@ services:
     profiles: [platform]
     image: nats:2.14.10-alpine
     restart: unless-stopped
-    command: ["-js", "-sd", "/data", "-m", "8222"]
+    command: ["-c", "/etc/nats/nats.conf"]
+    environment:
+      NATS_SETUP_PASSWORD: ${NATS_SETUP_PASSWORD:-local-setup}
+      NATS_DEV_PASSWORD: ${NATS_DEV_PASSWORD:-local-dev}
+      NATS_AGENT_PASSWORD: ${NATS_AGENT_PASSWORD:-local-agent}
+      NATS_WORKER_PASSWORD: ${NATS_WORKER_PASSWORD:-local-worker}
+      NATS_GATEWAY_PASSWORD: ${NATS_GATEWAY_PASSWORD:-local-gateway}
+      NATS_CONNECTOR_PASSWORD: ${NATS_CONNECTOR_PASSWORD:-local-connector}
+      NATS_AUDITOR_PASSWORD: ${NATS_AUDITOR_PASSWORD:-local-auditor}
     ports:
       - "127.0.0.1:4222:4222"   # for debugging with the nats CLI
       - "127.0.0.1:8222:8222"   # monitoring
     volumes:
       - natsdata:/data
+      - ./deploy/nats/nats.conf:/etc/nats/nats.conf:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
       interval: 5s
@@ -262,7 +271,7 @@ services:
       # Production token path: workers log in to Keycloak (ADR 0010); the post-tokens bucket.
       KEYCLOAK_ISSUER: http://keycloak:8080/realms/foo
       TOKEN_CLIENTS: coworker-worker
-      NATS_URL: nats://nats:4222
+      NATS_URL: nats://gateway:${NATS_GATEWAY_PASSWORD:-local-gateway}@nats:4222
       RUST_LOG: info
     healthcheck: *healthcheck
     depends_on:
@@ -315,7 +324,7 @@ services:
       KEYCLOAK_ISSUER: http://keycloak:8080/realms/foo
       WORKER_CLIENT_ID: coworker-worker
       WORKER_CLIENT_SECRET: ${WORKER_CLIENT_SECRET:-}
-      NATS_URL: nats://nats:4222
+      NATS_URL: nats://worker:${NATS_WORKER_PASSWORD:-local-worker}@nats:4222
       WORKER_PARALLEL_RUNS: "1"
       INJECTION_MODEL_DIR: /models/prompt-injection
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
@@ -343,7 +352,7 @@ services:
     restart: unless-stopped
     environment:
       MATTERMOST_URL: http://mattermost:8065
-      NATS_URL: nats://nats:4222
+      NATS_URL: nats://connector:${NATS_CONNECTOR_PASSWORD:-local-connector}@nats:4222
       BOT_TOKEN_ENG_API_GATEWAY: ${BOT_TOKEN_ENG_API_GATEWAY:-}
       # Posts the auditor's alerts in ~platform-alerts (ADR 0013).
       ALERTS_BOT_TOKEN: ${ALERTS_BOT_TOKEN:-}
@@ -372,7 +381,7 @@ services:
       GITEA_TOKEN: ${GITEA_TOKEN:-}
       REDMINE_URL: http://redmine:3000
       REDMINE_API_KEY: ${REDMINE_API_KEY:-}
-      NATS_URL: nats://nats:4222
+      NATS_URL: nats://setup:${NATS_SETUP_PASSWORD:-local-setup}@nats:4222
       SETUP_URL: http://setup:8080
       SETUP_SLASH_TOKENS: ${SETUP_SLASH_TOKENS:-}
       SETUP_STATE_KEY: ${SETUP_STATE_KEY:-}
@@ -412,7 +421,7 @@ services:
     ports:
       - "127.0.0.1:8096:8080"   # the alerts page (sign-in required)
     environment:
-      NATS_URL: nats://nats:4222
+      NATS_URL: nats://auditor:${NATS_AUDITOR_PASSWORD:-local-auditor}@nats:4222
       AUDIT_WRITER_URL: postgres://audit_writer:${AUDIT_WRITER_PASSWORD:-}@postgres:5432/coworker_audit
       AUDIT_READER_URL: postgres://audit_reader:${AUDIT_READER_PASSWORD:-}@postgres:5432/coworker_audit
       ALERTS_CHANNEL_ID: ${ALERTS_CHANNEL_ID:-}

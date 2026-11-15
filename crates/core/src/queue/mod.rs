@@ -57,16 +57,38 @@ pub async fn connect(url: &str) -> anyhow::Result<jetstream::Context> {
 /// The plain NATS connection, for core NATS subjects such as progress steps (ADR 0016).
 pub async fn connect_client(url: &str) -> anyhow::Result<async_nats::Client> {
     let mut wait = Duration::from_millis(500);
+    let shown = without_password(url);
     loop {
-        match async_nats::connect(url).await {
+        match options(url)?.connect(url).await {
             Ok(client) => return Ok(client),
             Err(e) if wait < Duration::from_secs(20) => {
-                tracing::warn!(url, error = %e, "NATS not reachable yet; retrying");
+                tracing::warn!(url = %shown, error = %e, "NATS not reachable yet; retrying");
                 tokio::time::sleep(wait).await;
                 wait *= 2;
             }
-            Err(e) => return Err(anyhow::anyhow!("connecting to NATS at {url}: {e}")),
+            Err(e) => return Err(anyhow::anyhow!("connecting to NATS at {shown}: {e}")),
         }
+    }
+}
+
+/// Sign-in from the URL's user and password (deploy/nats/nats.conf): async-nats parses them
+/// from the URL but doesn't send them, so they are passed as options.
+fn options(url: &str) -> anyhow::Result<async_nats::ConnectOptions> {
+    let addr: async_nats::ServerAddr = url.parse().map_err(|e| anyhow::anyhow!("NATS URL {}: {e}", without_password(url)))?;
+    Ok(match (addr.username(), addr.password()) {
+        (Some(user), Some(pass)) => async_nats::ConnectOptions::with_user_and_password(user.into(), pass.into()),
+        _ => async_nats::ConnectOptions::new(),
+    })
+}
+
+/// The URL for logs: `nats://worker:***@nats:4222` (each service signs in with its own user).
+fn without_password(url: &str) -> String {
+    match (url.find("://"), url.rfind('@')) {
+        (Some(s), Some(at)) if at > s => {
+            let user = url[s + 3..at].split(':').next().unwrap_or_default();
+            format!("{}{user}:***{}", &url[..s + 3], &url[at..])
+        }
+        _ => url.to_string(),
     }
 }
 
@@ -128,6 +150,12 @@ pub fn kv_key(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nats_passwords_stay_out_of_logs() {
+        assert_eq!(without_password("nats://worker:s3cret@nats:4222"), "nats://worker:***@nats:4222");
+        assert_eq!(without_password("nats://nats:4222"), "nats://nats:4222");
+    }
 
     #[test]
     fn job_state_is_stored_as_its_name_and_unknown_names_read_as_none() {

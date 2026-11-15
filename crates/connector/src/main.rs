@@ -89,7 +89,7 @@ impl Connector {
         let status = queue::bucket(&js, queue::JOB_STATUS).await?;
         let cursors = queue::bucket(&js, queue::CONNECTOR).await?;
         coworker_core::lease::hold(queue::bucket(&js, queue::CONNECTOR_LEASE).await?, "connector").await;
-        let configs = Configs::open(&js).await?;
+        let configs = Configs::open_reader(&js).await?;
         coworker_core::audit::init(Some(js.clone()));
         Ok(Connector {
             mm: Mattermost::new(settings.mattermost_url.clone())?,

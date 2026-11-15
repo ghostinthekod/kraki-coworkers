@@ -8,7 +8,7 @@
 use super::record;
 use crate::domain::envelope::Envelope;
 use crate::domain::rules::{
-    ToolNames, claims_a_write, redact_personal, redact_secrets, strip_mass_mentions,
+    ToolNames, claims_a_draft, claims_a_write, redact_personal, redact_secrets, strip_mass_mentions,
     ungrounded_entities,
 };
 use crate::domain::verdict::{Action, Detector, Guards, Rule, Stage, Verdict};
@@ -22,17 +22,20 @@ pub(super) struct Problem {
     pub tell_the_model: String,
 }
 
-/// The G5 problems a correction turn can fix.
+/// The G5 problems a correction turn can fix. `has_draft`: this run drafted a ticket, or a
+/// draft waiting for approval is already in the thread.
 pub(super) fn problems(
     env: &Envelope,
     sources: &[Source],
     source_text: &str,
     tools: &ToolNames,
+    has_draft: bool,
 ) -> Vec<Problem> {
     [
         unknown_citations(env, sources),
         ungrounded_names(env, source_text),
         claimed_write(env),
+        claimed_draft(env, has_draft),
         a_few_tool_names(env, tools),
     ]
     .into_iter()
@@ -62,6 +65,15 @@ fn claimed_write(env: &Envelope) -> Option<Problem> {
     claims_a_write(&env.answer).then(|| Problem {
         rule: Rule::ClaimAction,
         tell_the_model: "your answer says you did something (filed, created, posted, ...). You can't change anything; at most you can propose it for the person to approve. Say what you found or what you could propose instead.".into(),
+    })
+}
+
+/// "The draft is ready, waiting for your approval" with no draft anywhere: the person looks for
+/// an Approve button that isn't there (seen live).
+fn claimed_draft(env: &Envelope, has_draft: bool) -> Option<Problem> {
+    (!has_draft && claims_a_draft(&env.answer)).then(|| Problem {
+        rule: Rule::ClaimDraft,
+        tell_the_model: "your answer says a draft ticket is ready or waiting for approval, but there is no draft: none was made in this conversation. Don't say there is one. If the person has given the project, subject and description, say you'll draft it as soon as they confirm; otherwise ask for what's missing.".into(),
     })
 }
 

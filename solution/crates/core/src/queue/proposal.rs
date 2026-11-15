@@ -2,6 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
+/// How a pending draft card starts. The agent looks for it in the thread to tell whether a draft
+/// is really waiting for approval.
+pub const PENDING_DRAFT_HEADLINE: &str = "**Draft ticket** for ";
+
 /// A write the model proposed and only the person who asked can approve (ADR 0001, phase 5).
 /// Kept in the `proposals` bucket; its status only moves forward, by compare-and-set.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -79,7 +83,7 @@ impl Proposal {
     fn headline(&self) -> String {
         let decided_by = self.decided_by.as_deref().unwrap_or_default();
         match self.status {
-            ProposalStatus::Pending => format!("**Draft ticket** for {} · only @{} can approve it (expires in 24 hours)", self.project_name, self.requester),
+            ProposalStatus::Pending => format!("{PENDING_DRAFT_HEADLINE}{} · only @{} can approve it (expires in 24 hours)", self.project_name, self.requester),
             ProposalStatus::Executing => "**Draft ticket** (executing)".to_string(),
             ProposalStatus::Approved => format!(
                 ":white_check_mark: **Filed** [#{} {}]({}) in {} · approved by @{decided_by}",

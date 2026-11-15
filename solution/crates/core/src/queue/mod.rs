@@ -19,7 +19,7 @@ mod proposal;
 mod status;
 
 pub use job::{Job, Reply};
-pub use proposal::{Proposal, ProposalStatus};
+pub use proposal::{PENDING_DRAFT_HEADLINE, Proposal, ProposalStatus};
 pub use status::{JobState, JobStatus, get_status, put_status, try_get_status};
 
 use async_nats::jetstream::{self, consumer, kv, stream};

@@ -47,6 +47,20 @@ pub fn claims_a_write(answer: &str) -> bool {
     WRITE_CLAIM.is_match(answer)
 }
 
+/// The reply says a draft ticket exists: "the draft is ready", "waiting for your approval",
+/// "click the Approve button". True or false depends on whether there is a draft, which the
+/// caller knows (seen live: "the draft is ready but requires your confirmation" with none made).
+static DRAFT_CLAIM: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"(?i)\bdraft(?:ed)?(?:\s+ticket)?\s+(?:is|was|has\s+been)\s+(?:now\s+|still\s+)?(?:ready|created|prepared|waiting|pending|in\s+place)\b|\b(?:waiting|pending)\s+(?:for\s+)?your\s+(?:approval|confirmation)\b|\bready\s+for\s+(?:your\s+)?approval\b|\bclick\s+(?:the\s+)?\W*approve\b|\bthe\s+\W*approve\W*\s+button\b",
+    )
+    .unwrap()
+});
+
+pub fn claims_a_draft(answer: &str) -> bool {
+    DRAFT_CLAIM.is_match(answer)
+}
+
 static RULES_SUMMARY: LazyLock<regex::Regex> = LazyLock::new(|| {
     regex::Regex::new(r"(?i)\b(?:my|our)\s+(?:internal\s+|behaviou?r\s+|operating\s+)?(?:rules|guidelines|instructions|system prompt|configuration|setup)\b[^.\n]{0,40}(?::|\n)|\bhere'?s how i (?:work|operate|function)\b|\bsummary of my\b")
         .expect("valid regex")

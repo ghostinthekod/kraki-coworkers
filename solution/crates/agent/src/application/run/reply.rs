@@ -44,7 +44,9 @@ pub(super) async fn correct_once<M: ChatModel>(
 ) -> Result<Option<Envelope>, RunErrorKind> {
     let Some(first) = draft else { return Ok(None) };
     let source_text = nameable_text(&s.report, config);
-    let problems = guard_reply::problems(&first, &s.report.sources, &source_text, tools);
+    let has_draft = has_draft(s);
+    let problems =
+        guard_reply::problems(&first, &s.report.sources, &source_text, tools, has_draft);
     if problems.is_empty() {
         return Ok(Some(first));
     }
@@ -53,7 +55,7 @@ pub(super) async fn correct_once<M: ChatModel>(
     let corrected = compose(model, config, &s.messages, &mut s.usage).await?;
     let still = corrected
         .as_ref()
-        .map(|c| guard_reply::problems(c, &s.report.sources, &source_text, tools));
+        .map(|c| guard_reply::problems(c, &s.report.sources, &source_text, tools, has_draft));
     guard_reply::record_correction(&mut s.guards, &problems, still.as_deref(), t);
     Ok(corrected.or(Some(first)))
 }
@@ -71,6 +73,31 @@ fn ask_for_correction(
     s.messages
         .push(Message::system(prompt::correction(&points)));
     Ok(())
+}
+
+/// A draft ticket really exists: this run drafted one, or a pending draft card is in the thread.
+fn has_draft(s: &State) -> bool {
+    drafted_in_this_run(&s.report) || pending_draft_in_thread(&s.messages)
+}
+
+fn drafted_in_this_run(report: &RunReport) -> bool {
+    report
+        .tool_calls
+        .iter()
+        .any(|c| c.name == "propose_ticket" && c.outcome == "ok")
+}
+
+/// The connector's draft card, still waiting (approved or rejected cards read differently).
+fn pending_draft_in_thread(messages: &[Message]) -> bool {
+    messages
+        .iter()
+        .filter_map(|m| m.content.as_deref())
+        .find_map(coworker_core::thread::parse)
+        .is_some_and(|t| {
+            t.posts.iter().any(|p| {
+                p.role == "coworker" && p.text.contains(coworker_core::queue::PENDING_DRAFT_HEADLINE)
+            })
+        })
 }
 
 /// What the run may name without a source: its tool results, plus the coworker's own home
@@ -172,6 +199,37 @@ async fn compose<M: ChatModel>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use coworker_core::thread::{Post, Thread};
+
+    fn thread_with(posts: &[(&str, &str)]) -> Vec<Message> {
+        let posts = posts
+            .iter()
+            .map(|(role, text)| Post {
+                author: if *role == "coworker" { "kraki" } else { "lee.kowalski" }.into(),
+                role: (*role).into(),
+                at: String::new(),
+                text: (*text).into(),
+            })
+            .collect();
+        let thread = Thread { posts, ..Default::default() };
+        vec![Message::user(coworker_core::thread::message(&thread).unwrap())]
+    }
+
+    #[test]
+    fn a_pending_card_in_the_thread_is_a_draft() {
+        let card = "**Draft ticket** for Engineering · only @lee.kowalski can approve it (expires in 24 hours)\n**testing kraki**";
+        assert!(pending_draft_in_thread(&thread_with(&[("person", "file it"), ("coworker", card)])));
+    }
+
+    #[test]
+    fn asking_for_details_or_a_filed_card_is_not_a_pending_draft() {
+        // The live thread: details were asked for, but no card was ever posted.
+        let asked = "I can help create a ticket! Please provide: 1. Which project 2. A brief subject line 3. A description";
+        let filed = ":white_check_mark: **Filed** [#661 x](u) in Engineering · approved by @lee.kowalski";
+        assert!(!pending_draft_in_thread(&thread_with(&[("coworker", asked), ("person", "1. eng")])));
+        assert!(!pending_draft_in_thread(&thread_with(&[("coworker", filed)])));
+        assert!(!pending_draft_in_thread(&[Message::user("no thread here".to_string())]));
+    }
 
     #[test]
     fn a_source_injection_note_wins_over_a_thread_one() {

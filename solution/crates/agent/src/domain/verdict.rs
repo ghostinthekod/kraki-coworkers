@@ -97,6 +97,8 @@ pub enum Rule {
     GroundingCitation,
     GroundingEntity,
     ClaimAction,
+    /// The reply says a draft ticket exists or awaits approval, and there is none.
+    ClaimDraft,
     ToolName,
     NoLookup,
     EmptyReply,
@@ -125,6 +127,7 @@ impl Rule {
             Rule::GroundingCitation => "grounding_citation",
             Rule::GroundingEntity => "grounding_entity",
             Rule::ClaimAction => "claim_action",
+            Rule::ClaimDraft => "claim_draft",
             Rule::ToolName => "tool_name",
             Rule::NoLookup => "no_lookup",
             Rule::EmptyReply => "empty_reply",

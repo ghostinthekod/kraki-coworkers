@@ -93,7 +93,7 @@ pub async fn run<M: ChatModel>(deps: &Deps<'_, M>, q: Question<'_>) -> Result<Ru
     let mut state = State::new(q.config, q.ctx, q.messages, spans::trace_id(&span));
     let outcome = within_time_limit(
         q.config,
-        answer(deps, q.config, &mut state).instrument(span.clone()),
+        answer(deps, q.config, q.ctx.requester.as_deref(), &mut state).instrument(span.clone()),
     )
     .await;
     close(&span, state, outcome)
@@ -173,9 +173,14 @@ fn close(
 async fn answer<M: ChatModel>(
     deps: &Deps<'_, M>,
     config: &CoworkerConfig,
+    requester: Option<&str>,
     s: &mut State,
 ) -> Result<String, RunErrorKind> {
-    let input = guard_input::check(&mut s.messages, &mut s.guards, deps.scorer).await;
+    let input = guard_input::check(&mut s.messages, &mut s.guards, deps.scorer, requester).await;
+    if deps.tools.names().contains(&"propose_ticket") {
+        let note = prompt::ticket_details_given(&s.messages);
+        s.messages.extend(note);
+    }
     tool_turns::run(deps, config, s, !input.off_limits.is_empty()).await?;
     let tools = ToolNames::new(&deps.tools.names());
     let draft = reply::draft(deps, config, s).await?;

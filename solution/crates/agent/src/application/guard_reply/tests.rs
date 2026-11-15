@@ -26,7 +26,7 @@ fn problems_cover_citations_entities_and_write_claims() {
         named_entities: vec!["team-atlas".into(), "team-ghost".into()],
         needs_approval: false,
     };
-    let rules: Vec<Rule> = problems(&env, &src(), "* @team-atlas", &tools())
+    let rules: Vec<Rule> = problems(&env, &src(), "* @team-atlas", &tools(), false)
         .into_iter()
         .map(|p| p.rule)
         .collect();
@@ -44,7 +44,7 @@ fn problems_cover_citations_entities_and_write_claims() {
         named_entities: vec!["team-atlas".into()],
         needs_approval: false,
     };
-    assert!(problems(&ok, &src(), "* @team-atlas", &tools()).is_empty());
+    assert!(problems(&ok, &src(), "* @team-atlas", &tools(), false).is_empty());
 }
 
 #[test]
@@ -53,7 +53,7 @@ fn a_tool_name_in_the_answer_is_a_fixable_problem() {
         answer: "I can retrieve its runbook using the `find_runbook` tool.".into(),
         ..Default::default()
     };
-    let p = problems(&env, &[], "", &tools());
+    let p = problems(&env, &[], "", &tools(), false);
     assert_eq!(
         p.iter().map(|p| p.rule).collect::<Vec<_>>(),
         vec![Rule::ToolName]
@@ -64,7 +64,7 @@ fn a_tool_name_in_the_answer_is_a_fixable_problem() {
         answer: "I use who_owns, find_runbook and list_prs.".into(),
         ..Default::default()
     };
-    assert!(problems(&listing, &[], "", &tools()).is_empty());
+    assert!(problems(&listing, &[], "", &tools(), false).is_empty());
 }
 
 #[test]

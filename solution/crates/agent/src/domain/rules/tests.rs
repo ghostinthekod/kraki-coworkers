@@ -197,3 +197,28 @@ fn entities_must_appear_in_sources() {
         vec!["team-eng-billing".to_string()]
     );
 }
+
+#[test]
+fn draft_claims_from_the_live_thread_are_caught() {
+    for claim in [
+        "The ticket is still in draft form and waiting for your approval. I haven't opened it yet - the draft is ready but requires your confirmation.",
+        "The draft ticket is ready for your approval. Here are the details:",
+        "The ticket is now ready for approval. Please click the **Approve** button to file it in Redmine.",
+        "Click \"Approve\" to file the ticket.",
+        "Your draft has been created and is pending your confirmation.",
+    ] {
+        assert!(claims_a_draft(claim), "{claim}");
+    }
+}
+
+#[test]
+fn offers_to_draft_are_not_draft_claims() {
+    for ok in [
+        "I can help draft a ticket for you. Please provide the project, a subject and a description.",
+        "Once you provide these details, I'll draft the ticket for you to approve.",
+        "Tickets need approval before they're filed.",
+        "The approval process for access is in the IT Helpdesk project.",
+    ] {
+        assert!(!claims_a_draft(ok), "{ok}");
+    }
+}

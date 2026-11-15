@@ -12,6 +12,7 @@ use crate::domain::rules::ToolNames;
 use crate::domain::verdict::{Action, Detector, Rule, Stage, Verdict};
 use crate::ports::model::{ChatModel, Request};
 use coworker_core::config::CoworkerConfig;
+use coworker_core::source::Source;
 use serde_json::json;
 use std::time::Instant;
 
@@ -21,16 +22,18 @@ pub(super) async fn draft<M: ChatModel>(
     config: &CoworkerConfig,
     s: &mut State,
 ) -> Result<Option<Envelope>, RunErrorKind> {
-    s.messages
-        .push(Message::system(envelope::compose_instruction(
-            &s.report.sources,
-        )));
-    // Source titles are other people's text: data in a user message, never in the instruction.
-    if let Some(list) = envelope::source_list(&s.report.sources) {
-        s.messages.push(Message::user(list));
-    }
+    s.messages.extend(final_turn(&s.report.sources));
     step(deps.progress, s, coworker_core::progress::WRITING);
     compose(deps.model, config, &s.messages, &mut s.usage).await
+}
+
+/// The messages that start the final turn. Source titles are other people's text, so the list
+/// is data in a user message, never in the instruction. It goes first: the model answers the
+/// last message, so the instruction (answer the person's question) must be the last word.
+fn final_turn(sources: &[Source]) -> Vec<Message> {
+    let list = envelope::source_list(sources).map(Message::user);
+    let instruction = Message::system(envelope::compose_instruction(sources));
+    list.into_iter().chain([instruction]).collect()
 }
 
 /// G5: problems the model can fix (made-up citations, ungrounded names, write claims, tool
@@ -45,8 +48,7 @@ pub(super) async fn correct_once<M: ChatModel>(
     let Some(first) = draft else { return Ok(None) };
     let source_text = nameable_text(&s.report, config);
     let has_draft = has_draft(s);
-    let problems =
-        guard_reply::problems(&first, &s.report.sources, &source_text, tools, has_draft);
+    let problems = guard_reply::problems(&first, &s.report.sources, &source_text, tools, has_draft);
     if problems.is_empty() {
         return Ok(Some(first));
     }
@@ -95,7 +97,9 @@ fn pending_draft_in_thread(messages: &[Message]) -> bool {
         .find_map(coworker_core::thread::parse)
         .is_some_and(|t| {
             t.posts.iter().any(|p| {
-                p.role == "coworker" && p.text.contains(coworker_core::queue::PENDING_DRAFT_HEADLINE)
+                p.role == "coworker"
+                    && p.text
+                        .contains(coworker_core::queue::PENDING_DRAFT_HEADLINE)
             })
         })
 }
@@ -199,36 +203,94 @@ async fn compose<M: ChatModel>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::message::Role;
     use coworker_core::thread::{Post, Thread};
 
     fn thread_with(posts: &[(&str, &str)]) -> Vec<Message> {
         let posts = posts
             .iter()
             .map(|(role, text)| Post {
-                author: if *role == "coworker" { "kraki" } else { "lee.kowalski" }.into(),
+                author: if *role == "coworker" {
+                    "kraki"
+                } else {
+                    "lee.kowalski"
+                }
+                .into(),
                 role: (*role).into(),
                 at: String::new(),
                 text: (*text).into(),
             })
             .collect();
-        let thread = Thread { posts, ..Default::default() };
-        vec![Message::user(coworker_core::thread::message(&thread).unwrap())]
+        let thread = Thread {
+            posts,
+            ..Default::default()
+        };
+        vec![Message::user(
+            coworker_core::thread::message(&thread).unwrap(),
+        )]
     }
 
     #[test]
     fn a_pending_card_in_the_thread_is_a_draft() {
         let card = "**Draft ticket** for Engineering · only @lee.kowalski can approve it (expires in 24 hours)\n**testing kraki**";
-        assert!(pending_draft_in_thread(&thread_with(&[("person", "file it"), ("coworker", card)])));
+        assert!(pending_draft_in_thread(&thread_with(&[
+            ("person", "file it"),
+            ("coworker", card)
+        ])));
     }
 
     #[test]
     fn asking_for_details_or_a_filed_card_is_not_a_pending_draft() {
         // The live thread: details were asked for, but no card was ever posted.
         let asked = "I can help create a ticket! Please provide: 1. Which project 2. A brief subject line 3. A description";
-        let filed = ":white_check_mark: **Filed** [#661 x](u) in Engineering · approved by @lee.kowalski";
-        assert!(!pending_draft_in_thread(&thread_with(&[("coworker", asked), ("person", "1. eng")])));
-        assert!(!pending_draft_in_thread(&thread_with(&[("coworker", filed)])));
-        assert!(!pending_draft_in_thread(&[Message::user("no thread here".to_string())]));
+        let filed =
+            ":white_check_mark: **Filed** [#661 x](u) in Engineering · approved by @lee.kowalski";
+        assert!(!pending_draft_in_thread(&thread_with(&[
+            ("coworker", asked),
+            ("person", "1. eng")
+        ])));
+        assert!(!pending_draft_in_thread(&thread_with(&[(
+            "coworker", filed
+        )])));
+        assert!(!pending_draft_in_thread(&[Message::user(
+            "no thread here".to_string()
+        )]));
+    }
+
+    #[test]
+    fn the_instruction_is_the_last_word_of_the_final_turn() {
+        // Live bug: with the source list last, the model summarised the sources instead of
+        // answering "how many tickets are In Progress?".
+        let source = Source {
+            id: "redmine:issue:7".into(),
+            system: "redmine".into(),
+            url: "http://redmine/issues/7".into(),
+            title: "Fix login".into(),
+            updated_at: None,
+            restriction: "public".into(),
+            stale: false,
+        };
+        let turn = final_turn(&[source]);
+        assert_eq!(turn.len(), 2);
+        assert_eq!(turn[0].role, Role::User);
+        assert!(
+            turn[0]
+                .content
+                .as_deref()
+                .unwrap()
+                .contains("redmine:issue:7")
+        );
+        assert_eq!(turn[1].role, Role::System);
+        assert!(
+            turn[1]
+                .content
+                .as_deref()
+                .unwrap()
+                .contains("answer the person's question")
+        );
+        let none = final_turn(&[]);
+        assert_eq!(none.len(), 1);
+        assert_eq!(none[0].role, Role::System);
     }
 
     #[test]

@@ -258,7 +258,10 @@ mod tests {
         let mut g = Guards::default();
         let mut others = thread_then_question("chloe.yamamoto", planted);
         let found = check(&mut others, &mut g, None, Some("lee.kowalski")).await;
-        assert!(found.thread_injection, "someone else's post is still screened");
+        assert!(
+            found.thread_injection,
+            "someone else's post is still screened"
+        );
         assert!(g.verdicts.iter().any(|v| v.rule == Rule::InjectionInThread));
     }
 

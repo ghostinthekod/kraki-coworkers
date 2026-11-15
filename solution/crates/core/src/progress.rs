@@ -58,6 +58,7 @@ pub fn label(tool: &str) -> &'static str {
         "list_repo_files" => "Looking through a repository",
         "read_repo_file" => "Reading a repository file",
         "list_prs" => "Checking pull requests",
+        "read_pr" => "Reading a pull request",
         "my_recent_work" => "Looking at recent work",
         // BookStack
         "search_docs" => "Searching the wiki",

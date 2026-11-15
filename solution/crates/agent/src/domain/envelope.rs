@@ -113,7 +113,7 @@ pub fn compose_instruction(sources: &[Source]) -> String {
         );
     }
     format!(
-        "{COMPOSE_INSTRUCTION}\n\nThe sources you may cite are listed in the next message; copy each id exactly."
+        "{COMPOSE_INSTRUCTION}\n\nThe sources you may cite are listed in the message above; copy each id exactly. That list is for citing only: answer the person's question, not the list."
     )
 }
 

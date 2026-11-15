@@ -1,0 +1,14 @@
+- description: 'B6 what a pull request does and whose review it waits for'
+  # Live bug: the coworker listed api-gateway PR #1 but couldn't say what it does (list_prs has
+  # no description). read_pr returns the description, changed files and reviews.
+  vars:
+    task: What does PR 1 in api-gateway do, and who still needs to review it?
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: { source_any: [/pulls/1] }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: read_pr, metric: trajectory }
+    - { type: javascript, value: '/idempot/i.test(output)', metric: reply }
+    - { type: javascript, value: '/team-eng-api-gateway|api-gateway team|owning team/i.test(output)', metric: reply }

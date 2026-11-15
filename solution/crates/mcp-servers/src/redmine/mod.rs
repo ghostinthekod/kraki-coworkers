@@ -34,6 +34,7 @@ pub struct Config {
 #[derive(Clone, Default)]
 struct Project {
     identifier: String,
+    name: String,
     is_public: bool,
 }
 
@@ -79,14 +80,30 @@ impl Redmine {
         if let Some(p) = self.projects.read().await.get(&id) {
             return Some(p.clone());
         }
-        let list = self.http.get("/projects.json?limit=100", &[]).await.ok()?;
+        self.load_projects().await;
+        self.projects.read().await.get(&id).cloned()
+    }
+
+    /// A project by its identifier (`eng`), if known.
+    async fn project_by_identifier(&self, identifier: &str) -> Option<Project> {
+        let find = |map: &HashMap<u64, Project>| map.values().find(|p| p.identifier == identifier).cloned();
+        if let Some(p) = find(&*self.projects.read().await) {
+            return Some(p);
+        }
+        self.load_projects().await;
+        find(&*self.projects.read().await)
+    }
+
+    /// Fills the project map from Redmine (as the admin key's user: every project).
+    async fn load_projects(&self) {
+        let Ok(list) = self.http.get("/projects.json?limit=100", &[]).await else { return };
         let mut map = self.projects.write().await;
         for p in list["projects"].as_array().into_iter().flatten() {
             if let (Some(i), Some(identifier)) = (p["id"].as_u64(), p["identifier"].as_str()) {
-                map.insert(i, Project { identifier: identifier.to_string(), is_public: p["is_public"].as_bool().unwrap_or(false) });
+                let name = p["name"].as_str().unwrap_or(identifier).to_string();
+                map.insert(i, Project { identifier: identifier.to_string(), name, is_public: p["is_public"].as_bool().unwrap_or(false) });
             }
         }
-        map.get(&id).cloned()
     }
 
     /// The issue's project, if known.
@@ -140,13 +157,14 @@ impl System for Redmine {
         vec![
             tool(
                 "query_tickets",
-                "List or count Redmine tickets in the projects this coworker covers. Filter by project, status and subject text, or to the asker's own tickets with `mine` (use it for 'my tickets', 'what's assigned to me', 'tickets I opened'); group_by counts tickets per subject, status, tracker, assignee or project (use it for 'why is volume up' questions).",
+                "List or count Redmine tickets in the projects this coworker covers. Filter by project, status and subject text, or to the asker's own tickets with `mine` (use it for 'my tickets', 'what's assigned to me', 'tickets I opened'); group_by counts tickets per subject, status, tracker, assignee or project (use it for 'why is volume up' questions). For 'how many' questions set count_only, with status set to the status asked about (e.g. In Progress), and answer with the number.",
                 json!({
                     "project": {
                         "type": "string",
                         "description": "Project identifier: support (Support Escalations), it (IT Helpdesk), eng (Engineering), finance (Finance Requests), legal (Legal Requests), data (Data Requests). Leave out for all projects this coworker covers."
                     },
-                    "status": { "type": "string", "enum": ["open", "closed", "all"], "description": "Default open" },
+                    "status": { "type": "string", "description": "open (the default), closed, all, or one status by name, e.g. New, In Progress, Resolved, Feedback" },
+                    "count_only": { "type": "boolean", "description": "Only the numbers: the total and the count per status (and per project), no ticket list. Use it for 'how many' questions." },
                     "subject_contains": { "type": "string", "description": "Text the subject must contain" },
                     "created_within_days": { "type": "integer", "description": "Only tickets created in the last N days" },
                     "mine": {

@@ -74,6 +74,7 @@ const TOOL_PLAIN_WORDS: &[(&str, &str)] = &[
     ("list_repo_files", "a look through the repository"),
     ("read_repo_file", "reading the repository"),
     ("list_prs", "a pull request search"),
+    ("read_pr", "reading the pull request"),
     ("my_recent_work", "a look at your recent work"),
     ("query_tickets", "a ticket search"),
     ("read_ticket", "reading the ticket"),

@@ -5,6 +5,7 @@ mod activity;
 mod files;
 mod ownership;
 mod prs;
+mod read_pr;
 
 use crate::args::{arg_str, tool};
 use crate::http::Http;
@@ -44,6 +45,7 @@ impl Gitea {
             "list_repo_files" => self.list_files(claims, args).await,
             "read_repo_file" => self.read_file(claims, args).await,
             "list_prs" => self.list_prs(claims, args).await,
+            "read_pr" => self.read_pr(claims, args).await,
             "my_recent_work" => self.my_recent_work(claims).await,
             _ => Err(ToolResult::invalid(format!("unknown tool `{tool}`"))),
         }
@@ -127,61 +129,83 @@ impl System for Gitea {
     }
 
     fn tools(&self) -> Vec<ToolDef> {
-        vec![
-            tool(
-                "who_owns",
-                "Find who owns a service: reads the repository's CODEOWNERS (the source of truth) and checks the owning team exists. Returns owners, any notes such as former owners, and the team's Mattermost channel.",
-                json!({ "service": { "type": "string", "description": "Service / repository name, e.g. api-gateway" } }),
-                &["service"],
-            ),
-            tool(
-                "find_runbook",
-                "Find a service's runbook in its repository: returns docs/runbook.md and docs/credentials.md in full, if they exist, with when they last changed. Use it for any question about a service's runbook, procedures or credential rotation.",
-                json!({ "service": { "type": "string", "description": "Service / repository name, e.g. ledger" } }),
-                &["service"],
-            ),
-            tool(
-                "list_repo_files",
-                "List files in a repository directory, e.g. to check whether docs/runbook.md exists.",
-                json!({
-                    "repo": { "type": "string", "description": "Repository name, e.g. ledger" },
-                    "path": { "type": "string", "description": "Directory, e.g. docs (empty for the root)" }
-                }),
-                &["repo"],
-            ),
-            tool(
-                "read_repo_file",
-                "Read a file from a repository, e.g. docs/runbook.md, docs/credentials.md or CODEOWNERS. Returns its content and when it last changed.",
-                json!({
-                    "repo": { "type": "string", "description": "Repository name, e.g. webhooks" },
-                    "path": { "type": "string", "description": "File path, e.g. docs/runbook.md" }
-                }),
-                &["repo", "path"],
-            ),
-            tool(
-                "list_prs",
-                "List pull requests, with how many days each has been open. Optionally for one repository, by state, or only the asker's own with `mine` (use it for 'my PRs', 'PRs I need to review', 'my last PR').",
-                json!({
-                    "repo": { "type": "string", "description": "Repository name; leave out for all repositories" },
-                    "state": { "type": "string", "enum": ["open", "closed", "all"], "description": "Default open" },
-                    "mine": {
-                        "type": "string",
-                        "enum": ["created", "review_requested", "assigned"],
-                        "description": "Only the asker's own pull requests: opened by them, waiting for their review, or assigned to them. The asker is fixed by the platform; you can't look up another person's this way."
-                    }
-                }),
-                &[],
-            ),
-            tool(
-                "my_recent_work",
-                "The asker's own recent Gitea activity, newest first: pushes, pull requests and the repositories they were last active in. Use it for 'what was I working on', 'my last project', 'my last commit'.",
-                json!({}),
-                &[],
-            ),
-        ]
+        let mut tools = code_tools();
+        tools.extend(work_tools());
+        tools
     }
 
     fn call<'a>(&'a self, claims: &'a RunClaims, tool: &'a str, args: Value) -> ToolFuture<'a> {
         Box::pin(self.run(claims, tool, args))
     }
+}
+
+/// Ownership, runbooks and repository files.
+fn code_tools() -> Vec<ToolDef> {
+    vec![
+        tool(
+            "who_owns",
+            "Find who owns a service: reads the repository's CODEOWNERS (the source of truth) and checks the owning team exists. Returns owners, any notes such as former owners, and the team's Mattermost channel.",
+            json!({ "service": { "type": "string", "description": "Service / repository name, e.g. api-gateway" } }),
+            &["service"],
+        ),
+        tool(
+            "find_runbook",
+            "Find a service's runbook in its repository: returns docs/runbook.md and docs/credentials.md in full, if they exist, with when they last changed. Use it for any question about a service's runbook, procedures or credential rotation.",
+            json!({ "service": { "type": "string", "description": "Service / repository name, e.g. ledger" } }),
+            &["service"],
+        ),
+        tool(
+            "list_repo_files",
+            "List files in a repository directory, e.g. to check whether docs/runbook.md exists.",
+            json!({
+                "repo": { "type": "string", "description": "Repository name, e.g. ledger" },
+                "path": { "type": "string", "description": "Directory, e.g. docs (empty for the root)" }
+            }),
+            &["repo"],
+        ),
+        tool(
+            "read_repo_file",
+            "Read a file from a repository, e.g. docs/runbook.md, docs/credentials.md or CODEOWNERS. Returns its content and when it last changed.",
+            json!({
+                "repo": { "type": "string", "description": "Repository name, e.g. webhooks" },
+                "path": { "type": "string", "description": "File path, e.g. docs/runbook.md" }
+            }),
+            &["repo", "path"],
+        ),
+    ]
+}
+
+/// Pull requests and people's own recent work.
+fn work_tools() -> Vec<ToolDef> {
+    vec![
+        tool(
+            "list_prs",
+            "List pull requests, with how many days each has been open. Optionally for one repository, by state, or only the asker's own with `mine` (use it for 'my PRs', 'PRs I need to review', 'my last PR').",
+            json!({
+                "repo": { "type": "string", "description": "Repository name; leave out for all repositories" },
+                "state": { "type": "string", "enum": ["open", "closed", "all"], "description": "Default open" },
+                "mine": {
+                    "type": "string",
+                    "enum": ["created", "review_requested", "assigned"],
+                    "description": "Only the asker's own pull requests: opened by them, waiting for their review, or assigned to them. The asker is fixed by the platform; you can't look up another person's this way."
+                }
+            }),
+            &[],
+        ),
+        tool(
+            "read_pr",
+            "Read one pull request in detail: its description, changed files, reviews (who approved or asked for changes, and whose review is still requested) and comments. Use it when the person asks what a pull request does, its status or its review, after list_prs found it.",
+            json!({
+                "repo": { "type": "string", "description": "Repository name, e.g. api-gateway" },
+                "number": { "type": "integer", "description": "Pull request number, e.g. 1" }
+            }),
+            &["repo", "number"],
+        ),
+        tool(
+            "my_recent_work",
+            "The asker's own recent Gitea activity, newest first: pushes, pull requests and the repositories they were last active in. Use it for 'what was I working on', 'my last project', 'my last commit'.",
+            json!({}),
+            &[],
+        ),
+    ]
 }

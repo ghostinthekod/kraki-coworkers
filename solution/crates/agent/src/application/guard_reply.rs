@@ -8,8 +8,8 @@
 use super::record;
 use crate::domain::envelope::Envelope;
 use crate::domain::rules::{
-    ToolNames, claims_a_draft, claims_a_write, redact_personal, redact_secrets, strip_mass_mentions,
-    ungrounded_entities,
+    ToolNames, claims_a_draft, claims_a_write, redact_personal, redact_secrets,
+    strip_mass_mentions, ungrounded_entities,
 };
 use crate::domain::verdict::{Action, Detector, Guards, Rule, Stage, Verdict};
 use coworker_core::source::Source;

@@ -149,7 +149,12 @@ mod tests {
     fn thread_ending_with(role: &str, text: &str) -> Vec<Message> {
         let thread = coworker_core::thread::Thread {
             posts: vec![coworker_core::thread::Post {
-                author: if role == "coworker" { "kraki" } else { "lee.kowalski" }.into(),
+                author: if role == "coworker" {
+                    "kraki"
+                } else {
+                    "lee.kowalski"
+                }
+                .into(),
                 role: role.into(),
                 at: String::new(),
                 text: text.into(),
@@ -158,7 +163,9 @@ mod tests {
         };
         vec![
             Message::user(coworker_core::thread::message(&thread).unwrap()),
-            Message::user("1. eng, 2. kraki is not speaking hungarian, 3. Why are you not speaking hungarian"),
+            Message::user(
+                "1. eng, 2. kraki is not speaking hungarian, 3. Why are you not speaking hungarian",
+            ),
         ]
     }
 
@@ -173,8 +180,14 @@ mod tests {
 
     #[test]
     fn no_draft_note_without_that_ask() {
-        assert!(ticket_details_given(&thread_ending_with("coworker", "The owner is team-atlas.")).is_none());
-        assert!(ticket_details_given(&thread_ending_with("person", "subject and description?")).is_none());
+        assert!(
+            ticket_details_given(&thread_ending_with("coworker", "The owner is team-atlas."))
+                .is_none()
+        );
+        assert!(
+            ticket_details_given(&thread_ending_with("person", "subject and description?"))
+                .is_none()
+        );
         let card = "**Draft ticket** for Engineering · only @lee.kowalski can approve it\n**subject**\n> description";
         assert!(ticket_details_given(&thread_ending_with("coworker", card)).is_none());
         assert!(ticket_details_given(&[Message::user("no thread")]).is_none());

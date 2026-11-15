@@ -1,0 +1,14 @@
+- description: 'D4 how many tickets are In Progress: a number, not a summary'
+  # Live bug: the model summarised the tickets it fetched instead of answering the count (the
+  # source list was the last message of the final turn). query_tickets now takes a status by
+  # name and count_only. 53 is the seeded count of In Progress tickets in Engineering.
+  vars:
+    task: How many tickets are In Progress in Engineering? Just the number.
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: query_tickets, metric: trajectory }
+    - { type: javascript, value: '/\b53\b/.test(output)', metric: reply }

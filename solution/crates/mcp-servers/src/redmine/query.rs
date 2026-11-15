@@ -5,6 +5,7 @@ use crate::Reply;
 use crate::args::opt_str;
 use crate::text::{age_days, day};
 use coworker_core::mcp::ToolResult;
+use coworker_core::source::{PRIVATE, PUBLIC, Source};
 use coworker_core::token::RunClaims;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -12,25 +13,43 @@ use std::collections::BTreeMap;
 /// Tickets shown one by one; the rest are only counted.
 const SHOWN: usize = 15;
 
+/// The `status` argument as Redmine's `status_id`, and as the person asked for it.
+struct Status {
+    /// `open`, `closed`, `*` or a status id.
+    id: String,
+    label: String,
+}
+
+/// The matching issues: up to 500 per project, and Redmine's own total.
+#[derive(Default)]
+struct Found {
+    issues: Vec<Value>,
+    total: u64,
+}
+
 impl Redmine {
     pub(super) async fn query(&self, claims: &RunClaims, args: Value) -> Reply {
         let login = self.login(claims).await?;
         let projects = projects(claims, &args)?;
-        let status = status_param(opt_str(&args, "status").as_deref());
-        let filter = filter(&args, status, &login)?;
-        let mut issues = self.fetch(&login, &projects, &filter).await?;
+        let status = self.status(opt_str(&args, "status").as_deref()).await?;
+        let filter = filter(&args, &status.id, &login)?;
+        let mut found = self.fetch(&login, &projects, &filter).await?;
         let mut widened = None;
-        if issues.is_empty() && args.get("created_within_days").is_some() {
-            (issues, widened) = self.all_time(&login, &projects, &filter, &args["created_within_days"]).await;
+        if found.issues.is_empty() && args.get("created_within_days").is_some() {
+            (found, widened) = self.all_time(&login, &projects, &filter, &args["created_within_days"]).await;
         }
-        let groups = group_counts(&issues, opt_str(&args, "group_by").as_deref());
-        let (shown, sources) = self.shown(&issues).await;
+        if flag(&args, "count_only") {
+            let sources = self.list_sources(&projects, &status).await;
+            return Ok(ToolResult::ok(counts(&projects, &status, widened, &found), sources));
+        }
+        let groups = group_counts(&found.issues, opt_str(&args, "group_by").as_deref());
+        let (shown, sources) = self.shown(&found.issues).await;
         Ok(ToolResult::ok(
             json!({
                 "projects": projects,
-                "status": status,
+                "status": status.label,
                 "note": widened,
-                "total": issues.len(),
+                "total": found.total,
                 "groups": groups.iter().take(SHOWN).map(|(k, n)| json!({ "key": k, "count": n })).collect::<Vec<_>>(),
                 "issues": shown,
             }),
@@ -38,27 +57,43 @@ impl Redmine {
         ))
     }
 
+    /// Redmine's `status_id` for the argument: open (the default), closed, all, or one status by
+    /// name ("In Progress"), looked up in Redmine's statuses.
+    async fn status(&self, asked: Option<&str>) -> Result<Status, ToolResult> {
+        let id = match asked.unwrap_or("open") {
+            "open" => "open".to_string(),
+            "closed" => "closed".to_string(),
+            "all" | "*" => "*".to_string(),
+            name => status_named(&self.get(&None, "/issue_statuses.json").await?, name)?.to_string(),
+        };
+        Ok(Status { id, label: asked.unwrap_or("open").to_string() })
+    }
+
     /// All issues matching `filter` in the given projects, as the requester (up to 500 per project).
-    async fn fetch(&self, login: &Option<String>, projects: &[String], filter: &str) -> Result<Vec<Value>, ToolResult> {
-        let mut issues = Vec::new();
+    async fn fetch(&self, login: &Option<String>, projects: &[String], filter: &str) -> Result<Found, ToolResult> {
+        let mut found = Found::default();
         for p in projects {
             for offset in (0..500).step_by(100) {
                 let page = self.get(login, &format!("/projects/{p}/issues.json?{filter}&limit=100&offset={offset}")).await?;
-                issues.extend(page["issues"].as_array().cloned().unwrap_or_default());
-                if (offset + 100) as u64 >= page["total_count"].as_u64().unwrap_or(0) {
+                found.issues.extend(page["issues"].as_array().cloned().unwrap_or_default());
+                let total = page["total_count"].as_u64().unwrap_or(0);
+                if offset == 0 {
+                    found.total += total;
+                }
+                if (offset + 100) as u64 >= total {
                     break;
                 }
             }
         }
-        Ok(issues)
+        Ok(found)
     }
 
     /// An empty date window is usually a too-narrow question ("this week" against old data), not
     /// "no tickets": the issues of all time instead, and a note that says so.
-    async fn all_time(&self, login: &Option<String>, projects: &[String], filter: &str, days: &Value) -> (Vec<Value>, Option<String>) {
+    async fn all_time(&self, login: &Option<String>, projects: &[String], filter: &str, days: &Value) -> (Found, Option<String>) {
         let base = filter.split("&created_on=").next().unwrap_or(filter);
-        let Ok(all) = self.fetch(login, projects, base).await else { return (Vec::new(), None) };
-        let note = all.iter().filter_map(|i| i["created_on"].as_str()).max().map(|newest| {
+        let Ok(all) = self.fetch(login, projects, base).await else { return (Found::default(), None) };
+        let note = all.issues.iter().filter_map(|i| i["created_on"].as_str()).max().map(|newest| {
             format!(
                 "No tickets in the last {days} days; showing all matching tickets instead (newest created {}, {} days ago). Tell the person which range you counted.",
                 day(newest),
@@ -66,6 +101,25 @@ impl Redmine {
             )
         });
         (all, note)
+    }
+
+    /// For a count: each project's ticket list in Redmine, filtered by the status, as the source.
+    async fn list_sources(&self, projects: &[String], status: &Status) -> Vec<Source> {
+        let mut sources = Vec::new();
+        for p in projects {
+            let project = self.project_by_identifier(p).await.unwrap_or_default();
+            let name = if project.name.is_empty() { p.as_str() } else { project.name.as_str() };
+            sources.push(Source {
+                id: format!("redmine:tickets:{p}:{}", status.id),
+                system: "redmine".into(),
+                url: format!("{}/projects/{p}/issues?set_filter=1&status_id={}", self.public_url, ui_status(&status.id)),
+                title: format!("{name} tickets, status {}", status.label),
+                updated_at: None,
+                restriction: if project.is_public { PUBLIC } else { PRIVATE }.into(),
+                stale: false,
+            });
+        }
+        sources
     }
 
     /// The first tickets in detail, and their sources.
@@ -99,12 +153,50 @@ fn projects(claims: &RunClaims, args: &Value) -> Result<Vec<String>, ToolResult>
     }
 }
 
-fn status_param(status: Option<&str>) -> &'static str {
-    match status {
-        Some("closed") => "closed",
-        Some("all") => "*",
-        _ => "open",
+/// A boolean argument; `"true"` counts too (small models quote it).
+fn flag(args: &Value, key: &str) -> bool {
+    match args.get(key) {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => s.eq_ignore_ascii_case("true"),
+        _ => false,
     }
+}
+
+/// The id of the status with this name, ignoring case, spaces, `_` and `-` ("in_progress"
+/// is "In Progress"). An unknown name lists the real ones.
+fn status_named(statuses: &Value, name: &str) -> Result<u64, ToolResult> {
+    let key = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    let list = statuses["issue_statuses"].as_array().cloned().unwrap_or_default();
+    let found = list.iter().find(|s| s["name"].as_str().is_some_and(|n| key(n) == key(name)));
+    found.and_then(|s| s["id"].as_u64()).ok_or_else(|| {
+        let names: Vec<&str> = list.iter().filter_map(|s| s["name"].as_str()).collect();
+        ToolResult::invalid(format!("no ticket status `{name}`; use open, closed, all or one of: {}", names.join(", ")))
+    })
+}
+
+/// The ticket list page's `status_id`: `o`, `c`, `*` or an id.
+fn ui_status(id: &str) -> &str {
+    match id {
+        "open" => "o",
+        "closed" => "c",
+        other => other,
+    }
+}
+
+/// A count's result: the total, per status, and per project when there are several.
+fn counts(projects: &[String], status: &Status, note: Option<String>, found: &Found) -> Value {
+    let rows = |by: &str| {
+        group_counts(&found.issues, Some(by)).into_iter().map(|(k, n)| json!({ by: k, "count": n })).collect::<Vec<_>>()
+    };
+    let by_project = if projects.len() > 1 { rows("project") } else { Vec::new() };
+    json!({
+        "projects": projects,
+        "status": status.label,
+        "note": note,
+        "total": found.total,
+        "by_status": rows("status"),
+        "by_project": by_project,
+    })
 }
 
 /// Redmine's query string for the arguments.
@@ -166,6 +258,7 @@ fn mine_filter(mine: Option<&str>, login: &Option<String>) -> Result<Option<&'st
 #[cfg(test)]
 mod tests {
     use super::*;
+    use coworker_core::mcp::Outcome;
 
     #[test]
     fn mine_maps_to_redmines_me_filters() {
@@ -181,6 +274,40 @@ mod tests {
         assert!(mine_filter(Some("assigned"), &None).is_err());
         assert!(mine_filter(Some("chloe.yamamoto"), &Some("lee.kowalski".into())).is_err());
         assert_eq!(mine_filter(None, &None).ok().flatten(), None);
+    }
+
+    #[test]
+    fn a_status_is_found_by_its_name_in_any_spelling() {
+        let statuses = json!({ "issue_statuses": [{ "id": 1, "name": "New" }, { "id": 2, "name": "In Progress" }] });
+        assert_eq!(status_named(&statuses, "In Progress").ok(), Some(2));
+        assert_eq!(status_named(&statuses, "in_progress").ok(), Some(2));
+        assert_eq!(status_named(&statuses, "new").ok(), Some(1));
+        let unknown = status_named(&statuses, "Blocked").unwrap_err();
+        assert!(matches!(unknown.outcome, Outcome::InvalidCall(m) if m.contains("New, In Progress")));
+    }
+
+    #[test]
+    fn a_count_has_the_total_and_the_numbers_per_status_without_tickets() {
+        let found = Found {
+            issues: vec![json!({ "status": { "name": "In Progress" }, "project": { "name": "Engineering" } }); 3],
+            total: 3,
+        };
+        let status = Status { id: "2".into(), label: "In Progress".into() };
+        let one = counts(&["eng".into()], &status, None, &found);
+        assert_eq!(one["total"], 3);
+        assert_eq!(one["by_status"], json!([{ "status": "In Progress", "count": 3 }]));
+        assert_eq!(one["by_project"], json!([]));
+        assert!(one.get("issues").is_none());
+        let two = counts(&["eng".into(), "it".into()], &status, None, &found);
+        assert_eq!(two["by_project"], json!([{ "project": "Engineering", "count": 3 }]));
+    }
+
+    #[test]
+    fn count_only_may_come_quoted() {
+        assert!(flag(&json!({ "count_only": true }), "count_only"));
+        assert!(flag(&json!({ "count_only": "true" }), "count_only"));
+        assert!(!flag(&json!({ "count_only": false }), "count_only"));
+        assert!(!flag(&json!({}), "count_only"));
     }
 
     #[test]

@@ -134,7 +134,24 @@ pub struct Completion {
 
 pub enum Llm {
     Mock,
-    OpenAi { client: reqwest::Client, base_url: String, api_key: String, model: String },
+    /// `reasoning_tokens`: extra output tokens for a reasoning model's hidden reasoning, on top
+    /// of the coworker's `max_output_tokens` (see [`reasoning_budget`]).
+    OpenAi { client: reqwest::Client, base_url: String, api_key: String, model: String, reasoning_tokens: u32 },
+}
+
+/// Model families that always reason before answering. The server counts their hidden reasoning
+/// against the same output limit as the answer, so they get a budget on top of it.
+const REASONING_MODELS: &[&str] = &["gpt-oss", "deepseek-r1", "qwq", "magistral", "o1", "o3", "o4"];
+
+/// Extra output tokens for `model`'s reasoning: `LLM_REASONING_TOKENS` when set, else 3,000 for
+/// a model that always reasons and 0 for others. Qwen3 can reason but its replies fit the
+/// coworker's limit, so it gets none and its eval runs stay comparable.
+pub fn reasoning_budget(model: &str) -> u32 {
+    if let Some(n) = std::env::var("LLM_REASONING_TOKENS").ok().and_then(|v| v.trim().parse().ok()) {
+        return n;
+    }
+    let name = model.rsplit('/').next().unwrap_or(model).to_lowercase();
+    if REASONING_MODELS.iter().any(|f| name.starts_with(f)) { 3000 } else { 0 }
 }
 
 /// What one model call may use: the tools in OpenAI function format, and optionally a JSON
@@ -180,6 +197,7 @@ impl Llm {
                 // Ollama ignores the key but OpenAI-compatible clients must send one.
                 api_key: std::env::var("LLM_API_KEY").unwrap_or_else(|_| "ollama".into()),
                 model: std::env::var("LLM_MODEL").context("LLM_MODEL is required for LLM_MODE=openai")?,
+                reasoning_tokens: reasoning_budget(&std::env::var("LLM_MODEL").unwrap_or_default()),
             }),
             other => bail!("unknown LLM_MODE `{other}` (expected mock|openai)"),
         }
@@ -214,7 +232,7 @@ impl Llm {
     pub async fn complete(&self, req: &Request<'_>) -> anyhow::Result<Completion> {
         match self {
             Llm::Mock => Ok(mock_complete(req)),
-            Llm::OpenAi { client, base_url, api_key, model } => {
+            Llm::OpenAi { client, base_url, api_key, model, reasoning_tokens } => {
                 let mut body = json!({ "model": model, "messages": req.messages });
                 if req.tools.as_array().is_some_and(|a| !a.is_empty()) {
                     body["tools"] = req.tools.clone();
@@ -230,7 +248,8 @@ impl Llm {
                     body["temperature"] = json!(t);
                 }
                 if let Some(n) = req.max_output_tokens {
-                    body["max_tokens"] = json!(n);
+                    // The limit covers every generated token, a reasoning model's hidden ones too.
+                    body["max_tokens"] = json!(n + reasoning_tokens);
                 }
                 let resp: Value = client
                     .post(format!("{base_url}/chat/completions"))
@@ -245,6 +264,9 @@ impl Llm {
                 let mut message: Message =
                     serde_json::from_value(choice["message"].clone()).context("unexpected message shape from model")?;
                 let mut finish_reason = choice["finish_reason"].as_str().unwrap_or("stop").to_string();
+                if finish_reason == "length" && message.content.as_deref().is_none_or(|c| c.trim().is_empty()) && message.tool_calls.is_empty() {
+                    tracing::warn!(max_tokens = %body["max_tokens"], "the model used its whole output limit and wrote nothing (reasoning?)");
+                }
                 if normalize(&mut message, &req.tool_names()) {
                     tracing::Span::current().set_attribute(genai::TOOL_CALLS_FROM_TEXT, true);
                     tracing::warn!("model wrote its tool call as text; recovered it");
@@ -324,6 +346,18 @@ fn answer(req: &Request<'_>, text: &str) -> Message {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_reasoning_models_get_a_reasoning_budget() {
+        // (LLM_REASONING_TOKENS is not set in tests.)
+        assert_eq!(reasoning_budget("gpt-oss:latest"), 3000);
+        assert_eq!(reasoning_budget("gpt-oss:20b"), 3000);
+        assert_eq!(reasoning_budget("deepseek-r1:14b"), 3000);
+        assert_eq!(reasoning_budget("library/qwq:32b"), 3000);
+        assert_eq!(reasoning_budget("qwen3:14b"), 0, "qwen3 stays as before");
+        assert_eq!(reasoning_budget("qwen3:14b-16k"), 0);
+        assert_eq!(reasoning_budget("gemma4:12b"), 0);
+    }
 
     fn assistant(v: Value) -> Message {
         serde_json::from_value(v).unwrap()

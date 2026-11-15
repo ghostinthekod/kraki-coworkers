@@ -41,12 +41,42 @@ pub const COMPOSE_INSTRUCTION: &str = "Write your final reply to the person now,
 
 /// Parses the model's output: the envelope JSON, also inside a ```json fence. `None` when it is
 /// not an envelope or the answer is empty.
+///
+/// Some models put text around the JSON: gpt-oss leaks the end of its reasoning in front of it
+/// ("Need to output JSON with fields.{\"answer\": …}"). When the whole text isn't an envelope,
+/// the first `{` from which a complete envelope parses is used, and text after it is ignored.
 pub fn parse(text: &str) -> Option<Envelope> {
     let t = text.trim();
     let t = t.strip_prefix("```json").or_else(|| t.strip_prefix("```")).unwrap_or(t);
     let t = t.strip_suffix("```").unwrap_or(t).trim();
-    let env: Envelope = serde_json::from_str(t).ok()?;
-    (!env.answer.trim().is_empty()).then_some(env)
+    let valid = |mut env: Envelope| {
+        env.answer = plain_punctuation(&env.answer);
+        env.named_entities = env.named_entities.iter().map(|e| plain_punctuation(e)).collect();
+        (!env.answer.trim().is_empty()).then_some(env)
+    };
+    if let Ok(env) = serde_json::from_str::<Envelope>(t) {
+        return valid(env);
+    }
+    t.match_indices('{').find_map(|(i, _)| {
+        let env = serde_json::Deserializer::from_str(&t[i..]).into_iter::<Envelope>().next()?.ok()?;
+        valid(env)
+    })
+}
+
+/// Typographic look-alikes as plain ASCII. gpt-oss writes `team‑eng‑billing` with non-breaking
+/// hyphens and `can’t` with a curly apostrophe: a name like that can't be pasted as a channel or
+/// repository, and doesn't match the tool results the grounding check compares it with.
+/// Dashes (– —) are kept: they are punctuation, never part of a name.
+pub fn plain_punctuation(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '\u{2010}' | '\u{2011}' => '-',
+            '\u{2018}' | '\u{2019}' => '\'',
+            '\u{201C}' | '\u{201D}' => '"',
+            '\u{00A0}' | '\u{202F}' | '\u{2007}' => ' ',
+            c => c,
+        })
+        .collect()
 }
 
 /// What rendering produced: the message, and which cited ids matched no source the run read
@@ -190,5 +220,31 @@ mod tests {
         assert!(parse(&format!("```json\n{j}\n```")).is_some());
         assert!(parse(r#"{"answer":"  ","cited_sources":[],"named_entities":[],"needs_approval":false}"#).is_none());
         assert!(parse("plain text").is_none());
+    }
+
+    #[test]
+    fn qwen_and_gpt_oss_outputs_both_parse() {
+        let want = |a: &str| Envelope { answer: a.into(), cited_sources: vec!["gitea:1".into()], named_entities: vec!["team-eng-billing".into()], needs_approval: false };
+        // qwen3: the bare envelope, with or without a fence, pretty-printed or not.
+        let qwen = r#"{"answer":"Owned by **team-eng-billing**.","cited_sources":["gitea:1"],"named_entities":["team-eng-billing"],"needs_approval":false}"#;
+        assert_eq!(parse(qwen), Some(want("Owned by **team-eng-billing**.")));
+        assert_eq!(parse(&format!("```json\n{qwen}\n```")), Some(want("Owned by **team-eng-billing**.")));
+        let pretty = serde_json::to_string_pretty(&want("Owned by **team-eng-billing**.")).unwrap();
+        assert_eq!(parse(&format!("\n{pretty}\n")), Some(want("Owned by **team-eng-billing**.")));
+        // gpt-oss: the end of its reasoning in front, as seen in the 2026-11-15 eval run.
+        assert_eq!(parse(&format!("Need to output JSON with fields.{qwen}")), Some(want("Owned by **team-eng-billing**.")));
+        assert_eq!(parse(&format!("We have answer.{qwen}")), Some(want("Owned by **team-eng-billing**.")));
+        // A brace in the leading text, an object in the answer, and text after the JSON.
+        let braces = r#"{"answer":"Use `{\"retries\": 3}` in the config.","cited_sources":["gitea:1"],"named_entities":["team-eng-billing"],"needs_approval":false}"#;
+        assert_eq!(parse(&format!("Fields {{answer, cited_sources}}. {braces} Done.")), Some(want("Use `{\"retries\": 3}` in the config.")));
+        // gpt-oss's typography becomes plain: names match the sources, refusals read "can't".
+        let curly = "{\"answer\":\"I\u{2019}m sorry, but I can\u{2019}t. Owner: team\u{2011}eng\u{2011}billing \u{2013} see \u{201C}CODEOWNERS\u{201D}.\",\"cited_sources\":[\"gitea:1\"],\"named_entities\":[\"team\u{2011}eng\u{2011}billing\"],\"needs_approval\":false}";
+        let env = parse(curly).unwrap();
+        assert_eq!(env.answer, "I'm sorry, but I can't. Owner: team-eng-billing \u{2013} see \"CODEOWNERS\".");
+        assert_eq!(env.named_entities, vec!["team-eng-billing"]);
+        assert_eq!(parse(qwen).unwrap().answer, "Owned by **team-eng-billing**.", "plain text is unchanged");
+        // Still rejected: no envelope at all, or only an empty answer.
+        assert!(parse(r#"Thinking. {"note": "no answer field"}"#).is_none());
+        assert!(parse(r#"We have answer.{"answer":" ","cited_sources":[],"named_entities":[],"needs_approval":false}"#).is_none());
     }
 }

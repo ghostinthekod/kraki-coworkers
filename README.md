@@ -31,7 +31,7 @@ docker compose -p kraki down -v
 
 # Coworker platform
 
-The design is in [docs/architecture.html](docs/architecture.html) and [docs/adr/](docs/adr/). The plan and tickets are in [docs/plan.md](docs/plan.md) and [docs/tickets/](docs/tickets/README.md).
+Start with [GUIDE.md](GUIDE.md): what we added, where it runs and how to reach it. The design is in [docs/architecture.html](docs/architecture.html) and [docs/adr/](docs/adr/). The plan and tickets are in [docs/plan.md](docs/plan.md) and [docs/tickets/](docs/tickets/README.md).
 
 ## Prerequisites
 
@@ -55,7 +55,7 @@ cargo xtask view                 # eval viewer on http://localhost:15600 over ev
 cargo xtask models               # download the injection classifier into models/ (once)
 cargo xtask bootstrap            # per-system keys for the MCP servers, plus the eval-only P5 wiki page (once)
 cargo xtask redteam run          # the pinned red-team suite (36 attacks), graded by code
-cargo xtask smoke                # 6 questions posted to @kraki in Mattermost as real users, answers checked
+cargo xtask smoke                # 7 questions posted to @kraki in Mattermost as real users, answers checked
 cargo xtask smoke-setup          # /kraki create, edit, scope, pause, delete through real Mattermost; token refusals
 cargo xtask explainer            # rebuild docs/explainer.html, the clickable explainer (checks every ADR and ticket appears)
 cargo xtask smoke-writes         # @kraki drafts a ticket; only the asker can approve; filed in Redmine as Kraki; reject files nothing
@@ -65,6 +65,7 @@ cargo xtask down                 # stop everything (--volumes also resets the se
 ```
 
 `cargo xtask up` creates a gitignored `.env` with a random `EVAL_CONTEXT_KEY` and `LLM_MODEL`.
+Every command, its options, what it writes and common problems: [docs/xtask.md](docs/xtask.md).
 
 | Service | URL | Notes |
 |---|---|---|

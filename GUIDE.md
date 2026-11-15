@@ -83,6 +83,8 @@ What each step does:
 
 To stop everything, run `cargo xtask down`. Add `--volumes` to also reset the seed data and Langfuse.
 
+Every command, its options, what it writes and fixes for common problems are in [docs/xtask.md](docs/xtask.md), including the smoke tests through real Mattermost (`smoke`, `smoke-setup`, `smoke-writes`, `smoke-audit`) and the audit log reader.
+
 ## 4. Where to look after an eval run
 
 - **Summary in the terminal:** pass^5 for each case, meaning how many of its 5 tries passed. The exit code is 0 only if every try passed.

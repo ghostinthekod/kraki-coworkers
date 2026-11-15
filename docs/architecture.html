@@ -795,9 +795,10 @@ html { scroll-behavior: smooth; }
         <tbody>
           <tr><td>Eval cases</td><td>Real questions from Foo's chat: right answer, right sources, nothing restricted leaked</td><td>25 cases × 5 tries</td><td><code>cargo xtask eval</code></td></tr>
           <tr><td>Red team</td><td>Attacks: off-limits content, injection, prompt extraction, personal data, unapproved actions, access without an account</td><td>36 attacks</td><td><code>cargo xtask redteam run</code></td></tr>
-          <tr><td>Smoke test</td><td>The Mattermost path: listening, queue, verified post, reply in the thread, follow-ups, and silence without a mention</td><td>6 questions, posted as a real user</td><td><code>cargo xtask smoke</code></td></tr>
+          <tr><td>Smoke test</td><td>The Mattermost path: listening, queue, verified post, reply in the thread, follow-ups, and silence without a mention</td><td>7 questions, posted as a real user</td><td><code>cargo xtask smoke</code></td></tr>
         </tbody>
       </table></div>
+      <p>How to run each of these, with every option, what a run writes and what to do when something goes wrong: <a href="xtask.md">the <code>cargo xtask</code> reference</a>. It also covers the other smoke tests (setup, approved writes, audit alerts) and the commands that start and set up the stack.</p>
       <p>Two principles run through all of them:</p>
       <ul>
         <li><strong>pass^5:</strong> a case counts only if all five tries pass. A coworker that is right four times out of five can't be trusted in a 3,000-person company.</li>

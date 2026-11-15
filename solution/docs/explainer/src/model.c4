@@ -283,12 +283,12 @@ model {
     langfuse = tool 'Langfuse and OTel Collector' {
       #p0
       summary 'Every step of every run, as a trace'
-      // refs: P0-04
+      // refs: P0-04 0019
     }
     viewer = tool 'Eval viewer' {
       #p0
       summary 'One case five tries side by side'
-      // refs: P0-06
+      // refs: P0-06 0019
     }
     xtask = tool 'cargo xtask' {
       #p0

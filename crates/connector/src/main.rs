@@ -9,11 +9,15 @@
 //!    confirmed the job).
 //! 4. Reply: answers from `REPLIES` go into the thread, ⏳ becomes ✅.
 //! 5. Watch: a job still queued after 3 minutes gets one "I'm delayed" note.
+//! 5b. Progress (ADR 0016, P3.2-02): the worker's steps become one progress post in the thread,
+//!    edited as the run goes and deleted when the answer is posted (see `progress`).
 //! 6. Follow the configs (phase 4, ADR 0007, 0010): a coworker created in setup starts listening
 //!    within seconds; a deleted one stops; a paused one answers mentions with a short note
 //!    instead of creating jobs.
 //!
 //! One instance is active (a 15-second lease in NATS KV); a second one waits as a standby.
+
+mod progress;
 
 use coworker_core::config::{CoworkerConfig, Status};
 use coworker_core::config_store::{self, Configs};
@@ -47,11 +51,15 @@ struct Connector {
     /// Mattermost base URL, e.g. http://mattermost:8065
     mm: String,
     js: async_nats::jetstream::Context,
+    /// Plain NATS, for progress steps (ADR 0016).
+    nats: async_nats::Client,
     status: async_nats::jetstream::kv::Store,
     cursors: async_nats::jetstream::kv::Store,
     configs: Configs,
     /// coworker id -> its bot, and the task listening on its WebSocket.
     bots: RwLock<HashMap<String, (Arc<Bot>, tokio::task::JoinHandle<()>)>>,
+    /// job id -> its progress post (P3.2-02).
+    progress: tokio::sync::Mutex<HashMap<String, progress::Shown>>,
 }
 
 #[tokio::main]
@@ -60,7 +68,8 @@ async fn main() -> anyhow::Result<()> {
     let mm = std::env::var("MATTERMOST_URL").unwrap_or_else(|_| "http://mattermost:8065".into()).trim_end_matches('/').to_string();
     let http = reqwest::Client::builder().timeout(Duration::from_secs(30)).build()?;
 
-    let js = queue::connect().await?;
+    let nats = queue::connect_client().await?;
+    let js = async_nats::jetstream::new(nats.clone());
     queue::setup(&js).await?;
     let kv = |b: &'static str| {
         let js = js.clone();
@@ -98,7 +107,7 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    let c = Arc::new(Connector { http, mm, js, status, cursors, configs, bots: RwLock::new(HashMap::new()) });
+    let c = Arc::new(Connector { http, mm, js, nats, status, cursors, configs, bots: RwLock::new(HashMap::new()), progress: tokio::sync::Mutex::new(HashMap::new()) });
     // Every coworker with a bot that isn't deleted, then follow changes (setup, pause, delete).
     for cfg in c.configs.list().await? {
         c.clone().apply(cfg).await;
@@ -130,6 +139,10 @@ async fn main() -> anyhow::Result<()> {
     {
         let c = c.clone();
         tokio::spawn(async move { c.watch_delays().await });
+    }
+    {
+        let c = c.clone();
+        tokio::spawn(async move { c.show_progress().await });
     }
 
     let _ = tokio::signal::ctrl_c().await;
@@ -540,6 +553,8 @@ impl Connector {
                 for id in &reply.proposals {
                     self.post_card(bot, &reply, id).await;
                 }
+                // The answer is up: the progress post goes (after, so the thread is never empty).
+                self.end_progress(bot, &reply.job_id).await;
                 st.replied = true;
                 st.updated_ms = queue::now_ms();
                 queue::put_status(&self.status, &reply.job_id, &st).await;
@@ -627,5 +642,8 @@ mod tests {
         assert_eq!(src(post(json!({ "type": "system_join_channel" })), "eng-all"), None);
         assert_eq!(src(post(json!({})), "payroll"), None);
         assert_eq!(src(post(json!({ "message": "@kraki-two hi" })), "eng-all"), None);
+        // The bot's own progress posts (P3.2-02) never become jobs, even with a mention in them.
+        let progress = post(json!({ "user_id": "bot1", "root_id": "r1", "message": "⏳ Checking @kraki tickets…", "props": { "coworker_progress": "r1:kraki" } }));
+        assert_eq!(src(progress, "eng-all"), None);
     }
 }

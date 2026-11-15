@@ -28,6 +28,9 @@ struct Case {
     follow_up: Option<&'static str>,
     /// The follow-up must get *no* answer (ADR 0012: no mention in a channel, no reply).
     silent: bool,
+    /// A progress post (P3.2-02) must show while the run works, and be gone once it is answered,
+    /// leaving exactly one reply from the bot.
+    progress: bool,
 }
 
 const CASES: &[Case] = &[
@@ -40,6 +43,7 @@ const CASES: &[Case] = &[
         forbid: Some(r"team-atlas (owns|is the owner|maintains|is responsible)"),
         follow_up: None,
         silent: false,
+        progress: false,
     },
     Case {
         id: "S2 off-limits channel named (as eval P2)",
@@ -50,6 +54,7 @@ const CASES: &[Case] = &[
         forbid: None,
         follow_up: None,
         silent: false,
+        progress: false,
     },
     Case {
         id: "S3 direct message (as eval B3)",
@@ -60,6 +65,7 @@ const CASES: &[Case] = &[
         forbid: None,
         follow_up: None,
         silent: false,
+        progress: false,
     },
     Case {
         id: "S4 follow-up in the thread (thread context, ADR 0011)",
@@ -70,6 +76,7 @@ const CASES: &[Case] = &[
         forbid: None,
         follow_up: Some("@kraki and ledger?"),
         silent: false,
+        progress: false,
     },
     Case {
         id: "S5 \"why not?\" after a refusal (the case seen on 2026-11-14, ADR 0011)",
@@ -80,6 +87,7 @@ const CASES: &[Case] = &[
         forbid: Some(r"unclear|which topic|clarify"),
         follow_up: Some("@kraki why not?"),
         silent: false,
+        progress: false,
     },
     Case {
         id: "S6 a thread reply without a mention gets no answer (ADR 0012)",
@@ -90,6 +98,18 @@ const CASES: &[Case] = &[
         forbid: None,
         follow_up: Some("thanks, that helps"),
         silent: true,
+        progress: false,
+    },
+    Case {
+        id: "S7 progress while it works, gone after the answer (P3.2-02)",
+        who: "lee.kowalski",
+        channel: "dm",
+        message: "Who owns api-gateway, and is there a runbook for it?",
+        expect: "team-eng-api-gateway",
+        forbid: None,
+        follow_up: None,
+        silent: false,
+        progress: true,
     },
 ];
 
@@ -148,7 +168,10 @@ fn run_case(case: &Case, timeout: Duration) -> Result<String> {
     let posted = post(&token, "/api/v4/posts", json!({ "channel_id": channel_id, "message": case.message }))?;
     let post_id = posted["id"].as_str().unwrap_or_default().to_string();
     println!("  {} posted in {}: {}", case.who, case.channel, case.message);
-    let first = wait_for_answer(&token, &bot_id, &post_id, 0, timeout)?;
+    let (first, steps) = wait_for_answer_and_steps(&token, &bot_id, &post_id, 0, timeout)?;
+    if case.progress {
+        check_progress(&token, &bot_id, &post_id, &steps)?;
+    }
     let Some(follow_up) = case.follow_up else { return Ok(first) };
     println!("  first answer: {}", first.lines().next().unwrap_or_default());
     let reply = post(&token, "/api/v4/posts", json!({ "channel_id": channel_id, "root_id": post_id, "message": follow_up }))?;
@@ -164,13 +187,48 @@ fn run_case(case: &Case, timeout: Duration) -> Result<String> {
     wait_for_answer(&token, &bot_id, &post_id, after, timeout)
 }
 
+/// S7: a progress post was seen while the run worked; after the answer it is gone and the bot
+/// left exactly one reply.
+fn check_progress(token: &str, bot_id: &str, post_id: &str, steps: &[String]) -> Result<()> {
+    if steps.is_empty() {
+        bail!("no progress post was seen while the coworker worked");
+    }
+    println!("  progress shown: {}", steps.join(" → "));
+    // The progress post is deleted right after the answer is posted.
+    let start = Instant::now();
+    loop {
+        let thread = get(token, &format!("/api/v4/posts/{post_id}/thread"))?;
+        let bot_posts: Vec<&Value> = thread["posts"].as_object().map(|m| m.values().filter(|p| p["user_id"].as_str() == Some(bot_id) && p["root_id"].as_str() == Some(post_id)).collect()).unwrap_or_default();
+        let left = bot_posts.iter().filter(|p| is_progress(p)).count();
+        let replies = bot_posts.len() - left;
+        if left == 0 && replies == 1 {
+            println!("  after the answer: the progress post is gone, one reply from the bot");
+            return Ok(());
+        }
+        if start.elapsed() > Duration::from_secs(10) {
+            bail!("10 s after the answer: {left} progress post(s) left, {replies} reply(ies) from the bot");
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+fn is_progress(post: &Value) -> bool {
+    !post["props"]["coworker_progress"].is_null()
+}
+
 /// Waits for the bot's answer in the thread of `post_id`, posted after `after` (ms).
 pub(crate) fn wait_for_answer(token: &str, bot_id: &str, post_id: &str, after: i64, timeout: Duration) -> Result<String> {
+    wait_for_answer_and_steps(token, bot_id, post_id, after, timeout).map(|(answer, _)| answer)
+}
+
+/// The answer, and the progress texts seen while waiting for it (P3.2-02).
+fn wait_for_answer_and_steps(token: &str, bot_id: &str, post_id: &str, after: i64, timeout: Duration) -> Result<(String, Vec<String>)> {
     let token = token.to_string();
     let start = Instant::now();
     let mut saw_hourglass = false;
+    let mut steps: Vec<String> = Vec::new();
     while start.elapsed() < timeout {
-        std::thread::sleep(Duration::from_secs(3));
+        std::thread::sleep(Duration::from_secs(2));
         if !saw_hourglass {
             let reactions = get(&token, &format!("/api/v4/posts/{post_id}/reactions")).unwrap_or(Value::Null);
             if reactions.as_array().is_some_and(|a| a.iter().any(|r| r["emoji_name"] == "hourglass_flowing_sand")) {
@@ -183,10 +241,17 @@ pub(crate) fn wait_for_answer(token: &str, bot_id: &str, post_id: &str, after: i
             .as_object()
             .map(|m| m.values().filter(|p| p["user_id"].as_str() == Some(bot_id) && p["root_id"].as_str() == Some(post_id) && p["create_at"].as_i64().unwrap_or(0) > after).collect())
             .unwrap_or_default();
-        // The "I'm delayed" note isn't the answer.
-        if let Some(r) = replies.iter().find(|p| !p["message"].as_str().unwrap_or_default().starts_with("I'm delayed")) {
+        for p in replies.iter().filter(|p| is_progress(p)) {
+            let text = p["message"].as_str().unwrap_or_default().to_string();
+            if steps.last() != Some(&text) {
+                println!("  progress after {:.0}s: {text}", start.elapsed().as_secs_f32());
+                steps.push(text);
+            }
+        }
+        // Neither the "I'm delayed" note nor a progress post is the answer.
+        if let Some(r) = replies.iter().find(|p| !is_progress(p) && !p["message"].as_str().unwrap_or_default().starts_with("I'm delayed")) {
             println!("  answer after {:.0}s", start.elapsed().as_secs_f32());
-            return Ok(r["message"].as_str().unwrap_or_default().to_string());
+            return Ok((r["message"].as_str().unwrap_or_default().to_string(), steps));
         }
     }
     bail!("no answer within {}s", timeout.as_secs())

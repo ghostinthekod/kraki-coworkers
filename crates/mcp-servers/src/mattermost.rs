@@ -110,7 +110,8 @@ impl Mattermost {
             if let Ok(t) = self.http.get(&format!("/api/v4/posts/{root_id}/thread"), &[]).await {
                 let created = post["create_at"].as_i64().unwrap_or(i64::MAX);
                 let mut posts: Vec<Value> = t["posts"].as_object().map(|m| m.values().cloned().collect()).unwrap_or_default();
-                posts.retain(|p| p["create_at"].as_i64().unwrap_or(0) < created && s(&p["type"]).is_empty() && p["delete_at"].as_i64().unwrap_or(0) == 0);
+                // Progress posts (P3.2-02) are not part of the conversation.
+                posts.retain(|p| p["create_at"].as_i64().unwrap_or(0) < created && s(&p["type"]).is_empty() && p["delete_at"].as_i64().unwrap_or(0) == 0 && !coworker_core::progress::is_progress_post(p));
                 posts.sort_by_key(|p| p["create_at"].as_i64().unwrap_or(0));
                 let mut names: std::collections::HashMap<String, (String, bool)> = std::collections::HashMap::new();
                 for p in posts {

@@ -14,6 +14,20 @@ pub const WRITING: &str = "Writing the answer";
 /// For a tool with no label of its own.
 pub const UNKNOWN: &str = "Working on it";
 
+/// The Mattermost post prop that marks a progress post (P3.2-02); its value is the job id.
+/// Thread reads and clients leave such posts out: they are not part of the conversation.
+pub const POST_PROP: &str = "coworker_progress";
+
+/// A progress post's text.
+pub fn post_text(label: &str) -> String {
+    format!("⏳ {label}…")
+}
+
+/// True for a Mattermost post (JSON) that is a progress post.
+pub fn is_progress_post(post: &serde_json::Value) -> bool {
+    !post["props"][POST_PROP].is_null()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     pub job_id: String,

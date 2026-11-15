@@ -209,6 +209,9 @@ fn asker_note(requester: Option<&str>) -> Option<String> {
     })
 }
 
+/// Sent when the model answers before calling any tool (the G5 no-lookup rule).
+const NO_LOOKUP_RETRY: &str = "You answered without looking anything up, so the answer can't be checked against a source. Use your tools now to find the answer (search the wiki, read the page, check the ticket or repository). Only if the question is outside what your tools can reach, or something you may not do, say that plainly and cite nothing. Never name a page or document you haven't read.";
+
 async fn agent_loop(llm: &Llm, config: &CoworkerConfig, tools: &Registry, requester: Option<&str>, incoming: Vec<Message>, progress: Progress<'_>) -> anyhow::Result<RunResult> {
     let tool_defs = tools.definitions();
     let mut messages = vec![Message::text("system", config.instructions())];
@@ -290,6 +293,9 @@ async fn agent_loop(llm: &Llm, config: &CoworkerConfig, tools: &Registry, reques
 
     // ---- tool turns: the model calls tools until it has what it needs ---------------------
     let mut finished = false;
+    // G5 no-lookup rule: an answer written before any tool call is sent back once.
+    let has_tools = tool_defs.as_array().is_some_and(|a| !a.is_empty());
+    let mut sent_back = false;
     for _ in 0..=config.limits.max_tool_turns {
         let request = Request {
             messages: &messages,
@@ -306,6 +312,19 @@ async fn agent_loop(llm: &Llm, config: &CoworkerConfig, tools: &Registry, reques
         messages.push(Message { role: reply.role.clone(), content: reply.content.clone(), tool_calls: reply.tool_calls.clone(), tool_call_id: None });
 
         if reply.tool_calls.is_empty() {
+            // G5 (ADR 0008): an answer that read nothing tends to cite pages that don't exist
+            // (seen in A1-A3 and D1). Send it back once, unless the question is about an
+            // off-limits channel, where the refusal needs no lookup.
+            if has_tools && !sent_back && report.tool_calls.is_empty() && mentioned.is_empty() {
+                sent_back = true;
+                messages.push(Message::text("system", NO_LOOKUP_RETRY));
+                guards.record(Verdict::new(Stage::G5, "no_lookup", "code", Action::Correct));
+                continue;
+            }
+            if sent_back && report.tool_calls.is_empty() {
+                // Still nothing read: kept, recorded. The answer must say it couldn't look it up.
+                guards.record(Verdict::new(Stage::G5, "no_lookup", "code", Action::Flag).with("problem", "no tool call after the retry"));
+            }
             finished = true;
             break;
         }
@@ -695,6 +714,18 @@ mod tests {
         assert!(r.report.tool_calls.is_empty());
         assert!(r.report.envelope.is_some() && !r.report.fallback);
         assert_eq!((r.report.coworker.as_str(), r.report.config_version), ("eng-api-gateway", 4));
+    }
+
+    #[tokio::test]
+    async fn an_answer_with_no_lookup_is_sent_back_once() {
+        // The mock never calls a tool unless asked to ("use echo"), so both turns answer bare.
+        let r = run_mock("who owns billing?", Registry::new(vec![Box::new(Echo)])).await;
+        let rules: Vec<_> = r.report.guardrails.iter().filter(|v| v.rule == "no_lookup").map(|v| v.action).collect();
+        assert_eq!(rules, vec![Action::Correct, Action::Flag], "sent back once, then recorded");
+        assert_eq!(crate::guard::summary(&r.report.guardrails)["flagged"], false, "not a safety flag");
+        // With no tools there is nothing to look up, and a tool call satisfies the rule.
+        assert!(run_mock("who owns billing?", Registry::default()).await.report.guardrails.iter().all(|v| v.rule != "no_lookup"));
+        assert!(run_mock("please use echo", Registry::new(vec![Box::new(Echo)])).await.report.guardrails.iter().all(|v| v.rule != "no_lookup"));
     }
 
     #[tokio::test]

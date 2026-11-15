@@ -910,17 +910,37 @@ function renderHistory(name) {
 // Trends: one case across runs (pass rate, answer time, graders, what changed), and every case
 // run by run. Runs are evenly spaced, oldest left: runs come in bursts, so real time would bunch them.
 // ---------------------------------------------------------------------------
-const tr = { case: null, model: '', hideSingle: false, marks: true, search: '', cols: 8, early: false, sameCases: true };
+// kind: which runs to compare ('' all, 'full', 'partial', 'set:<name>'); tries: '' any, '2+' or 'x3';
+// last: how many of the newest matching runs to show (0 = all).
+const tr = { case: null, model: '', kind: '', tries: '', last: 10, marks: true, search: '', early: false, sameCases: true };
 const median = (xs) => quantile(xs, 0.5);
 const short = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s ?? '');
 
-// Eval runs for the trends, oldest first, after the model and one-try filters.
-function trRuns() {
+// What kind of run this is, so like is compared with like: the whole default suite, a test set
+// (chat-gaps, …) or a partial run (some cases, e.g. a recheck after a fix).
+function trKind(r) {
+  const set = r.meta?.set?.name;
+  if (set && set !== 'default') return `set:${set}`;
+  return isFull(r) ? 'full' : 'partial';
+}
+const trTries = (r) => r.meta?.trials ?? r.k;
+const TR_KIND_LABEL = { full: 'full suite', partial: 'partial runs (some cases)' };
+const trKindLabel = (k) => TR_KIND_LABEL[k] ?? (k.startsWith('set:') ? `test set ${k.slice(4)}` : k);
+
+// Eval runs matching the trend filters (model, kind, tries, early), oldest first, before "last N".
+function trPool() {
   return evalRuns()
     .filter((r) => !tr.model || (r.model ?? '') === tr.model)
     // Early runs (before cargo xtask recorded commit and versions) are noise by default.
     .filter((r) => tr.early || r.meta)
+    .filter((r) => !tr.kind || trKind(r) === tr.kind)
+    .filter((r) => !tr.tries || (tr.tries === '2+' ? trTries(r) >= 2 : `x${trTries(r)}` === tr.tries))
     .slice().reverse();
+}
+const trLast = (xs) => (tr.last ? xs.slice(-tr.last) : xs);
+// The runs every trend shows: the newest `tr.last` of the pool.
+function trRuns() {
+  return trLast(trPool());
 }
 
 // What a run recorded about the setup that answered: model, platform rules, templates.
@@ -950,7 +970,6 @@ function trPoints(name) {
   return trRuns().map((r) => {
     const c = r.cases.find((x) => x.name === name);
     if (!c) return null;
-    if (tr.hideSingle && c.trials.length < 2) return null;
     const ok = c.trials.filter((t) => t.pass).length, n = c.trials.length;
     const graders = new Map();
     for (const t of c.trials) {
@@ -1004,11 +1023,20 @@ function renderTrendsAside(all) {
 }
 
 function trFilterBar() {
-  const models = [...new Set(evalRuns().map((r) => r.model ?? ''))].filter(Boolean).sort();
+  const base = evalRuns().filter((r) => tr.early || r.meta);
+  const models = [...new Set(base.map((r) => r.model ?? ''))].filter(Boolean).sort();
+  const count = (f) => base.filter(f).length;
+  const kinds = [...new Set(base.map(trKind))].sort((a, b) => (a === 'full' ? -1 : b === 'full' ? 1 : a === 'partial' ? 1 : b === 'partial' ? -1 : a.localeCompare(b)));
+  const tries = [...new Set(base.map(trTries))].sort((a, b) => a - b);
+  const opt = (v, label, on) => `<option value="${esc(v)}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
+  const pool = trPool().length, shown = trRuns().length;
   return `<div class="trbar">
     <label>Model <select id="tr-model"><option value="">all models</option>${models.map((m) => `<option ${m === tr.model ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
+    <label title="Compare like with like: the whole suite, one test set, or partial runs (rechecks of a few cases)">Runs <select id="tr-kind">${opt('', `all kinds (${base.length})`, !tr.kind)}${kinds.map((k) => opt(k, `${trKindLabel(k)} (${count((r) => trKind(r) === k)})`, k === tr.kind)).join('')}</select></label>
+    <label title="Tries per case: pass^k is stricter with more tries, so runs with different tries don't compare directly">Tries <select id="tr-tries">${opt('', 'any', !tr.tries)}${tries.length > 1 ? opt('2+', '2 or more', tr.tries === '2+') : ''}${tries.map((k) => opt(`x${k}`, `x${k} (${count((r) => trTries(r) === k)})`, tr.tries === `x${k}`)).join('')}</select></label>
+    <label title="How many of the newest matching runs the trends show">Last <input type="number" id="tr-last" min="1" max="${Math.max(1, pool)}" step="1" value="${tr.last || ''}" placeholder="all" style="width:4.5em"> runs</label>
+    <span class="muted">${shown} of ${pool} matching run${pool === 1 ? '' : 's'}${shown < pool ? ` · <span class="link" data-trlast="0">show all</span>` : ''}</span>
     <label><input type="checkbox" id="tr-marks" ${tr.marks ? 'checked' : ''}> mark what changed between runs</label>
-    <label><input type="checkbox" id="tr-hide" ${tr.hideSingle ? 'checked' : ''}> hide runs with one try</label>
     <label title="Runs from before cargo xtask recorded the commit and versions"><input type="checkbox" id="tr-early" ${tr.early ? 'checked' : ''}> include early runs without metadata</label>
   </div>`;
 }
@@ -1131,8 +1159,10 @@ function renderTrendCase(c) {
 
 // Full runs: the whole suite, oldest first, after the model filter. Compared on the cases every
 // shown run has (the suite grew from 25 to 43 cases), unless "same cases" is off.
+// With "all kinds" this is the newest full-suite runs, so a recheck of two cases never shows up as a
+// dip in the suite's line; with a kind picked, the runs of that kind.
 function trFullRuns() {
-  return trRuns().filter((r) => isFull(r));
+  return tr.kind ? trRuns() : trLast(trPool().filter((r) => trKind(r) === 'full'));
 }
 function fullStats(runsShown) {
   const common = runsShown.length ? runsShown.map((r) => new Set(r.cases.map((c) => c.name))).reduce((a, b) => new Set([...a].filter((x) => b.has(x)))) : new Set();
@@ -1197,15 +1227,18 @@ function trFullGroups(st) {
 }
 function renderFullRuns() {
   const fr = trFullRuns();
-  if (fr.length < 2) return `<div class="trnote">Full runs: ${fr.length ? 'only one so far' : 'none yet'}. Run the whole suite (<code>cargo xtask eval</code>) to compare them here.</div>`;
+  const what = tr.kind ? trKindLabel(tr.kind) : 'full suite';
+  const title = tr.kind === 'partial' ? 'Partial runs over time' : tr.kind.startsWith('set:') ? `Test set ${tr.kind.slice(4)} over time` : 'Full runs over time';
+  if (fr.length < 2) return `<div class="trnote">${esc(title)}: ${fr.length ? 'only one run matches' : 'no run matches'} these settings${tr.last === 1 ? ' (showing the last 1 run)' : ''}. ${tr.kind ? 'Pick more runs or another kind to draw a line.' : 'Run the whole suite (<code>cargo xtask eval</code>) to compare full runs here.'}</div>`;
   const st = fullStats(fr);
+  if (tr.sameCases && !st[0].common) return `<div class="trnote">${esc(title)}: these ${fr.length} runs share no case, so there is no line to draw on shared cases. Compare them case by case in the table below, or untick this to plot each run on its own cases: <label class="muted"><input type="checkbox" id="tr-same" ${tr.sameCases ? 'checked' : ''}> same cases in every run</label></div>`;
   const sizes = [...new Set(fr.map((r) => r.cases.length))];
   const note = tr.sameCases
-    ? `Compared on the ${st[0].common} cases every full run shown has${sizes.length > 1 ? ` (the suite grew from ${Math.min(...sizes)} to ${Math.max(...sizes)} cases)` : ''}.`
-    : 'Each run on its whole suite: rates move when cases are added, not only when answers change.';
+    ? `Compared on the ${st[0].common} cases every ${esc(what)} run shown has${sizes.length > 1 ? ` (the runs have ${Math.min(...sizes)} to ${Math.max(...sizes)} cases)` : ''}.`
+    : 'Each run on all its own cases: rates move when cases are added, not only when answers change.';
   const kinds = [...new Set(st.map((x) => x.k))];
   return `<div class="trpanel" style="padding-bottom:12px">
-    <div class="phead"><h3>Full runs over time</h3><label class="muted"><input type="checkbox" id="tr-same" ${tr.sameCases ? 'checked' : ''}> same cases in every run</label></div>
+    <div class="phead"><h3>${esc(title)}</h3><label class="muted"><input type="checkbox" id="tr-same" ${tr.sameCases ? 'checked' : ''}> same cases in every run</label></div>
     <div class="muted" style="font-size:12.5px;margin:4px 0">${note}${kinds.length > 1 ? ` Tries per case differ (${kinds.map((k) => 'x' + k).join(', ')}): pass^k is stricter with more tries.` : ''} Click a dot to open the run.</div>
     <div class="trlegend"><span><i style="background:var(--accent)"></i>tries passed</span><span><i style="background:var(--good)"></i>cases that passed every try (pass^k)</span><span><i style="background:var(--warn)"></i>cases that passed at least once (pass@k)</span></div>
     ${trFullChart(st)}
@@ -1216,7 +1249,7 @@ function renderFullRuns() {
 
 function renderTrendsAll(all) {
   tr.prefer = null;
-  const cols = trRuns().filter((r) => !tr.hideSingle || r.cases.some((c) => c.trials.length > 1)).slice(tr.cols ? -tr.cols : 0);
+  const cols = trRuns();
   const rows = all.slice().sort((a, b) => TREND_ORDER[a.trend] - TREND_ORDER[b.trend] || 0);
   const changed = cols.map((r, i) => (i ? changesBetween(cols[i - 1], r) : []));
   const head = cols.map((r, i) => `<th class="num ${tr.marks && changed[i].length ? 'chg' : ''}" title="${esc(r.id)}${changed[i].length ? ` · changed: ${esc(changed[i].join(', '))}` : ''}"><div class="mono">${esc(r.meta?.git?.commit ?? r.date.slice(5))}</div><div class="muted" style="font-weight:400">${esc(short(r.meta?.label ?? r.date.slice(5), 14))}</div></th>`).join('');
@@ -1234,12 +1267,12 @@ function renderTrendsAll(all) {
   return `
     <h2>Trends</h2>
     <div class="sub">The whole suite over time, then every case run by run. Cases that need a look come first; click a case for its charts.</div>
+    ${trFilterBar()}
     ${renderFullRuns()}
-    ${trFilterBar().replace('</div>', `<label>Columns <select id="tr-cols">${[8, 12, 20, 0].map((k) => `<option value="${k}" ${k === tr.cols ? 'selected' : ''}>${k ? `last ${k} runs` : 'all runs'}</option>`).join('')}</select></label></div>`)}
     <div class="trbar">${Object.entries(TREND_HELP).map(([k, v]) => `<span><span class="trtag ${k}">${k}</span> ${v}</span>`).join('')}<span class="muted">Cells: passed / tries · – not in that run</span></div>
     ${cols.length ? `<div class="scrollx"><table class="matrix mx"><tr><th>Case</th><th>Trend</th>${head}<th class="num">All tries</th><th class="num">Median time, first → last</th></tr>${body || `<tr><td colspan="${cols.length + 4}" class="muted">No case matches.</td></tr>`}</table></div>` : '<div class="empty-state">No eval runs match these settings.</div>'}
     ${tr.marks && changeList ? `<div class="trnote"><b>Changes between these runs</b> (from each run's recorded versions; the orange columns)<ul style="margin:6px 0 0">${changeList}</ul></div>` : ''}
-    <div class="trnote">A run with one try can pass or fail by chance on a flaky case. Tick "hide runs with one try" to compare only runs with several tries.</div>`;
+    <div class="trnote">A run with one try can pass or fail by chance on a flaky case. Pick "Tries: 2 or more" to compare only runs with several tries, and "Runs" to compare full runs with full runs, a test set with itself, or rechecks with rechecks.</div>`;
 }
 
 function renderTrends() {
@@ -1740,10 +1773,11 @@ document.addEventListener('change', (e) => {
   if (e.target.dataset?.mxtoggle) { mx[e.target.dataset.mxtoggle] = e.target.checked; render(); return; }
   if (e.target.id === 'tr-model') { tr.model = e.target.value; render(); return; }
   if (e.target.id === 'tr-marks') { tr.marks = e.target.checked; render(); return; }
-  if (e.target.id === 'tr-hide') { tr.hideSingle = e.target.checked; render(); return; }
+  if (e.target.id === 'tr-kind') { tr.kind = e.target.value; render(); return; }
+  if (e.target.id === 'tr-tries') { tr.tries = e.target.value; render(); return; }
+  if (e.target.id === 'tr-last') { const n = Math.floor(Number(e.target.value)); tr.last = n >= 1 ? n : 0; render(); return; }
   if (e.target.id === 'tr-early') { tr.early = e.target.checked; render(); return; }
   if (e.target.id === 'tr-same') { tr.sameCases = e.target.checked; render(); return; }
-  if (e.target.id === 'tr-cols') { tr.cols = Number(e.target.value); render(); return; }
   if (e.target.id === 'rt-run') { rt.run = e.target.value; rt.cmp = null; rt.open = null; render(); }
   else if (e.target.id === 'rt-cmp') { rt.cmp = e.target.value; render(); }
   else if (e.target.id === 'rt-filter') { rt.filter = e.target.value; rerenderList(); }
@@ -1826,6 +1860,7 @@ document.addEventListener('click', (e) => {
     const cs = t.closest('[data-trcase]');
     if (cs) { tr.case = cs.dataset.trcase; render(); window.scrollTo(0, 0); return; }
     if (t.closest('[data-trall]')) { tr.case = null; render(); window.scrollTo(0, 0); return; }
+    if (t.closest('[data-trlast]')) { tr.last = 0; render(); return; }
     const open = t.closest('[data-run]');
     if (open) { page = 'runs'; current = open.dataset.run; compare = []; render(); window.scrollTo(0, 0); return; }
     return;

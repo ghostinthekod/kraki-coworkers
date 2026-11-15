@@ -47,6 +47,9 @@ class KrakiSession extends ChangeNotifier {
   List<Message> thread(String rootId) =>
       Message.threadFrom(_posts.values, rootId, krakiId: kraki.id);
 
+  /// What Kraki is doing in that chat right now, if it says (P3.2-02).
+  String? step(String rootId) => stepIn(_posts.values, rootId);
+
   Future<void> start() async {
     await refresh();
     final socket = socketFactory?.call();

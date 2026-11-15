@@ -149,7 +149,10 @@ class _ChatScreenState extends State<ChatScreen> {
             final rootId = _rootId;
             final messages =
                 rootId == null ? const <Message>[] : widget.session.thread(rootId);
-            final thinking = messages.any((m) => m.thinking);
+            // What Kraki is doing ("Checking Redmine tickets"), from the
+            // connector's progress post; a step also means it is working.
+            final step = rootId == null ? null : widget.session.step(rootId);
+            final thinking = messages.any((m) => m.thinking) || step != null;
             return Column(
               children: [
                 StatusBanner(session: widget.session),
@@ -160,7 +163,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           reverse: true,
                           padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
                           children: [
-                            if (thinking) const _ThinkingBubble(),
+                            if (thinking) _ThinkingBubble(step: step),
                             for (final m in messages.reversed)
                               _Bubble(
                                 message: m,
@@ -467,7 +470,10 @@ MarkdownStyleSheet _markdownStyle(ThemeData theme) {
 }
 
 class _ThinkingBubble extends StatelessWidget {
-  const _ThinkingBubble();
+  const _ThinkingBubble({this.step});
+
+  /// The step Kraki is on, shown under the dots; null shows the dots alone.
+  final String? step;
 
   @override
   Widget build(BuildContext context) {
@@ -491,8 +497,36 @@ class _ThinkingBubble extends StatelessWidget {
               ),
             ),
             child: Semantics(
-              label: 'Kraki is thinking',
-              child: TypingDots(color: colors.primary),
+              label: step == null ? 'Kraki is thinking' : 'Kraki: $step',
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TypingDots(color: colors.primary),
+                    // A short fade, so quick steps don't flicker.
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 200),
+                      alignment: Alignment.topLeft,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 250),
+                        child: step == null
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                key: ValueKey(step),
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Text(
+                                  '$step…',
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant),
+                                ),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],

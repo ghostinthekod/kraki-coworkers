@@ -14,6 +14,7 @@ class Chat {
     required this.preview,
     required this.lastFromKraki,
     required this.thinking,
+    this.step,
   });
 
   final String rootId;
@@ -27,12 +28,17 @@ class Chat {
   final bool lastFromKraki;
   final bool thinking;
 
+  /// What Kraki is doing right now ("Checking Redmine tickets"), while it works.
+  final String? step;
+
   static const int maxTitleLength = 80;
 
   /// Groups the DM's posts into chats, newest activity first. Every root post
-  /// starts a chat; replies whose root isn't loaded are left out.
+  /// starts a chat; replies whose root isn't loaded are left out. Progress
+  /// posts never become the preview: they give the chat its [step].
   static List<Chat> listFrom(Iterable<MmPost> posts, {required String krakiId}) {
-    final visible = posts.where((p) => !p.isSystem && !p.isDeleted);
+    final all = posts.toList();
+    final visible = all.where((p) => !p.isSystem && !p.isDeleted && !p.isProgress);
     final roots = <String, MmPost>{};
     final threads = <String, List<MmPost>>{};
     for (final p in visible) {
@@ -52,7 +58,9 @@ class Chat {
         lastActivity: DateTime.fromMillisecondsSinceEpoch(newest.createAt),
         preview: firstLine(newest.message),
         lastFromKraki: newest.userId == krakiId,
-        thinking: thread.any((p) => isKrakiThinkingOn(p, krakiId)),
+        thinking: thread.any((p) => isKrakiThinkingOn(p, krakiId)) ||
+            stepIn(all, id) != null,
+        step: stepIn(all, id),
       ));
     });
     chats.sort((a, b) {

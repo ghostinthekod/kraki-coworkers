@@ -11,6 +11,11 @@ const String kThinkingEmoji = 'hourglass_flowing_sand';
 /// Emoji the connector puts on the asker's post once Kraki has answered.
 const String kDoneEmoji = 'white_check_mark';
 
+/// Post prop that marks the connector's progress post in a thread ("⏳ Checking
+/// Redmine tickets…", docs/tickets/P3.2-02). Its value is the job id. Such a
+/// post is a status, not part of the conversation.
+const String kProgressProp = 'coworker_progress';
+
 class MmUser {
   const MmUser({required this.id, required this.username});
 
@@ -112,6 +117,7 @@ class MmPost {
     this.deleteAt = 0,
     this.reactions = const [],
     this.attachments = const [],
+    this.progressJob = '',
   });
 
   final String id;
@@ -134,9 +140,25 @@ class MmPost {
   /// `props.attachments`: e.g. a draft ticket with Approve / Reject buttons.
   final List<MmAttachment> attachments;
 
+  /// `props.coworker_progress`: the job id on a progress post, else empty.
+  final String progressJob;
+
   bool get isRoot => rootId.isEmpty;
   bool get isSystem => type.startsWith('system_');
   bool get isDeleted => deleteAt > 0;
+
+  /// The connector's progress post for a question Kraki is working on.
+  bool get isProgress => progressJob.isNotEmpty;
+
+  /// The step a progress post shows ("Checking Redmine tickets"), without the
+  /// ⏳ and the trailing …; null when it isn't one, or once it reads "Done.".
+  String? get progressLabel {
+    if (!isProgress) return null;
+    final text = message.trim();
+    if (!text.startsWith('⏳')) return null;
+    final label = text.substring('⏳'.length).trim().replaceFirst(RegExp(r'(…|\.\.\.)$'), '').trim();
+    return label.isEmpty ? null : label;
+  }
 
   /// The id of the thread this post belongs to.
   String get threadId => isRoot ? id : rootId;
@@ -171,6 +193,9 @@ class MmPost {
               .where((a) => !a.isEmpty)
               .toList(growable: false)
           : const [],
+      progressJob: props is Map<String, dynamic>
+          ? (props[kProgressProp] as String? ?? '')
+          : '',
     );
   }
 
@@ -186,6 +211,7 @@ class MmPost {
         deleteAt: deleteAt,
         reactions: List.unmodifiable(reactions),
         attachments: attachments,
+        progressJob: progressJob,
       );
 
   /// True when [userId] has put [emoji] on this post.

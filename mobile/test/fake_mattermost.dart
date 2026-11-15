@@ -41,6 +41,8 @@ Map<String, dynamic> postJson(
   String channelId = 'dm',
   String type = '',
   List<Map<String, String>> reactions = const [],
+  Map<String, dynamic> props = const {},
+  int deleteAt = 0,
 }) =>
     {
       'id': id,
@@ -51,7 +53,8 @@ Map<String, dynamic> postJson(
       'type': type,
       'create_at': createAt,
       'update_at': createAt,
-      'delete_at': 0,
+      'delete_at': deleteAt,
+      if (props.isNotEmpty) 'props': props,
       if (reactions.isNotEmpty) 'metadata': {'reactions': reactions},
     };
 

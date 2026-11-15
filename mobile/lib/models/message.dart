@@ -25,7 +25,7 @@ class Message {
   final List<MmAttachment> attachments;
 
   /// The posts of the thread rooted at [rootId], oldest first. System
-  /// messages and deleted posts are left out.
+  /// messages, deleted posts and progress posts are left out.
   static List<Message> threadFrom(
     Iterable<MmPost> posts,
     String rootId, {
@@ -34,7 +34,8 @@ class Message {
     final inThread = posts
         .where((p) => (p.id == rootId || p.rootId == rootId) &&
             !p.isSystem &&
-            !p.isDeleted)
+            !p.isDeleted &&
+            !p.isProgress)
         .toList()
       ..sort((a, b) {
         final byTime = a.createAt.compareTo(b.createAt);
@@ -52,6 +53,19 @@ class Message {
         ),
     ];
   }
+}
+
+/// The step Kraki is on in the thread rooted at [rootId] ("Checking Redmine
+/// tickets"), from the newest progress post there; null when there is none.
+/// The connector edits that post as steps come in and deletes it once the
+/// answer is posted, so this follows `post_edited` and `post_deleted`.
+String? stepIn(Iterable<MmPost> posts, String rootId) {
+  MmPost? newest;
+  for (final p in posts) {
+    if (p.rootId != rootId || !p.isProgress || p.isDeleted) continue;
+    if (newest == null || p.createAt > newest.createAt) newest = p;
+  }
+  return newest?.progressLabel;
 }
 
 /// True when Kraki has started on [post] and not finished: its ⏳ reaction is

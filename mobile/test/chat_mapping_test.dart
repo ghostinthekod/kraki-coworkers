@@ -13,8 +13,10 @@ MmPost post(
   int createAt = 1000,
   String type = '',
   List<Map<String, String>> reactions = const [],
+  Map<String, dynamic> props = const {},
 }) =>
     MmPost.fromJson(postJson(id,
+        props: props,
         userId: userId,
         rootId: rootId,
         message: message,
@@ -107,6 +109,52 @@ void main() {
     test('someone else\'s hourglass does not count', () {
       final p = post('a', reactions: [reactionJson('me', 'a', kThinkingEmoji)]);
       expect(isKrakiThinkingOn(p, kraki), isFalse);
+    });
+  });
+
+  group('progress posts (P3.2-02)', () {
+    MmPost progress(String id, String text, {int createAt = 3000}) => post(id,
+        rootId: 'a',
+        userId: kraki,
+        message: text,
+        createAt: createAt,
+        props: {kProgressProp: 'a:eng-api-gateway'});
+
+    test('are recognised and give their step without ⏳ and …', () {
+      final p = progress('p', '⏳ Checking Redmine tickets…');
+      expect(p.isProgress, isTrue);
+      expect(p.progressLabel, 'Checking Redmine tickets');
+      expect(progress('p', 'Done.').progressLabel, isNull);
+      expect(post('x', message: '⏳ looks like one…').isProgress, isFalse);
+    });
+
+    test('never appear as a message or a chat preview', () {
+      final posts = [
+        post('a', message: 'Who owns billing?', createAt: 1000),
+        progress('p', '⏳ Looking up the owner…', createAt: 3000),
+      ];
+      expect(Message.threadFrom(posts, 'a', krakiId: kraki).map((m) => m.id), ['a']);
+      final chat = Chat.listFrom(posts, krakiId: kraki).single;
+      expect(chat.preview, 'Who owns billing?');
+      expect(chat.lastActivity.millisecondsSinceEpoch, 1000);
+      expect(chat.step, 'Looking up the owner');
+      expect(chat.thinking, isTrue, reason: 'a step means Kraki is working');
+    });
+
+    test('the newest progress post gives the step', () {
+      final posts = [
+        post('a', message: 'q', createAt: 1000),
+        progress('p1', '⏳ Looking up the owner…', createAt: 3000),
+        progress('p2', '⏳ Writing the answer…', createAt: 4000),
+      ];
+      expect(stepIn(posts, 'a'), 'Writing the answer');
+      expect(stepIn(posts, 'other'), isNull);
+    });
+
+    test('a chat without one stays as it was', () {
+      final chat = Chat.listFrom([post('a', message: 'q')], krakiId: kraki).single;
+      expect(chat.step, isNull);
+      expect(chat.thinking, isFalse);
     });
   });
 

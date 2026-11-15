@@ -10,7 +10,8 @@ A small Flutter app for chatting with the coworker bot `@kraki`. It's a thin Mat
 - **Live updates** come over `/api/v4/websocket`, which is authenticated with an `authentication_challenge` frame:
   - a `posted` event from Kraki shows the answer;
   - Kraki's ⏳ reaction (`hourglass_flowing_sand`) on your post shows "Thinking…";
-  - its ✅ (`white_check_mark`), or ⏳ being removed, ends it.
+  - its ✅ (`white_check_mark`), or ⏳ being removed, ends it;
+  - the connector's progress post in the thread (prop `coworker_progress`, P3.2-02) gives the step Kraki is on, "Looking for a runbook…", shown under the typing dots and in the chats list, never as a message. Edits change it; its deletion, once the answer is posted, removes it.
 
   After every (re)connect the app fetches `GET /api/v4/channels/{dm}/posts?since=<newest seen>` so nothing is missed.
 - **Deleting a chat** is done by swiping it left, long-pressing it in the list, or with ⋮ → Delete chat. After a confirmation it calls `DELETE /api/v4/posts/{root}`, which deletes the whole thread in Mattermost.
@@ -107,7 +108,7 @@ The unit tests use a fake HTTP client (`package:http/testing.dart`). They cover:
 
 - the REST client's requests: paths, query strings, JSON bodies, the `Authorization` header, and reading the `Token` header;
 - grouping DM posts into chats and threads;
-- the ⏳/✅ "thinking" state;
+- the ⏳/✅ "thinking" state, and the step from progress posts;
 - WebSocket event handling and catching up with `?since=` on reconnect;
 - sign-in, sign-out and session restore.
 

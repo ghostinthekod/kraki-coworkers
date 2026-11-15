@@ -217,6 +217,35 @@ void main() {
     });
   });
 
+  test('progress posts drive the step: created, edited, then gone with the answer', () async {
+    final s = session();
+    await s.start();
+    Map<String, dynamic> progress(String text) => postJson('prog',
+        rootId: 'a',
+        userId: kraki,
+        message: text,
+        createAt: 3000,
+        props: {kProgressProp: 'a:eng-api-gateway'});
+
+    expect(s.step('a'), isNull);
+    s.applyEvent(event('posted', 'post', progress('⏳ Looking up the owner…')));
+    expect(s.step('a'), 'Looking up the owner');
+    expect(s.chats.single.step, 'Looking up the owner');
+    expect(s.thread('a').map((m) => m.id), ['a', 'a1'], reason: 'not a message');
+
+    s.applyEvent(event('post_edited', 'post', progress('⏳ Writing the answer…')));
+    expect(s.step('a'), 'Writing the answer');
+
+    // The connector posts the answer, then deletes the progress post.
+    s.applyEvent(event('posted', 'post',
+        postJson('ans', rootId: 'a', userId: kraki, message: 'team-eng-billing', createAt: 5000)));
+    s.applyEvent(event('post_deleted', 'post', progress('⏳ Writing the answer…')));
+    expect(s.step('a'), isNull);
+    expect(s.chats.single.step, isNull);
+    expect(s.chats.single.preview, 'team-eng-billing');
+    expect(s.thread('a').last.id, 'ans');
+  });
+
   test('deleted posts drop out', () async {
     final s = session();
     await s.start();

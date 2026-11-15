@@ -234,10 +234,24 @@ class _ChatTile extends StatelessWidget {
                           ? Row(children: [
                               TypingDots(size: 5, color: colors.primary),
                               const SizedBox(width: 8),
-                              Text('Kraki is thinking',
-                                  style: TextStyle(
-                                      color: colors.primary,
-                                      fontWeight: FontWeight.w500)),
+                              Expanded(
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 250),
+                                  layoutBuilder: (current, previous) => Stack(
+                                      alignment: Alignment.centerLeft,
+                                      children: [...previous, ?current]),
+                                  child: Text(
+                                      chat.step == null
+                                          ? 'Kraki is thinking'
+                                          : '${chat.step}…',
+                                      key: ValueKey(chat.step),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: colors.primary,
+                                          fontWeight: FontWeight.w500)),
+                                ),
+                              ),
                             ])
                           : Text(
                               '${chat.lastFromKraki ? '' : 'You: '}${plainPreview(chat.preview)}',

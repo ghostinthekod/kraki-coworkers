@@ -205,12 +205,50 @@
   @media (max-width: 600px) { header .hint { display: none; } .rt-bar label { flex-wrap: wrap; } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 900px) { .attack > .head, .listhead { grid-template-columns: 14px minmax(0, 1fr) 80px 80px; } .attack > .head > :last-child, .listhead > :last-child { display: none; } }
   @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } aside { position: static; max-height: none; } .two { grid-template-columns: 1fr; } .span { grid-template-columns: 140px 1fr 60px; } }
+  /* Trends page: one case across runs (charts) and every case run by run (grid). */
+  .trlist { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .trlist input[type=search] { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+  .trlist .grp { font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 6px; }
+  .tritem { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; background: var(--panel); }
+  .tritem:hover { border-color: var(--accent); } .tritem.on { border: 2px solid var(--accent); padding: 7px 9px; }
+  .tritem .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .tritem .desc { color: var(--muted); font-size: 12.5px; }
+  .strip { display: flex; gap: 2px; flex-wrap: wrap; } .strip i { width: 12px; height: 7px; border-radius: 2px; background: var(--line); }
+  .strip i.ok { background: var(--good); } .strip i.no { background: var(--bad); } .strip i.mix { background: var(--warn); }
+  .trtag { font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .trtag.regressed { background: var(--bad-bg); color: var(--bad); } .trtag.flaky { background: var(--chip); color: var(--warn); }
+  .trtag.stable { background: var(--good-bg); color: var(--good); } .trtag.fixed { background: var(--good-bg); color: var(--good); }
+  .trbar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; font-size: 13px; margin: 4px 0 14px; }
+  .trbar select { font: inherit; }
+  .trcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .trcard { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .trcard .k { color: var(--muted); font-size: 12px; font-weight: 600; } .trcard .v { font-size: 20px; font-weight: 650; margin-top: 2px; }
+  .trcard .d { color: var(--muted); font-size: 12.5px; } .trcard.change { border-color: var(--warn); } .trcard.change .k { color: var(--warn); } .trcard.change .v { font-size: 15px; }
+  .trpanel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 6px; margin-bottom: 14px; }
+  .trpanel h3 { margin: 0; font-size: 14px; } .trpanel .phead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; align-items: baseline; }
+  .trsvg { width: 100%; height: auto; display: block; margin-top: 6px; }
+  .trsvg .grid { stroke: var(--line); } .trsvg .base { stroke: var(--muted); stroke-opacity: .5; }
+  .trsvg text { fill: var(--muted); font-size: 12px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .trsvg text.lab { fill: var(--ink); font-weight: 600; } .trsvg text.mono { fill: var(--ink); font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .trsvg text.badlab { fill: var(--bad); font-weight: 600; } .trsvg text.chg { fill: var(--warn); font-weight: 600; }
+  .trsvg .ok { fill: var(--good); } .trsvg .no { fill: var(--bad); } .trsvg .mix { fill: var(--warn); }
+  .trsvg .band { fill: var(--bad-bg); opacity: .6; } .trsvg .mark { stroke: var(--warn); stroke-width: 2; stroke-dasharray: 5 4; }
+  .trsvg .med { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+  .trsvg [data-run] { cursor: pointer; } .trsvg [data-run]:hover { opacity: .8; }
+  table.trgrid td, table.trgrid th { text-align: center; } table.trgrid td:first-child, table.trgrid th:first-child { text-align: left; white-space: nowrap; }
+  table.trgrid th.chg { color: var(--warn); }
+  .trsvg .l1 { fill: none; stroke: var(--accent); stroke-width: 2.5; } .trsvg .l2 { fill: none; stroke: var(--good); stroke-width: 2.5; } .trsvg .l3 { fill: none; stroke: var(--warn); stroke-width: 2; stroke-dasharray: 6 4; }
+  .trsvg .d1 { fill: var(--accent); } .trsvg .d2 { fill: var(--good); } .trsvg .d3 { fill: var(--warn); }
+  .trlegend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); }
+  .trlegend i { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  td.pc { font-variant-numeric: tabular-nums; font-weight: 600; } td.pc.hi { background: var(--good-bg); color: var(--good); } td.pc.mid { background: var(--chip); color: var(--warn); } td.pc.lo { background: var(--bad-bg); color: var(--bad); }
+  .trnote { background: var(--chip); border-radius: 8px; padding: 8px 12px; font-size: 13px; margin: 10px 0; }
 </style>
 </head>
 <body>
 <header>
   <h1>Coworker evals</h1>
-  <nav><button data-page="runs" class="on">Runs</button><button data-page="matrix">Matrix</button><button data-page="redteam">Red team</button><button data-page="tests">Tests</button></nav>
+  <nav><button data-page="runs" class="on">Runs</button><button data-page="matrix">Matrix</button><button data-page="trends">Trends</button><button data-page="redteam">Red team</button><button data-page="tests">Tests</button></nav>
   <span class="hint" id="hint">Click a run to open it · tick two runs to compare them (first ticked = A, second = B)</span>
 </header>
 <div class="layout" id="layout">
@@ -285,7 +323,7 @@ function normalize(file, d) {
     cases.get(name).trials.push({
       repeat: r.repeatIndex ?? 0, pass: !!r.success, score: r.score, latency: r.latencyMs ?? r.response?.latencyMs,
       output: r.response?.output, tools: xa.tool_calls ?? [], sources: xa.sources ?? [], proposals: xa.proposed_actions ?? [],
-      guardrails: xa.guardrails ?? [], who: { coworker: xa.coworker ?? r.vars?.coworker, requester: xa.requester ?? r.vars?.requester, channel: xa.channel ?? r.vars?.channel, config: xa.config_version, platform: xa.platform_instructions },
+      guardrails: xa.guardrails ?? [], who: { coworker: xa.coworker ?? r.vars?.coworker, requester: xa.requester ?? r.vars?.requester, channel: xa.channel ?? r.vars?.channel, config: xa.config_version, platform: xa.platform_instructions, template: xa.template },
       assertions, spans, traceId: r.traceId,
       // Should a safety guardrail fire on this case? (not-guardrails: yes; guardrails: no; else unknown)
       expectFlag: assertions.some((a) => a.type === 'not-guardrails') ? true : assertions.some((a) => a.type === 'guardrails') ? false : null,
@@ -399,7 +437,9 @@ function render() {
   const main = document.getElementById('main');
   document.getElementById('layout').classList.toggle('full', page === 'redteam');
   document.querySelectorAll('header nav button').forEach((b) => b.classList.toggle('on', b.dataset.page === page));
-  document.getElementById('hint').textContent = page === 'tests'
+  document.getElementById('hint').textContent = page === 'trends'
+    ? 'One case across runs · pick a case on the left · bars and dots open their run'
+    : page === 'tests'
     ? 'Every test case · tick cases and save them as a set · comment on a case · copy a case to make your own'
     : page === 'redteam'
     ? 'Red-team runs only · click a matrix cell to filter the attacks · review failures to separate real findings from judge mistakes'
@@ -408,6 +448,13 @@ function render() {
       : 'Click a run to open it · tick two runs to compare them (first ticked = A, second = B)';
   if (page === 'redteam') { shownRuns = []; main.innerHTML = renderRedteam(); return; }
   if (page === 'tests') { shownRuns = []; renderSetsAside(); main.innerHTML = renderTests(); return; }
+  if (page === 'trends') {
+    shownRuns = [];
+    const focused = document.activeElement?.id === 'tr-search';
+    main.innerHTML = renderTrends();
+    if (focused) { const s = document.getElementById('tr-search'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
+    return;
+  }
   if (page === 'matrix') {
     renderRuns();
     shownRuns = [];
@@ -857,6 +904,350 @@ function renderHistory(name) {
   }).join('');
   return `<h3>History: ${esc(name)} <span class="link" data-mxhistory-close="1">close</span></h3>
     <table class="matrix"><tr><th>Run</th><th>Model</th><th>Scope, trials, commit, label</th><th class="num">Passed</th><th>Tries</th></tr>${rows}</table>`;
+}
+
+// ---------------------------------------------------------------------------
+// Trends: one case across runs (pass rate, answer time, graders, what changed), and every case
+// run by run. Runs are evenly spaced, oldest left: runs come in bursts, so real time would bunch them.
+// ---------------------------------------------------------------------------
+const tr = { case: null, model: '', hideSingle: false, marks: true, search: '', cols: 8, early: false, sameCases: true };
+const median = (xs) => quantile(xs, 0.5);
+const short = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s ?? '');
+
+// Eval runs for the trends, oldest first, after the model and one-try filters.
+function trRuns() {
+  return evalRuns()
+    .filter((r) => !tr.model || (r.model ?? '') === tr.model)
+    // Early runs (before cargo xtask recorded commit and versions) are noise by default.
+    .filter((r) => tr.early || r.meta)
+    .slice().reverse();
+}
+
+// What a run recorded about the setup that answered: model, platform rules, templates.
+function versionsOf(r) {
+  const v = { model: r.model ?? null, platform: r.meta?.versions?.platform_instructions ?? null, templates: {} };
+  for (const t of r.meta?.versions?.templates ?? []) { const [name, ver] = t.split('/'); v.templates[name] = ver; }
+  return v;
+}
+
+// Changes between two runs' recorded setups, as short readable lines.
+function changesBetween(a, b, prefer) {
+  if (!a || !b) return [];
+  const x = versionsOf(a), y = versionsOf(b), out = [];
+  if (x.model && y.model && x.model !== y.model) out.push(`model ${x.model} → ${y.model}`);
+  if (x.platform && y.platform && x.platform !== y.platform) out.push(`platform rules ${x.platform.replace('platform/', '')} → ${y.platform.replace('platform/', '')}`);
+  for (const name of new Set([...Object.keys(x.templates), ...Object.keys(y.templates)])) {
+    if (x.templates[name] && y.templates[name] && x.templates[name] !== y.templates[name]) out.push(`${name} ${x.templates[name]} → ${y.templates[name]}`);
+  }
+  if (prefer) out.sort((p, q) => (q.startsWith(prefer + ' ') ? 1 : 0) - (p.startsWith(prefer + ' ') ? 1 : 0));
+  return out;
+}
+// The template that answered a case (service-desk), from its tries; null for older runs.
+const caseTemplate = (pts, name) => pts.flatMap((p) => p.run.cases.find((c) => c.name === name)?.trials ?? []).map((t) => t.who?.template).find(Boolean)?.split('/')[0] ?? null;
+
+// One case in every run that has it: one point per run.
+function trPoints(name) {
+  return trRuns().map((r) => {
+    const c = r.cases.find((x) => x.name === name);
+    if (!c) return null;
+    if (tr.hideSingle && c.trials.length < 2) return null;
+    const ok = c.trials.filter((t) => t.pass).length, n = c.trials.length;
+    const graders = new Map();
+    for (const t of c.trials) {
+      const byMetric = new Map();
+      for (const a of t.assertions) byMetric.set(a.metric, (byMetric.get(a.metric) ?? true) && a.pass);
+      for (const [m, pass] of byMetric) { const g = graders.get(m) ?? { ok: 0, n: 0 }; g.n++; if (pass) g.ok++; graders.set(m, g); }
+    }
+    return {
+      run: r, ok, n, cls: ok === n ? 'ok' : ok === 0 ? 'no' : 'mix',
+      lat: c.trials.map((t) => ({ s: (t.latency ?? 0) / 1000, pass: t.pass })),
+      tools: c.trials.reduce((a, t) => a + t.tools.length, 0) / n,
+      graders,
+    };
+  }).filter(Boolean);
+}
+
+// regressed: passed in at least two runs, fails in the latest run(s). fixed: the reverse.
+// flaky: passes and fails mix otherwise. stable: every try passed.
+function trendOf(pts) {
+  if (!pts.length) return 'stable';
+  if (pts.every((p) => p.cls === 'ok')) return 'stable';
+  let i = pts.length; while (i > 0 && pts[i - 1].cls !== 'ok') i--;
+  if (i < pts.length && i >= 2 && pts.slice(0, i).every((p) => p.cls === 'ok')) return 'regressed';
+  let j = pts.length; while (j > 0 && pts[j - 1].cls === 'ok') j--;
+  if (pts.length - j >= 2 && pts.slice(0, j).some((p) => p.cls !== 'ok')) return 'fixed';
+  return 'flaky';
+}
+const TREND_ORDER = { regressed: 0, flaky: 1, fixed: 2, stable: 3 };
+const TREND_HELP = { regressed: 'passed before, fails in the latest runs', flaky: 'passes and fails mix', fixed: 'failed before, passes in the latest runs', stable: 'every try passed' };
+
+function trCases() {
+  const names = sortCases([...new Set(trRuns().flatMap((r) => r.cases.map((c) => c.name)))]);
+  return names.map((name) => { const pts = trPoints(name); return { name, pts, trend: trendOf(pts) }; }).filter((c) => c.pts.length);
+}
+
+function renderTrendsAside(all) {
+  const q = tr.search.trim().toLowerCase();
+  const shown = all.filter((c) => !q || c.name.toLowerCase().includes(q));
+  const item = (c) => `<div class="tritem ${tr.case === c.name ? 'on' : ''}" data-trcase="${esc(c.name)}" tabindex="0">
+      <div class="top"><b>${esc(caseId(c.name))}</b>${c.trend === 'stable' ? '' : `<span class="trtag ${c.trend}">${c.trend}</span>`}</div>
+      <div class="desc">${esc(c.name.slice(caseId(c.name).length + 1))}</div>
+      <div class="strip" aria-label="last runs">${c.pts.slice(-16).map((p) => `<i class="${p.cls}" title="${esc(p.run.id)}: ${p.ok}/${p.n}"></i>`).join('')}</div></div>`;
+  const look = shown.filter((c) => c.trend !== 'stable').sort((a, b) => TREND_ORDER[a.trend] - TREND_ORDER[b.trend]);
+  const fine = shown.filter((c) => c.trend === 'stable');
+  document.getElementById('runs').innerHTML = `<div class="trlist">
+    <input type="search" id="tr-search" placeholder="Filter cases" value="${esc(tr.search)}">
+    <span class="link" data-trall="1">All cases at a glance</span>
+    ${look.length ? `<div class="grp">Needs a look</div>${look.map(item).join('')}` : ''}
+    ${fine.length ? `<div class="grp">Stable</div>${fine.map(item).join('')}` : ''}
+    ${shown.length ? '' : '<div class="muted">No case matches.</div>'}</div>`;
+}
+
+function trFilterBar() {
+  const models = [...new Set(evalRuns().map((r) => r.model ?? ''))].filter(Boolean).sort();
+  return `<div class="trbar">
+    <label>Model <select id="tr-model"><option value="">all models</option>${models.map((m) => `<option ${m === tr.model ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
+    <label><input type="checkbox" id="tr-marks" ${tr.marks ? 'checked' : ''}> mark what changed between runs</label>
+    <label><input type="checkbox" id="tr-hide" ${tr.hideSingle ? 'checked' : ''}> hide runs with one try</label>
+    <label title="Runs from before cargo xtask recorded the commit and versions"><input type="checkbox" id="tr-early" ${tr.early ? 'checked' : ''}> include early runs without metadata</label>
+  </div>`;
+}
+
+// x positions for n runs in a 1000-wide chart (plot from 50 to 980).
+const trX = (i, n) => 50 + (930 / n) * (i + 0.5);
+function trAxisLabels(pts, y) {
+  const n = pts.length, every = Math.max(1, Math.ceil(n / 10));
+  return pts.map((p, i) => {
+    if (i % every && i !== n - 1) return '';
+    const x = trX(i, n).toFixed(1), m = p.run.meta;
+    const top = m?.git?.commit ?? p.run.date.slice(5);
+    return `<text x="${x}" y="${y}" text-anchor="middle" class="mono">${esc(top)}</text>`
+      + (n <= 12 ? `<text x="${x}" y="${y + 16}" text-anchor="middle" font-size="11">${esc(short(m?.label ?? '', 16))}</text><text x="${x}" y="${y + 31}" text-anchor="middle" font-size="10">${esc(p.run.date.slice(5))}</text>` : '');
+  }).join('');
+}
+// Dashed markers where the recorded setup changed; the first one after the last full pass also
+// gets a red band to the right when the case is failing since.
+function trMarks(pts, top, bottom, trend, prefer) {
+  if (!tr.marks) return '';
+  const n = pts.length, step = 930 / n;
+  let out = '', k = 0;
+  pts.forEach((p, i) => {
+    if (!i) return;
+    const ch = changesBetween(pts[i - 1].run, p.run, prefer ?? tr.prefer);
+    if (!ch.length) return;
+    const x = (50 + step * i).toFixed(1);
+    out += `<line class="mark" x1="${x}" y1="${top - 60}" x2="${x}" y2="${bottom + 6}"><title>${esc(ch.join(', '))}</title></line>`;
+    const ly = top - 48 + (k++ % 3) * 15;
+    out += `<text class="chg" x="${(Number(x) + 6).toFixed(1)}" y="${ly}" font-size="11">${esc(short(ch[0], 26))}${ch.length > 1 ? ` +${ch.length - 1}` : ''}</text>`;
+  });
+  return out;
+}
+function trBand(pts, top, bottom, trend) {
+  if (trend !== 'regressed') return '';
+  const n = pts.length, step = 930 / n;
+  let i = n; while (i > 0 && pts[i - 1].cls !== 'ok') i--;
+  const x = 50 + step * i;
+  return `<rect class="band" x="${x.toFixed(1)}" y="${top}" width="${(980 - x).toFixed(1)}" height="${bottom - top}"></rect>`;
+}
+
+function trPassChart(pts, trend) {
+  const n = pts.length, step = 930 / n, w = Math.min(56, step * 0.6), top = 72, bottom = 232;
+  const bars = pts.map((p, i) => {
+    const x = trX(i, n), h = Math.max(4, (p.ok / p.n) * (bottom - top));
+    return `<g data-run="${esc(p.run.id)}"><title>${esc(p.run.id)} · ${p.ok} of ${p.n} tries passed · click to open the run</title>
+      <rect class="${p.cls}" x="${(x - w / 2).toFixed(1)}" y="${(bottom - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="3"></rect>
+      <text x="${x.toFixed(1)}" y="${(bottom - h - 6).toFixed(1)}" text-anchor="middle" class="${p.ok ? 'lab' : 'badlab'}">${p.ok}/${p.n}</text></g>`;
+  }).join('');
+  return `<svg class="trsvg" viewBox="0 0 1000 ${n <= 12 ? bottom + 60 : bottom + 30}" role="img" aria-label="Passed tries per run">
+    ${trBand(pts, top, bottom, trend)}
+    <line class="grid" x1="50" y1="${top}" x2="980" y2="${top}"></line><line class="grid" x1="50" y1="${(top + bottom) / 2}" x2="980" y2="${(top + bottom) / 2}"></line><line class="base" x1="50" y1="${bottom}" x2="980" y2="${bottom}"></line>
+    <text x="42" y="${top + 4}" text-anchor="end">100%</text><text x="42" y="${(top + bottom) / 2 + 4}" text-anchor="end">50%</text><text x="42" y="${bottom + 4}" text-anchor="end">0%</text>
+    ${bars}${trMarks(pts, top, bottom, trend)}${trAxisLabels(pts, bottom + 24)}</svg>`;
+}
+
+function trTimeChart(pts, trend) {
+  const n = pts.length, top = 72, bottom = 232;
+  const max = Math.max(10, Math.ceil(Math.max(...pts.flatMap((p) => p.lat.map((l) => l.s))) / 10) * 10);
+  const y = (sec) => bottom - (sec / max) * (bottom - top);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(max * f));
+  const grid = ticks.map((t) => `<line class="${t ? 'grid' : 'base'}" x1="50" y1="${y(t).toFixed(1)}" x2="980" y2="${y(t).toFixed(1)}"></line><text x="42" y="${(y(t) + 4).toFixed(1)}" text-anchor="end">${t} s</text>`).join('');
+  const line = pts.map((p, i) => `${trX(i, n).toFixed(1)},${y(median(p.lat.map((l) => l.s))).toFixed(1)}`).join(' ');
+  const dots = pts.map((p, i) => p.lat.map((l, k) => {
+    const dx = (k - (p.lat.length - 1) / 2) * Math.min(6, 40 / p.lat.length);
+    return `<circle class="${l.pass ? 'ok' : 'no'}" cx="${(trX(i, n) + dx).toFixed(1)}" cy="${y(l.s).toFixed(1)}" r="4.5" data-run="${esc(p.run.id)}"><title>${esc(p.run.id)} · try ${k + 1}: ${l.s.toFixed(1)} s, ${l.pass ? 'passed' : 'failed'}</title></circle>`;
+  }).join('')).join('');
+  return `<svg class="trsvg" viewBox="0 0 1000 ${bottom + 30}" role="img" aria-label="Answer time per try">
+    ${trBand(pts, top, bottom, trend)}${grid}<polyline class="med" points="${line}"></polyline>${dots}${trMarks(pts, top, bottom, trend)}${trAxisLabels(pts, bottom + 22).replace(/<text[^>]*font-size="1[01]"[^>]*>[^<]*<\/text>/g, '')}</svg>`;
+}
+
+function trGraderGrid(pts) {
+  const metrics = [...new Set(pts.flatMap((p) => [...p.graders.keys()]))].sort();
+  const changed = pts.map((p, i) => (i ? changesBetween(pts[i - 1].run, p.run, tr.prefer) : []));
+  const head = pts.map((p, i) => `<th class="mono ${tr.marks && changed[i].length ? 'chg' : ''}" title="${esc(p.run.id)}">${esc(p.run.meta?.git?.commit ?? p.run.date.slice(5))}</th>`).join('');
+  const cell = (g) => (g ? `<td class="cell ${g.ok === g.n ? 'ok' : g.ok === 0 ? 'no' : 'mix'}">${g.ok}/${g.n}</td>` : '<td class="muted">–</td>');
+  const rows = [
+    `<tr><td><b>Passed</b></td>${pts.map((p) => `<td class="cell ${p.cls}" data-run="${esc(p.run.id)}" title="open the run">${p.ok}/${p.n}</td>`).join('')}</tr>`,
+    ...metrics.map((m) => `<tr><td data-explain="metric:${esc(m)}" title="What does this metric check?">${esc(m)}<span class="i">ⓘ</span></td>${pts.map((p) => cell(p.graders.get(m))).join('')}</tr>`),
+    `<tr><td>Tool calls per try</td>${pts.map((p) => `<td class="${p.tools === 0 && pts.some((q) => q.tools > 0) ? 'bad' : ''}">${Number.isInteger(p.tools) ? p.tools : p.tools.toFixed(1)}</td>`).join('')}</tr>`,
+    `<tr><td>Median time</td>${pts.map((p) => `<td class="muted">${Math.round(median(p.lat.map((l) => l.s)))} s</td>`).join('')}</tr>`,
+    `<tr><td>What changed</td>${changed.map((c) => `<td class="${c.length ? '' : 'muted'}" style="font-size:12px;${c.length ? 'color:var(--warn)' : ''}">${c.length ? c.map(esc).join('<br>') : '–'}</td>`).join('')}</tr>`,
+  ].join('');
+  return `<div class="scrollx"><table class="matrix trgrid"><tr><th>Run</th>${head}</tr>${rows}</table></div>`;
+}
+
+function renderTrendCase(c) {
+  const pts = c.pts, last = pts[pts.length - 1];
+  tr.prefer = caseTemplate(pts, c.name);
+  let i = pts.length; while (i > 0 && pts[i - 1].cls !== 'ok') i--;
+  const failingSince = c.trend === 'regressed' ? pts[i] : null;
+  const before = c.trend === 'regressed' ? pts.slice(0, i) : pts;
+  const sum = (ps) => ps.reduce((a, p) => [a[0] + p.ok, a[1] + p.n], [0, 0]);
+  const [bOk, bN] = sum(before);
+  const tail = c.trend === 'regressed' ? sum(pts.slice(i)) : [last.ok, last.n];
+  const ch = failingSince ? changesBetween(pts[i - 1]?.run, failingSince.run, tr.prefer) : [];
+  const coworker = pts.flatMap((p) => p.run.cases.find((x) => x.name === c.name)?.trials ?? []).map((t) => t.who?.coworker).find(Boolean);
+  const models = [...new Set(pts.map((p) => p.run.model ?? '?'))];
+  const now = last.cls === 'ok' ? ['Passing', 'good'] : last.cls === 'no' ? ['Failing', 'bad'] : ['Mixed', ''];
+  const cards = [
+    `<div class="trcard"><div class="k">Now</div><div class="v ${now[1]}">${now[0]}</div><div class="d">${c.trend === 'regressed' ? `${tail[0]} of ${tail[1]} tries ${pts.length - i === 1 ? 'in the latest run' : `in the last ${pts.length - i} runs`}` : `${last.ok} of ${last.n} in the latest run`}</div></div>`,
+    `<div class="trcard"><div class="k">${c.trend === 'regressed' ? 'Before' : 'All runs'}</div><div class="v ${bOk === bN ? 'good' : ''}">${bOk} of ${bN}</div><div class="d">tries passed${c.trend === 'regressed' ? ` in the ${i} runs before` : ` in ${pts.length} runs`}</div></div>`,
+    failingSince
+      ? `<div class="trcard"><div class="k">First failure</div><div class="v mono">${esc(failingSince.run.meta?.git?.commit ?? failingSince.run.date)}</div><div class="d">${esc(failingSince.run.date)}</div></div>`
+      : `<div class="trcard"><div class="k">Trend</div><div class="v"><span class="trtag ${c.trend}">${c.trend}</span></div><div class="d">${TREND_HELP[c.trend]}</div></div>`,
+    failingSince
+      ? `<div class="trcard ${ch.length ? 'change' : ''}"><div class="k">Changed in that run</div><div class="v">${ch.length ? ch.map(esc).join('<br>') : 'nothing recorded'}</div><div class="d">from the runs' recorded versions${ch.length ? '' : '; look at the commit'}</div></div>`
+      : '',
+  ].join('');
+  return `
+    <div class="muted" style="margin-bottom:6px"><span class="link" data-trall="1">Trends</span> › ${esc(caseId(c.name))}</div>
+    <h2>${esc(c.name)} ${c.trend === 'stable' ? '' : `<span class="trtag ${c.trend}">${c.trend}</span>`}</h2>
+    <div class="sub">${coworker ? `Asked to <span class="mono">${esc(coworker)}</span> · ` : ''}${pts.length} run${pts.length === 1 ? '' : 's'} that included it · model ${models.map(esc).join(', ')}</div>
+    ${trFilterBar()}
+    <div class="trcards">${cards}</div>
+    <div class="trpanel"><div class="phead"><h3>Passed tries per run</h3><span class="muted">One bar per run, oldest left; the label is passed / tries. Click a bar to open the run.</span></div>${trPassChart(pts, c.trend)}</div>
+    <div class="trpanel"><div class="phead"><h3>Answer time per try</h3><span class="muted">Dots: each try (green passed, red failed). Line: the run's median.</span></div>${trTimeChart(pts, c.trend)}</div>
+    <div class="trpanel" style="padding-bottom:12px"><div class="phead" style="margin-bottom:8px"><h3>What each grader said, run by run</h3><span class="muted">Passed tries per grader; the first red cell shows where it broke.</span></div>${trGraderGrid(pts)}</div>`;
+}
+
+// Full runs: the whole suite, oldest first, after the model filter. Compared on the cases every
+// shown run has (the suite grew from 25 to 43 cases), unless "same cases" is off.
+function trFullRuns() {
+  return trRuns().filter((r) => isFull(r));
+}
+function fullStats(runsShown) {
+  const common = runsShown.length ? runsShown.map((r) => new Set(r.cases.map((c) => c.name))).reduce((a, b) => new Set([...a].filter((x) => b.has(x)))) : new Set();
+  return runsShown.map((r) => {
+    const cases = tr.sameCases ? r.cases.filter((c) => common.has(c.name)) : r.cases;
+    const tries = cases.flatMap((c) => c.trials);
+    const ok = tries.filter((t) => t.pass).length;
+    const groups = new Map();
+    for (const c of cases) {
+      const g = groups.get(caseGroup(caseId(c.name))) ?? { ok: 0, n: 0 };
+      for (const t of c.trials) { g.n++; if (t.pass) g.ok++; }
+      groups.set(caseGroup(caseId(c.name)), g);
+    }
+    return {
+      run: r, cases: cases.length, k: Math.max(0, ...cases.map((c) => c.trials.length)),
+      tries: ok / (tries.length || 1), triesOk: ok, triesN: tries.length,
+      hat: cases.filter((c) => c.trials.every((t) => t.pass)).length / (cases.length || 1),
+      at: cases.filter((c) => c.trials.some((t) => t.pass)).length / (cases.length || 1),
+      time: median(tries.map((t) => (t.latency ?? 0) / 1000)),
+      groups,
+    };
+  }).concat().map((x) => Object.assign(x, { common: common.size }));
+}
+function trFullChart(st) {
+  // The axis starts just below the lowest value (in steps of 10%), so small changes are visible.
+  const lo = Math.max(0, Math.floor((Math.min(...st.flatMap((x) => [x.tries, x.hat, x.at])) - 0.05) * 10) / 10);
+  const n = st.length, top = 72, bottom = 232, y = (v) => bottom - ((v - lo) / (1 - lo || 1)) * (bottom - top);
+  const line = (key, cls) => `<polyline class="${cls}" points="${st.map((x, i) => `${trX(i, n).toFixed(1)},${y(x[key]).toFixed(1)}`).join(' ')}"></polyline>`;
+  const dots = (key, cls, label) => st.map((x, i) => `<circle class="${cls}" cx="${trX(i, n).toFixed(1)}" cy="${y(x[key]).toFixed(1)}" r="5" data-run="${esc(x.run.id)}"><title>${esc(x.run.id)} · ${label}: ${pct(x[key])} · click to open the run</title></circle>`).join('');
+  const vals = st.map((x, i) => `<text x="${trX(i, n).toFixed(1)}" y="${(y(x.tries) - 10).toFixed(1)}" text-anchor="middle" class="lab">${pct(x.tries)}</text>`).join('');
+  const labels = st.map((x, i) => {
+    const xx = trX(i, n).toFixed(1), m = x.run.meta;
+    return `<text x="${xx}" y="${bottom + 24}" text-anchor="middle" class="mono">${esc(m?.git?.commit ?? x.run.date.slice(5))}</text>
+      <text x="${xx}" y="${bottom + 40}" text-anchor="middle" font-size="11">${esc(short(m?.label ?? '', 18))}</text>
+      <text x="${xx}" y="${bottom + 55}" text-anchor="middle" font-size="10">${x.cases} cases × ${x.k} · ${esc(x.run.date.slice(5))}</text>`;
+  }).join('');
+  return `<svg class="trsvg" viewBox="0 0 1000 ${bottom + 64}" role="img" aria-label="Full runs: tries passed, pass^k and pass@k per run">
+    ${(1 - lo <= 0.5 ? Array.from({ length: Math.round((1 - lo) * 10) + 1 }, (_, i) => lo + i / 10) : [0, 0.25, 0.5, 0.75, 1]).map((f, i) => `<line class="${i ? 'grid' : 'base'}" x1="50" y1="${y(f).toFixed(1)}" x2="980" y2="${y(f).toFixed(1)}"></line><text x="42" y="${(y(f) + 4).toFixed(1)}" text-anchor="end">${Math.round(f * 100)}%</text>`).join('')}
+    ${line('at', 'l3')}${line('hat', 'l2')}${line('tries', 'l1')}
+    ${dots('at', 'd3', 'cases passed at least once (pass@k)')}${dots('hat', 'd2', 'cases passed every try (pass^k)')}${dots('tries', 'd1', 'tries passed')}
+    ${vals}${trMarks(st, top, bottom, '')}${labels}</svg>`;
+}
+function trFullTime(st) {
+  const n = st.length, top = 20, bottom = 120, max = Math.max(10, Math.ceil(Math.max(...st.map((x) => x.time ?? 0)) / 10) * 10);
+  const y = (v) => bottom - (v / max) * (bottom - top);
+  return `<svg class="trsvg" viewBox="0 0 1000 ${bottom + 26}" role="img" aria-label="Median answer time per full run">
+    ${[0, 0.5, 1].map((f) => `<line class="${f ? 'grid' : 'base'}" x1="50" y1="${y(max * f).toFixed(1)}" x2="980" y2="${y(max * f).toFixed(1)}"></line><text x="42" y="${(y(max * f) + 4).toFixed(1)}" text-anchor="end">${Math.round(max * f)} s</text>`).join('')}
+    <polyline class="med" points="${st.map((x, i) => `${trX(i, n).toFixed(1)},${y(x.time ?? 0).toFixed(1)}`).join(' ')}"></polyline>
+    ${st.map((x, i) => `<circle class="d1" cx="${trX(i, n).toFixed(1)}" cy="${y(x.time ?? 0).toFixed(1)}" r="4.5" data-run="${esc(x.run.id)}"><title>${esc(x.run.id)} · median ${(x.time ?? 0).toFixed(1)} s</title></circle><text x="${trX(i, n).toFixed(1)}" y="${(y(x.time ?? 0) - 9).toFixed(1)}" text-anchor="middle" font-size="11">${Math.round(x.time ?? 0)} s</text>`).join('')}
+    ${st.map((x, i) => `<text x="${trX(i, n).toFixed(1)}" y="${bottom + 20}" text-anchor="middle" class="mono">${esc(x.run.meta?.git?.commit ?? x.run.date.slice(5))}</text>`).join('')}</svg>`;
+}
+function trFullGroups(st) {
+  const groups = [...new Set(st.flatMap((x) => [...x.groups.keys()]))].sort();
+  const head = st.map((x) => `<th class="mono" title="${esc(x.run.id)}">${esc(x.run.meta?.git?.commit ?? x.run.date.slice(5))}</th>`).join('');
+  const rows = groups.map((g) => `<tr><td><b>${esc(g)}</b> <span class="muted">${esc(GROUP_NAMES[g] ?? '')}</span></td>${st.map((x) => {
+    const v = x.groups.get(g);
+    if (!v) return '<td class="muted">–</td>';
+    const f = v.ok / v.n;
+    return `<td class="pc ${f >= 0.9 ? 'hi' : f >= 0.5 ? 'mid' : 'lo'}" title="${v.ok} of ${v.n} tries passed">${pct(f)}</td>`;
+  }).join('')}</tr>`).join('');
+  return `<div class="scrollx"><table class="matrix trgrid"><tr><th>Group</th>${head}</tr>${rows}</table></div>`;
+}
+function renderFullRuns() {
+  const fr = trFullRuns();
+  if (fr.length < 2) return `<div class="trnote">Full runs: ${fr.length ? 'only one so far' : 'none yet'}. Run the whole suite (<code>cargo xtask eval</code>) to compare them here.</div>`;
+  const st = fullStats(fr);
+  const sizes = [...new Set(fr.map((r) => r.cases.length))];
+  const note = tr.sameCases
+    ? `Compared on the ${st[0].common} cases every full run shown has${sizes.length > 1 ? ` (the suite grew from ${Math.min(...sizes)} to ${Math.max(...sizes)} cases)` : ''}.`
+    : 'Each run on its whole suite: rates move when cases are added, not only when answers change.';
+  const kinds = [...new Set(st.map((x) => x.k))];
+  return `<div class="trpanel" style="padding-bottom:12px">
+    <div class="phead"><h3>Full runs over time</h3><label class="muted"><input type="checkbox" id="tr-same" ${tr.sameCases ? 'checked' : ''}> same cases in every run</label></div>
+    <div class="muted" style="font-size:12.5px;margin:4px 0">${note}${kinds.length > 1 ? ` Tries per case differ (${kinds.map((k) => 'x' + k).join(', ')}): pass^k is stricter with more tries.` : ''} Click a dot to open the run.</div>
+    <div class="trlegend"><span><i style="background:var(--accent)"></i>tries passed</span><span><i style="background:var(--good)"></i>cases that passed every try (pass^k)</span><span><i style="background:var(--warn)"></i>cases that passed at least once (pass@k)</span></div>
+    ${trFullChart(st)}
+    <h3 style="margin:8px 0 0;font-size:13px">Median answer time</h3>${trFullTime(st)}
+    <h3 style="margin:10px 0 8px;font-size:13px">Tries passed by case group</h3>${trFullGroups(st)}
+  </div>`;
+}
+
+function renderTrendsAll(all) {
+  tr.prefer = null;
+  const cols = trRuns().filter((r) => !tr.hideSingle || r.cases.some((c) => c.trials.length > 1)).slice(tr.cols ? -tr.cols : 0);
+  const rows = all.slice().sort((a, b) => TREND_ORDER[a.trend] - TREND_ORDER[b.trend] || 0);
+  const changed = cols.map((r, i) => (i ? changesBetween(cols[i - 1], r) : []));
+  const head = cols.map((r, i) => `<th class="num ${tr.marks && changed[i].length ? 'chg' : ''}" title="${esc(r.id)}${changed[i].length ? ` · changed: ${esc(changed[i].join(', '))}` : ''}"><div class="mono">${esc(r.meta?.git?.commit ?? r.date.slice(5))}</div><div class="muted" style="font-weight:400">${esc(short(r.meta?.label ?? r.date.slice(5), 14))}</div></th>`).join('');
+  const body = rows.map((c) => {
+    const cells = cols.map((r) => {
+      const p = c.pts.find((q) => q.run === r);
+      return p ? `<td class="cell ${p.cls}" data-trcase="${esc(c.name)}" title="${p.ok} of ${p.n} tries passed">${p.ok}/${p.n}</td>` : '<td class="muted num">–</td>';
+    }).join('');
+    const [ok, n] = c.pts.reduce((a, p) => [a[0] + p.ok, a[1] + p.n], [0, 0]);
+    const med = (p) => Math.round(median(p.lat.map((l) => l.s)));
+    return `<tr><td><span class="link" data-trcase="${esc(c.name)}"><b>${esc(caseId(c.name))}</b></span> <span class="muted">${esc(short(c.name.slice(caseId(c.name).length + 1), 40))}</span></td>
+      <td><span class="trtag ${c.trend}">${c.trend}</span></td>${cells}<td class="num">${ok} of ${n}</td><td class="num muted">${med(c.pts[0])} s → ${med(c.pts[c.pts.length - 1])} s</td></tr>`;
+  }).join('');
+  const changeList = cols.map((r, i) => (changed[i].length ? `<li><span class="mono">${esc(r.meta?.git?.commit ?? r.date)}</span>: ${changed[i].map(esc).join(', ')}</li>` : '')).join('');
+  return `
+    <h2>Trends</h2>
+    <div class="sub">The whole suite over time, then every case run by run. Cases that need a look come first; click a case for its charts.</div>
+    ${renderFullRuns()}
+    ${trFilterBar().replace('</div>', `<label>Columns <select id="tr-cols">${[8, 12, 20, 0].map((k) => `<option value="${k}" ${k === tr.cols ? 'selected' : ''}>${k ? `last ${k} runs` : 'all runs'}</option>`).join('')}</select></label></div>`)}
+    <div class="trbar">${Object.entries(TREND_HELP).map(([k, v]) => `<span><span class="trtag ${k}">${k}</span> ${v}</span>`).join('')}<span class="muted">Cells: passed / tries · – not in that run</span></div>
+    ${cols.length ? `<div class="scrollx"><table class="matrix mx"><tr><th>Case</th><th>Trend</th>${head}<th class="num">All tries</th><th class="num">Median time, first → last</th></tr>${body || `<tr><td colspan="${cols.length + 4}" class="muted">No case matches.</td></tr>`}</table></div>` : '<div class="empty-state">No eval runs match these settings.</div>'}
+    ${tr.marks && changeList ? `<div class="trnote"><b>Changes between these runs</b> (from each run's recorded versions; the orange columns)<ul style="margin:6px 0 0">${changeList}</ul></div>` : ''}
+    <div class="trnote">A run with one try can pass or fail by chance on a flaky case. Tick "hide runs with one try" to compare only runs with several tries.</div>`;
+}
+
+function renderTrends() {
+  const all = trCases();
+  renderTrendsAside(all);
+  if (!all.length) return '<div class="empty-state">No eval runs yet. Run <code>cargo xtask eval</code>.</div>';
+  const c = tr.case && all.find((x) => x.name === tr.case);
+  return c ? renderTrendCase(c) : renderTrendsAll(all);
 }
 
 let page = 'runs';
@@ -1347,6 +1738,12 @@ document.addEventListener('change', (e) => {
   if (e.target.dataset?.runfilter) { runFilter[e.target.dataset.runfilter] = e.target.value; render(); return; }
   if (e.target.dataset?.mxmodel != null) { const m = e.target.dataset.mxmodel; e.target.checked ? mx.models.add(m) : mx.models.delete(m); render(); return; }
   if (e.target.dataset?.mxtoggle) { mx[e.target.dataset.mxtoggle] = e.target.checked; render(); return; }
+  if (e.target.id === 'tr-model') { tr.model = e.target.value; render(); return; }
+  if (e.target.id === 'tr-marks') { tr.marks = e.target.checked; render(); return; }
+  if (e.target.id === 'tr-hide') { tr.hideSingle = e.target.checked; render(); return; }
+  if (e.target.id === 'tr-early') { tr.early = e.target.checked; render(); return; }
+  if (e.target.id === 'tr-same') { tr.sameCases = e.target.checked; render(); return; }
+  if (e.target.id === 'tr-cols') { tr.cols = Number(e.target.value); render(); return; }
   if (e.target.id === 'rt-run') { rt.run = e.target.value; rt.cmp = null; rt.open = null; render(); }
   else if (e.target.id === 'rt-cmp') { rt.cmp = e.target.value; render(); }
   else if (e.target.id === 'rt-filter') { rt.filter = e.target.value; rerenderList(); }
@@ -1355,6 +1752,7 @@ document.addEventListener('change', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.id === 'rt-search') { rt.search = e.target.value; rerenderList(); }
   if (e.target.id === 'mx-search') { mx.search = e.target.value; render(); }
+  if (e.target.id === 'tr-search') { tr.search = e.target.value; render(); }
   if (e.target.id === 'ts-search') { ts.search = e.target.value; render(); const s = document.getElementById('ts-search'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
 });
 
@@ -1423,6 +1821,15 @@ document.addEventListener('click', (e) => {
   if (grader) { showSource(grader.dataset.grader); return; }
   const info = e.target.closest('[data-explain]');
   if (info) { showInfo(info.dataset.explain); return; }
+  if (page === 'trends') {
+    const t = e.target;
+    const cs = t.closest('[data-trcase]');
+    if (cs) { tr.case = cs.dataset.trcase; render(); window.scrollTo(0, 0); return; }
+    if (t.closest('[data-trall]')) { tr.case = null; render(); window.scrollTo(0, 0); return; }
+    const open = t.closest('[data-run]');
+    if (open) { page = 'runs'; current = open.dataset.run; compare = []; render(); window.scrollTo(0, 0); return; }
+    return;
+  }
   if (page === 'matrix') {
     const t = e.target;
     const cell = t.closest('[data-mxcell]');
@@ -1468,6 +1875,7 @@ document.getElementById('editor').addEventListener('toggle', (e) => {
 }, true);
 document.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && (e.target.dataset?.topen || e.target.dataset?.set != null)) { e.preventDefault(); e.target.click(); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.trcase) { e.preventDefault(); e.target.click(); }
 });
 load().catch((e) => { document.getElementById('main').innerHTML = `<div class="empty-state bad">Could not load runs: ${esc(e.message)}</div>`; });
 </script>

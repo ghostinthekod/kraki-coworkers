@@ -2,8 +2,12 @@ direction: down
 
 start: "Where runs start" {
   class: group
+  web: "Mattermost web\nand desktop" {class: ext}
+  app: "Kraki app (Flutter)\na Mattermost client" {class: ext}
   mm: "Mattermost\n@mentions, DMs" {class: ext}
-  sch: "Scheduler\nper-coworker times" {class: core}
+  web -> mm
+  app -> mm: "signs in as the person,\nposts in their DM\nwith @kraki"
+  sch: "Scheduler\nper-coworker times\n(later, not in v1)" {class: later}
   wh: "Webhooks, polling\n(after v1)" {class: later}
 }
 
@@ -33,7 +37,7 @@ tools: "Tool layer" {
 
 start.mm -> core.intake
 start.wh -> core.intake {class: soon}
-start.sch -> core.queue
+start.sch -> core.queue {class: soon}
 core.intake -> core.queue
 core.queue -> core.runtime
 core.runtime -> core.queue: "replies"

@@ -239,9 +239,10 @@ html { scroll-behavior: smooth; }
 
     <section id="containers">
       <h2>Building blocks</h2>
-      <p>A run can start from a chat message, a schedule, or (later) a webhook. Every run goes through the same queue, the same agent and the same gateway, so the access rules live in one place.</p>
+      <p>A run starts from a chat message. Schedules and webhooks are designed but not built (later). Every run goes through the same queue, the same agent and the same gateway, so the access rules live in one place.</p>
+      <p>Chat messages come from any Mattermost client: the web app, the desktop app, or the <strong>Kraki app</strong> (Flutter, <a href="kraki-app-manual.html">manual</a>). The Kraki app is a thin Mattermost client, not a new way into the platform: it signs in to Mattermost as the person, posts in their direct message with <code>@kraki</code>, and shows the answer when Kraki replies in the thread. The connector hears that post like any other, and the run token service reads who asked from Mattermost's record of the post (ADR 0001). Nothing in the platform knows about the app, so it gets the same access rules, guardrails and audit trail as every other client.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/containers-light.svg" width="1055" height="1610" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from, the platform's parts, and the tool layer with one MCP server per system."><img class="d-dark" src="diagrams/containers-dark.svg" width="1055" height="1610" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from, the platform's parts, and the tool layer with one MCP server per system."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/containers-light.svg" width="1055" height="1879" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from (Mattermost web and desktop, and the Kraki app as a Mattermost client), the platform's parts, and the tool layer with one MCP server per system."><img class="d-dark" src="diagrams/containers-dark.svg" width="1055" height="1879" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from (Mattermost web and desktop, and the Kraki app as a Mattermost client), the platform's parts, and the tool layer with one MCP server per system."></div>
         <figcaption>Dashed: planned for after v1. A search index over all content (RAG) is postponed and not shown.</figcaption>
       </figure>
       <div class="table-wrap"><table>
@@ -432,6 +433,7 @@ html { scroll-behavior: smooth; }
 
     <section id="schedules">
       <h2>Schedules</h2>
+      <div class="callout"><strong>Designed, not built</strong>Phase 5 builds writes with approval only; schedules were left out (decided 2026-11-15). What follows is the design for later.</div>
       <p>A schedule is a time plus a prompt, for example "every weekday at 9:00, list our PRs that have waited for review more than 2 days". When it fires, a job goes into the same queue. Nobody asked, so the run uses only the coworker's own setup, posts only to the home channel, and can't change anything. Schedules run at most once an hour, count against the team's budget, and pause after repeated failures.</p>
     </section>
 

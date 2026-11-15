@@ -7,7 +7,7 @@ compose: "Docker Compose, bound to 127.0.0.1" {
     class: inner
     conn: "connector\nWebSockets, replies,\nscheduler" {class: core}
     agent: "agent workers 1..N\n+ eval endpoint" {class: core}
-    nats: "NATS 2.11\nJetStream: jobs, replies, KV" {class: store}
+    nats: "NATS 2.14\nJetStream: jobs, replies, KV" {class: store}
     mcp: "Gateway + token service\n+ 4 MCP servers" {class: core}
     kc: "Keycloak" {class: core}
   }

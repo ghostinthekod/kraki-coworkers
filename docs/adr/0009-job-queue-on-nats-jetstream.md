@@ -90,6 +90,7 @@ ADR 0001's token checks assumed a run starts within minutes of the post. With ou
 ## Consequences
 
 - **One more service: NATS 2.11** (Go, Apache-2.0, one ~20 MB binary). One instance in Compose, three in production for the replicated streams.
+  > **Update (2026-11-15):** upgraded to NATS 2.14.10. The 2.11 line reached end of life with 2.11.17 on 2026-04-27. The stored streams and buckets carried over unchanged.
 - **Outages delay answers but lose nothing.** Gateway, model or workers down: jobs wait in `RUNS`. Connector down: posts wait in Mattermost and are picked up from the cursor, replies wait in `REPLIES`. NATS down: the connector does not move its cursor and catches up later.
 - **Workers scale freely** and hold no credentials. The limit is model capacity, not workers.
 - **No transaction across systems.** "Post used" (KV) and "job published" (stream) are two writes. That is safe: the `Nats-Msg-Id` and the `post-tokens` key each stop duplicates on their own, and the cursor only moves after a confirmed publish.

@@ -138,7 +138,7 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
       <div class="three">
         <div><b>3 streams</b><span>Jobs (<code>RUNS</code>), answers (<code>REPLIES</code>) and audit events (<code>AUDIT</code>).</span></div>
         <div><b>8 key-value buckets</b><span>Job states, one-job-per-post records, coworker configs, bot tokens, drafts, cursors, two leases.</span></div>
-        <div><b>One server</b><span>NATS 2.11 with JetStream, in Docker Compose, writing to disk. Apache-2.0.</span></div>
+        <div><b>One server</b><span>NATS 2.14 with JetStream, in Docker Compose, writing to disk. Apache-2.0.</span></div>
       </div>
     </header>
 
@@ -290,7 +290,7 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
 
     <section id="run">
       <h2>Running and looking inside</h2>
-      <p>NATS runs in Docker Compose (profile <code>platform</code>) as <code>nats:2.11-alpine</code> with JetStream on and its data on the volume <code>natsdata</code>:</p>
+      <p>NATS runs in Docker Compose (profile <code>platform</code>) as <code>nats:2.14.10-alpine</code> with JetStream on and its data on the volume <code>natsdata</code>:</p>
       <pre><code>command: ["-js", "-sd", "/data", "-m", "8222"]</code></pre>
       <ul>
         <li><strong>No setup step.</strong> Every service creates the streams, consumers and buckets it needs when it starts (<code>queue::setup</code>, <code>config_store::setup</code>, <code>audit::setup</code>). Creating something that exists changes nothing.</li>

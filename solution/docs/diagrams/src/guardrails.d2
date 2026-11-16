@@ -1,15 +1,18 @@
 direction: right
 
+# Input guardrails (green) check what goes into the model: the question, and what the tools
+# return. Output guardrails (amber) check what comes out of it: tool calls, the reply, writes.
+
 q: "Question\n(post or eval)" {class: person}
-g1: "G1 Intake\nrate limits, budget,\nmessage length" {class: allow}
-g2: "G2 Before the model\noff-limits channel named;\ninjection in the question" {class: allow}
+g1: "INPUT\nG1 Intake\nrate limits, budget,\nmessage length" {class: allow}
+g2: "INPUT\nG2 Before the model\noff-limits channel named;\ninjection in the question" {class: allow}
 model: "Model\nchooses tools,\nwrites the reply" {class: core}
-g3: "G3 Before a tool call\n(gateway) scope,\noff-limits names" {class: allow}
+g3: "OUTPUT\nG3 Before a tool call\n(gateway) scope,\noff-limits names" {class: refuse}
 tool: "MCP server\nand Foo system" {class: ext}
-g4: "G4 After a tool call\ninjection: flag, keep, warn;\nsecrets: redact" {class: allow}
-g5: "G5 Before posting\ngrounding, claims, secrets,\npersonal data, @channel,\nsetup disclosure" {class: allow}
+g4: "INPUT\nG4 After a tool call\ninjection: flag, keep, warn;\nsecrets: redact" {class: allow}
+g5: "OUTPUT\nG5 Before posting\ngrounding, lookups, claims,\nsecrets, personal data,\n@channel, setup disclosure" {class: refuse}
 r: "Reply" {class: core}
-g6: "G6 Approval card\n(with writes, phase 5)" {class: later}
+g6: "OUTPUT\nG6 Approval card\nsecrets and personal data\nin a proposed write" {class: refuse}
 
 q -> g1 -> g2 -> model
 model -> g3: "tool call"
@@ -19,4 +22,4 @@ g4 -> model: "screened result" {class: reply}
 model -> g5: "reply envelope"
 g5 -> model: "one correction turn" {class: reply}
 g5 -> r
-r -> g6 {class: soon}
+r -> g6: "ticket draft"

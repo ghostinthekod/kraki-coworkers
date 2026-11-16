@@ -160,7 +160,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13.5px; border-top: 1
         <li><a href="nats.html">NATS</a></li>
         <li><a href="agent-prompts.html">What the model sees</a></li>
         <li><a href="explainer.html">Clickable explainer</a></li>
-        <li><a href="adr/">Decisions (ADRs)</a></li>
+        <li><a href="architecture.html#decisions">Decisions (ADRs)</a></li>
       </ol>
     </div>
     <div class="toc-group">
@@ -220,7 +220,10 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13.5px; border-top: 1
         <p>promptfoo sends each test question to the agent's API with a signed "who is asking, where" header; from there the run is real: real gateway, real systems, as that person.</p>
         <div class="cmd"><code>cargo xtask eval --repeat 1 --filter "^B1 "</code><button class="copy" type="button">Copy</button></div>
         <p>One case, one try. Without <code>--filter</code> it runs the whole default set; <code>cargo xtask redteam run</code> runs the attacks.</p>
-        <div class="links"><a href="architecture.html#no-client">Testing without Mattermost</a><a href="tester-guide.html">Tester guide</a><a href="../evaluation/eval-harness/tests/">The cases</a></div>
+        <p><strong>Our runs come with the solution.</strong> All 51 eval and red-team runs we made while building it are in <code>evaluation/eval-results/runs/</code>, so the eval viewer shows them straight away: no stack, model or GPU needed, just</p>
+        <div class="cmd"><code>cargo xtask view</code><button class="copy" type="button">Copy</button></div>
+        <p>then <a href="http://localhost:15600">localhost:15600</a>. Runs you make yourself are added next to them. The trace links in old runs need the Langfuse they were recorded in, so they open only for your own runs.</p>
+        <div class="links"><a href="architecture.html#results">Latest results</a><a href="architecture.html#no-client">Testing without Mattermost</a><a href="tester-guide.html">Tester guide</a><a href="architecture.html#cases">The cases</a></div>
       </div>
     </div>
   </section>
@@ -239,7 +242,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13.5px; border-top: 1
         <div class="cmd"><code>cargo xtask bootstrap</code><button class="copy" type="button">Copy</button></div></li>
       <li><strong>Check it end to end</strong> through real Mattermost: questions as real users, answers checked.
         <div class="cmd"><code>cargo xtask smoke</code><button class="copy" type="button">Copy</button></div></li>
-      <li><strong>Run the evals and look at them.</strong> A full run takes about an hour on a local GPU; <code>--repeat 1</code> is quicker.
+      <li><strong>Run the evals and look at them.</strong> A full run takes about an hour on a local GPU; <code>--repeat 1</code> is quicker. The viewer already holds our 51 runs, so you can compare yours with them.
         <div class="cmd"><code>cargo xtask eval --repeat 1</code><button class="copy" type="button">Copy</button></div>
         <div class="cmd"><code>cargo xtask view</code><button class="copy" type="button">Copy</button></div></li>
     </ol>
@@ -253,7 +256,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13.5px; border-top: 1
       <table>
         <thead><tr><th>Tool</th><th>What it is for</th><th>How to open it</th><th>More</th></tr></thead>
         <tbody>
-          <tr><td><strong>Eval viewer</strong></td><td>Every eval run: each case's tries side by side with the tools called, the sources cited and why a grader failed; a matrix of cases across runs; two runs compared; the red-team results; and a <strong>Tests</strong> page to comment on cases, copy and edit them, and save test sets.</td><td><code>cargo xtask view</code>, then <a href="http://localhost:15600">localhost:15600</a></td><td><a href="architecture.html#eval-viewer">Architecture</a>, <a href="../GUIDE.md">GUIDE.md</a> §4, §9</td></tr>
+          <tr><td><strong>Eval viewer</strong></td><td>Every eval run: each case's tries side by side with the tools called, the sources cited and why a grader failed; a matrix of cases across runs; two runs compared; the red-team results; and a <strong>Tests</strong> page to comment on cases, copy and edit them, and save test sets.</td><td><code>cargo xtask view</code>, then <a href="http://localhost:15600">localhost:15600</a>. Our 51 runs are included.</td><td><a href="architecture.html#eval-viewer">Architecture</a>, <a href="../GUIDE.md">GUIDE.md</a> §4, §9</td></tr>
           <tr><td><strong>Alerts page</strong> (the auditor)</td><td>Refused attempts that look like probing (e.g. three refused questions by one person), with what was asked of which coworker, never the content; a platform admin marks them handled.</td><td><a href="http://localhost:8096/alerts">localhost:8096/alerts</a>, sign in as <code>admin</code></td><td><a href="architecture.html#alerts">Architecture</a>, <a href="adr/0014-alerts-page-in-the-auditor.md">ADR 0014</a>, <a href="tester-guide.html#alerts-rules">Tester guide</a></td></tr>
           <tr><td><strong>Audit log reader</strong></td><td>Every token, tool call, guard verdict and config change, read-only: who, which coworker, which tool or rule, the outcome. No content.</td><td><code>cargo xtask audit --requester lee.kowalski --since 1d</code></td><td><a href="adr/0013-audit-log-in-postgres-via-nats.md">ADR 0013</a>, <a href="xtask.md">xtask.md</a></td></tr>
           <tr><td><strong><code>/kraki</code> setup</strong></td><td>Teams create, edit, scope, pause and delete their own coworker in Mattermost, with versioned configs.</td><td><code>/kraki help</code> in Mattermost</td><td><a href="phase-4.html">Setup walkthrough</a>, <a href="architecture.html#setup">Architecture</a></td></tr>
@@ -291,7 +294,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13.5px; border-top: 1
       <div class="card"><h3><a href="crates.html">Crates</a></h3><p>The seven Rust crates and the tool: what runs where, how they talk, and one question followed crate by crate.</p></div>
       <div class="card"><h3><a href="nats.html">NATS</a></h3><p>The job queue, the coworker configs and who watches them, progress steps, the audit stream: which service uses what, and what happens when something fails.</p></div>
       <div class="card"><h3><a href="agent-prompts.html">What the model sees</a></h3><p>Every piece of the prompt, where it comes from and who can change it: the platform rules, the templates, the tool descriptions, the reply turn.</p></div>
-      <div class="card"><h3><a href="adr/">Decisions (ADRs)</a></h3><p>19 decisions, from "reads as the requester, writes as itself" (<a href="adr/0001-coworker-reads-as-requester-writes-as-itself.md">0001</a>) to where metrics live (<a href="adr/0019-where-metrics-live.md">0019</a>).</p></div>
+      <div class="card"><h3><a href="architecture.html#decisions">Decisions (ADRs)</a></h3><p>19 decisions, from "reads as the requester, writes as itself" (<a href="adr/0001-coworker-reads-as-requester-writes-as-itself.md">0001</a>) to where metrics live (<a href="adr/0019-where-metrics-live.md">0019</a>).</p></div>
       <div class="card"><h3>And</h3><p><a href="explainer.html">Clickable explainer</a> · <a href="models.md">Models and licences</a> · <a href="../GLOSSARY.md">Glossary</a></p></div>
     </div>
   </section>
@@ -302,7 +305,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13.5px; border-top: 1
     <ol class="steps">
       <li><strong>Start from what people ask.</strong> The seeded Mattermost history was read and counted (886 thread starters, 43 kinds of question) to choose the use cases; later, the data in Redmine, Gitea and the wiki was read for questions chat hadn't asked. <a href="chat-findings.md">Chat findings</a> · <a href="research/question-frequency.md">Question frequency</a> · <a href="use-cases.md">Use cases</a> · <a href="research/kraki-questions.md">Questions from the data</a></li>
       <li><strong>Plan in phases, track in tickets.</strong> Phase 0 was a walking skeleton with the eval harness; then a read-only coworker, guardrails and red team, Mattermost, the audit log, setup, writes with approval; later metrics and the questions from the data. <a href="plan.md">The plan</a> · <a href="tickets/README.md">All tickets</a></li>
-      <li><strong>Decide and record.</strong> Each design choice became an ADR with the options considered. <a href="adr/">ADRs</a></li>
+      <li><strong>Decide and record.</strong> Each design choice became an ADR with the options considered. <a href="architecture.html#decisions">ADRs</a></li>
       <li><strong>Measure every change.</strong> Each case runs several times (pass^k), on the real systems, as the person asking. Failures are read one by one: a tool gap, a prompt gap, a model limit or a too-strict test, and fixed where they belong. <a href="architecture.html#evals">Evals</a> · <a href="architecture.html#results">Results</a></li>
       <li><strong>Test it the way people use it.</strong> Smoke suites post as real users in real Mattermost; the red-team suite attacks it.</li>
       <li><strong>Review and refactor.</strong> Code reviews against written standards led to the agent's layers (<a href="adr/0017-agent-crate-in-clean-architecture-layers.md">ADR 0017</a>) and to small, single-purpose functions across the service crates (<a href="adr/0018-service-crates-grouped-by-job.md">ADR 0018</a>). <a href="explainer.html">The build story, phase by phase</a></li>

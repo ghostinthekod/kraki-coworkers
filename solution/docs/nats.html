@@ -157,6 +157,8 @@ h3.seq-part { margin-top: 22px; }
         <li><a href="#journey">One question, through NATS</a></li>
         <li><a href="#failures">When something fails</a></li>
         <li><a href="#once">Never twice, never lost</a></li>
+        <li><a href="#locks">Locks: leases and compare-and-set</a></li>
+        <li><a href="#keys">Keys, ids and values</a></li>
         <li><a href="#kv">The buckets in detail</a></li>
         <li><a href="#run">Running and looking inside</a></li>
         <li><a href="#production">Limits and production</a></li>
@@ -366,6 +368,81 @@ h3.seq-part { margin-top: 22px; }
           </tbody>
         </table>
       </div>
+    </section>
+
+    <section id="locks">
+      <h2>Locks: leases and compare-and-set</h2>
+      <p>The platform has no lock server. NATS key-value gives two primitives that do the same job: <strong>create</strong> succeeds only if the key doesn't exist yet, and <strong>update</strong> succeeds only if the key is still at the revision you read (compare-and-set). Every lock below is one of those two calls; whoever loses gets an error and backs off.</p>
+
+      <h3 id="locks-lease">Leases: one active instance</h3>
+      <p>The connector and the auditor may run as several instances, but only one may act: two connectors would listen on every bot's WebSocket and queue each post twice; two auditors would send each alert twice. Each holds a <strong>lease</strong> (<code>crates/core/src/lease.rs</code>):</p>
+      <ol>
+        <li><strong>Start.</strong> The instance makes a random id for itself and tries to <em>create</em> the key <code>active</code> in its lease bucket (<code>connector-lease</code> or <code>auditor-lease</code>), with its id as the value.</li>
+        <li><strong>Lose.</strong> The key exists: another instance is active. This one waits as the <em>standby</em> and tries again every 5 seconds. Until it wins it does nothing: the connector opens no WebSocket, the auditor consumes nothing and sends no alerts (its alerts page is still served).</li>
+        <li><strong>Win.</strong> It gets the key's revision back, starts working, and every 5 seconds <em>updates</em> the key at that revision, getting the next revision.</li>
+        <li><strong>Expire.</strong> The bucket keeps keys for 15 seconds (<code>max_age</code>). A renewal resets that, so an active instance never loses its key; one that crashes or loses its network stops renewing, and 15 seconds later the key is gone. The standby's next try creates it: failover takes 15 to 20 seconds.</li>
+        <li><strong>Step down.</strong> An instance that was paused (a long GC-like stall, a frozen VM, a network split) may find on waking that the key expired and the standby holds it now. Its update then fails, because the revision moved on, and it exits at once instead of carrying on beside the new one. Docker restarts it, and it comes back as the standby.</li>
+      </ol>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Moment</th><th><code>active</code> in the bucket</th><th>Instance A</th><th>Instance B</th></tr></thead>
+        <tbody>
+          <tr><td>0 s</td><td>A's id, revision 1</td><td>creates the key: active</td><td>create fails: standby</td></tr>
+          <tr><td>5 s, 10 s, …</td><td>A's id, revision 2, 3, …</td><td>renews by compare-and-set</td><td>tries create every 5 s, fails</td></tr>
+          <tr><td>A crashes at 12 s</td><td>last renewed at 10 s</td><td>gone</td><td>still failing</td></tr>
+          <tr><td>25 s</td><td>expired (15 s after the last renewal)</td><td></td><td></td></tr>
+          <tr><td>by 30 s</td><td>B's id, a new revision</td><td></td><td>create succeeds: active</td></tr>
+        </tbody>
+      </table></div>
+      <p><strong>The limit.</strong> A lease isn't a perfect lock: a paused instance can act for up to 5 seconds after waking, before its renewal fails. What it could do twice in that window is harmless: a job published twice has the same message id and is stored once, and an audit event stored twice is dropped by Postgres (<code>ON CONFLICT DO NOTHING</code> on its id). At worst an alert is posted twice.</p>
+
+      <h3 id="locks-cas">Compare-and-set: one winner per decision</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>What must happen only once</th><th>Key</th><th>How</th><th>The loser</th></tr></thead>
+        <tbody>
+          <tr><td>One job per post (run token service)</td><td><code>post-tokens</code> <code>&lt;post&gt;.&lt;coworker&gt;</code></td><td>The first token <em>creates</em> <code>&lt;job&gt;|1</code>; later tokens <em>update</em> the count at the revision just read, up to 3.</td><td>Gets 409: "another token for this job was issued at the same time".</td></tr>
+          <tr><td>One decision per ticket draft (gateway)</td><td><code>proposals</code> <code>&lt;id&gt;</code></td><td>The click moves <code>pending</code> to <code>executing</code> or <code>rejected</code> by <em>update</em> at the revision read; only then is the ticket filed.</td><td>A second click (or a second gateway) is told "Someone else decided this draft a moment ago." The ticket is filed once.</td></tr>
+          <tr><td>No lost config edits (setup)</td><td><code>coworker-configs</code> <code>current.&lt;id&gt;</code></td><td>A save <em>updates</em> at the revision the editor started from; each version is <em>created</em> once under <code>version.&lt;id&gt;.&lt;n&gt;</code>.</td><td>Refused with "someone saved version n in the meantime; start again from it".</td></tr>
+          <tr><td>Seeds written once (every service at start)</td><td><code>current.&lt;id&gt;</code></td><td><em>Create</em>: only the first service to start writes a seed.</td><td>Its create fails, which is fine: the seed is there.</td></tr>
+        </tbody>
+      </table></div>
+      <p><strong>Where no lock is needed.</strong> <code>job-status</code> is written with a plain <em>put</em>: a job is in one place at a time (the queue, one worker, the connector's outbox), so its writers take turns. Catch-up cursors only move forward. Duplicate messages are stopped by message ids, not locks (<a href="#once">Never twice, never lost</a>).</p>
+    </section>
+
+    <section id="keys">
+      <h2>Keys, ids and values: how each is made</h2>
+      <p>Every name in NATS is built from ids that already exist (a Mattermost post id, a coworker id) or is a fresh random id. Nothing is counted up across services, so no service has to ask another for the next number.</p>
+
+      <h3 id="keys-ids">The ids</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Id</th><th>Looks like</th><th>Made by, from what</th><th>Used as</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Job id</strong></td><td><code>&lt;post&gt;:&lt;coworker&gt;</code></td><td>The connector at intake: Mattermost's post id and the coworker id (<code>Job::id</code>). The same post for the same coworker always gives the same id.</td><td>The message id (<code>Nats-Msg-Id</code>) of the job on <code>RUNS</code> and of its answer on <code>REPLIES</code>, so a repeat is stored once. The key of <code>job-status</code>. The owner in <code>post-tokens</code>.</td></tr>
+          <tr><td><strong>Job key</strong></td><td><code>&lt;post&gt;.&lt;coworker&gt;</code></td><td>The job id with <code>:</code> turned into <code>.</code> (<code>kv_key</code>): keys allow only letters, digits and <code>-/_=.</code></td><td>Keys in <code>job-status</code>, <code>post-tokens</code>, and the progress note in <code>connector</code>.</td></tr>
+          <tr><td><strong>Subjects</strong></td><td><code>runs.&lt;coworker&gt;.&lt;source&gt;</code>, <code>replies.&lt;coworker&gt;</code>, <code>audit.&lt;service&gt;.&lt;event&gt;</code>, <code>progress.&lt;coworker&gt;</code></td><td>The publisher, from the message (<code>Job::subject</code>, <code>Reply::subject</code>, <code>AuditEvent::subject</code>, <code>Step::subject</code>). The source is <code>mention</code> or <code>dm</code>.</td><td>The address: a stream takes everything under <code>runs.&gt;</code>, <code>replies.&gt;</code>, <code>audit.&gt;</code>; the connector subscribes to <code>progress.*</code>.</td></tr>
+          <tr><td><strong>Audit event id</strong></td><td>a UUID v7 (time-ordered)</td><td>The service that records the event (<code>AuditEvent::new</code>).</td><td>Its message id on <code>AUDIT</code>, and its key in Postgres, where a repeat is ignored.</td></tr>
+          <tr><td><strong>Run id</strong></td><td>a random UUID</td><td>The run token service, one per token.</td><td>In the run token, every audit event of the run, and each proposal.</td></tr>
+          <tr><td><strong>Proposal id</strong></td><td>a random UUID</td><td>The gateway, when the model drafts a ticket.</td><td>The key in <code>proposals</code>; carried in the answer (<code>Reply.proposals</code>) and the card's buttons.</td></tr>
+          <tr><td><strong>Alert id</strong></td><td><code>alert:&lt;id&gt;</code></td><td>The auditor, from the alert's own id.</td><td>The message id of the alert on <code>REPLIES</code>.</td></tr>
+          <tr><td><strong>Lease holder</strong></td><td>a random UUID</td><td>Each connector or auditor instance at start.</td><td>The value of <code>active</code> in its lease bucket.</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3 id="keys-values">What each key holds, and who uses it how</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Bucket and key</th><th>Value</th><th>Written by, how</th><th>Read by, how</th></tr></thead>
+        <tbody>
+          <tr><td><code>job-status</code><br><code>&lt;post&gt;.&lt;coworker&gt;</code></td><td>JSON: <code>state</code> (queued, running, done, failed, expired), <code>failures</code>, the coworker, channel, thread root and post, <code>queued_ms</code>, <code>updated_ms</code>, and the flags <code>replied</code>, <code>delayed_noted</code>, <code>admitted</code>.</td><td>Connector: <em>put</em> <code>queued</code> before publishing the job, then <code>replied</code> after posting. Worker: <em>put</em> <code>running</code>, <code>done</code> or <code>failed</code> with the failure count.</td><td>Worker, <em>get</em> on every delivery: <code>done</code> means ack and skip. Run token service: <code>done</code> means no more tokens. Connector's delay watcher: still <code>queued</code> after 3 minutes means one "I'm delayed" note.</td></tr>
+          <tr><td><code>post-tokens</code><br><code>&lt;post&gt;.&lt;coworker&gt;</code></td><td>Text: <code>&lt;job id&gt;|&lt;tokens so far&gt;</code>, e.g. <code>abc:eng-api-gateway|2</code>.</td><td>Run token service: <em>create</em> on the first token, <em>update</em> by compare-and-set on the next ones.</td><td>Run token service only.</td></tr>
+          <tr><td><code>coworker-configs</code><br><code>current.&lt;id&gt;</code></td><td>JSON: the whole coworker config, with its <code>config_version</code>.</td><td>Setup: <em>update</em> by compare-and-set on a save. Seeds: <em>create</em> once.</td><td>Connector: <em>watch</em> <code>current.&gt;</code>. Run token service, gateway, agent API: <em>get</em> on every token or request. Each stored config is checked again on load; one that fails isn't used.</td></tr>
+          <tr><td><code>coworker-configs</code><br><code>version.&lt;id&gt;.&lt;n&gt;</code></td><td>The same JSON, for version <em>n</em>.</td><td>Setup: <em>create</em>, once per version; never changed.</td><td>Worker: <em>get</em> the version its token names, so a run uses one version from start to end. Setup: the history.</td></tr>
+          <tr><td><code>bot-tokens</code><br><code>&lt;coworker id&gt;</code></td><td>Text: the bot's Mattermost access token.</td><td>Setup when it creates a bot; the connector copies bootstrap's tokens in once: <em>put</em>.</td><td>Connector: <em>get</em>, to open each bot's WebSocket and post as it. Nobody else may read it in production.</td></tr>
+          <tr><td><code>proposals</code><br><code>&lt;proposal id&gt;</code></td><td>JSON: the draft (project, subject, description), the asker, coworker, run id, <code>created_ms</code>, <code>expires_ms</code>, <code>status</code>, and after the decision who decided, the ticket number and link, or the error.</td><td>Gateway: <em>create</em> when the model drafts; <em>update</em> by compare-and-set on each click.</td><td>Connector: <em>get</em>, to post the approval card. Gateway: <em>get</em> with its revision on a click.</td></tr>
+          <tr><td><code>connector</code><br><code>cursor.&lt;coworker&gt;.&lt;channel id&gt;</code></td><td>Text: the <code>create_at</code> (ms) of the last post queued.</td><td>Connector: <em>put</em>, only forward, after NATS confirmed the job.</td><td>Connector after a reconnect: <em>get</em>, then asks Mattermost for every post since.</td></tr>
+          <tr><td><code>connector</code><br><code>&lt;post&gt;.&lt;coworker&gt;</code></td><td>JSON: the id of the progress note it posted, the job, the coworker, the time.</td><td>Connector: <em>put</em> when it posts the first progress step.</td><td>Connector: <em>get</em> to edit the note on each step, <em>delete</em> when the answer is posted.</td></tr>
+          <tr><td><code>connector-lease</code>, <code>auditor-lease</code><br><code>active</code></td><td>Text: the active instance's id.</td><td>The instance: <em>create</em> to take it, <em>update</em> every 5 s to keep it (<a href="#locks-lease">leases</a>).</td><td>Nobody reads the value; a failed create or update is the answer.</td></tr>
+        </tbody>
+      </table></div>
+      <p>Messages on the streams are JSON too: a job (<code>Job</code>) carries the job id, post, coworker, source, channel, thread root, post time and trace id, never the question or the person; an answer (<code>Reply</code>) carries the text to post, its kind and any proposal ids. Both are in <code>crates/core/src/queue/job.rs</code>.</p>
     </section>
 
     <section id="kv">

@@ -154,7 +154,8 @@ tr:last-child td { border-bottom: 0; }
 <nav class="docs-tabs" aria-label="Documentation">
   <div class="docs-tabs-inner">
     <span class="docs-tabs-brand">Foo coworkers</span>
-    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html">Architecture</a><a href="nats.html">NATS</a><a href="crates.html">Crates</a><a href="phase-4.html">Setup (phase 4)</a><a href="explainer.html">Clickable explainer</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Start"><span class="docs-tabs-label">Start</span><a href="index.html">Start here</a><a href="demo.html">Demo questions</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html">Architecture</a><a href="nats.html">NATS</a><a href="crates.html">Crates</a><a href="explainer.html">Clickable explainer</a></div>
     <div class="docs-tabs-group" role="group" aria-label="Guides"><span class="docs-tabs-label">Guides</span><a href="user-manual.html" aria-current="page">Kraki manual</a><a href="kraki-app-manual.html">App manual</a><a href="tester-guide.html">Tester guide</a></div>
   </div>
 </nav>
@@ -237,8 +238,26 @@ tr:last-child td { border-bottom: 0; }
         <div class="kind">
           <h3>Status and lists</h3>
           <div class="ask">@kraki which of our PRs are waiting for review?</div>
-          <p>Open pull requests with how long each has waited; ticket counts grouped by subject, with the date range it used.</p>
+          <p>Open pull requests with how long each has waited and whether anyone has reviewed them; ticket counts by status or grouped by subject, with the date range it used.</p>
           <span class="from">Reads: code, tickets</span>
+        </div>
+        <div class="kind">
+          <h3>How many, and what's stuck?</h3>
+          <div class="ask">@kraki how many Engineering tickets are In Progress?</div>
+          <p>A number, not a list. Also tickets nobody is assigned to, tickets untouched for a month, and the ones that have waited longest.</p>
+          <span class="from">Reads: tickets</span>
+        </div>
+        <div class="kind">
+          <h3>What happened, and who did it?</h3>
+          <div class="ask">@kraki when did ownership of api-gateway change, and who changed it?</div>
+          <p>The repository's history: who changed what and when, with links to the changes. Also what a pull request does and whose review it waits for.</p>
+          <span class="from">Reads: code</span>
+        </div>
+        <div class="kind">
+          <h3>What's out of date?</h3>
+          <div class="ask">@kraki which runbooks haven't been updated in over a year?</div>
+          <p>Lists wiki pages by when they last changed, oldest first, so stale pages stand out.</p>
+          <span class="from">Reads: wiki</span>
         </div>
         <div class="kind">
           <h3>File a ticket</h3>
@@ -462,3 +481,5 @@ tr:last-child td { border-bottom: 0; }
   if (d && window.matchMedia('(max-width: 960px)').matches) d.open = false;
 })();
 </script>
+
+<script src="md-viewer/md-viewer.js" defer></script>

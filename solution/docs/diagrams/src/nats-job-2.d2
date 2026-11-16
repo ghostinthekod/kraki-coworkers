@@ -1,0 +1,14 @@
+shape: sequence_diagram
+
+# Part 2 of a job's journey (steps numbered as on docs/nats.html): one worker has the job.
+runs: "RUNS\n(stream)" {class: queue}
+w: "Agent worker" {class: core}
+kv: "job-status\n(KV)" {class: store}
+rep: "REPLIES\n(stream)" {class: queue}
+
+runs -> w: "6  pull: the job goes to one worker"
+w -> kv: "7  running"
+w -> runs: "8  every 30 s: still working"
+w -> rep: "9  publish the answer, message id p123:kraki"
+w -> kv: "10  done"
+w -> runs: "11  ack: the job is removed"

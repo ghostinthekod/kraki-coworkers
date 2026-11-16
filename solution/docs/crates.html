@@ -138,6 +138,15 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
 .callout strong:first-child { display: block; font-family: var(--font-display); margin-bottom: 2px; }
 .callout.warn { background: var(--warn-soft); }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+/* Which crate uses which core module (#core-uses); hover highlights a row or a column. */
+.core-uses table { min-width: 860px; }
+.core-uses th, .core-uses td { text-align: center; }
+.core-uses tbody th { text-align: left; white-space: nowrap; }
+.core-uses thead th code { font-size: 11px; }
+.core-uses th.grp { font-size: 11px; letter-spacing: 0.04em; }
+.core-uses .use { color: var(--accent); font-size: 14px; }
+#core-uses.dim td, #core-uses.dim thead th { opacity: 0.3; }
+#core-uses .on { opacity: 1 !important; background: var(--surface-2); }
 </style>
 
 <!-- docs-tabs -->
@@ -157,7 +166,8 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
 <nav class="docs-tabs" aria-label="Documentation">
   <div class="docs-tabs-inner">
     <span class="docs-tabs-brand">Foo coworkers</span>
-    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html">Architecture</a><a href="nats.html">NATS</a><a href="crates.html" aria-current="page">Crates</a><a href="phase-4.html">Setup (phase 4)</a><a href="explainer.html">Clickable explainer</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Start"><span class="docs-tabs-label">Start</span><a href="index.html">Start here</a><a href="demo.html">Demo questions</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html">Architecture</a><a href="nats.html">NATS</a><a href="crates.html" aria-current="page">Crates</a><a href="explainer.html">Clickable explainer</a></div>
     <div class="docs-tabs-group" role="group" aria-label="Guides"><span class="docs-tabs-label">Guides</span><a href="user-manual.html">Kraki manual</a><a href="kraki-app-manual.html">App manual</a><a href="tester-guide.html">Tester guide</a></div>
   </div>
 </nav>
@@ -240,8 +250,8 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
       <h2>What runs where</h2>
       <p>Six crates become <strong>ten containers</strong>. The agent binary runs twice (the eval API and the queue workers), and the MCP-server binary runs four times, once per system, each with only that system's credentials.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/crates-runtime-light.svg" width="663" height="1728" style="max-width: 663px; min-width: 520px" alt="Runtime map: people post in Mattermost; the connector talks to Mattermost over WebSocket and REST and to NATS; agent workers take jobs from NATS, ask the gateway for run tokens and tool calls, and call the model; the gateway calls the four MCP-server processes, which call Gitea, Redmine, BookStack and Mattermost; setup receives /kraki callbacks; the auditor reads the AUDIT stream into Postgres and serves admins; promptfoo calls the agent's eval API; admins open the alerts page."><img class="d-dark" src="diagrams/crates-runtime-dark.svg" width="663" height="1728" style="max-width: 663px; min-width: 520px" alt=""></div>
-        <figcaption>Every container of the platform and what it talks to. All of them also send traces to the OTel Collector (not drawn); the next section lists each channel.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/crates-runtime-light.svg" width="2107" height="1955" style="max-width: 663px; min-width: 520px" alt="Runtime map: people post in Mattermost; the connector talks to Mattermost over WebSocket and REST and to NATS; agent workers take jobs from NATS, ask the gateway for run tokens and tool calls, and call the model; the gateway calls the four MCP-server processes, which call Gitea, Redmine, BookStack and Mattermost; setup receives /kraki callbacks; the auditor reads the AUDIT stream into Postgres and serves admins; promptfoo calls the agent's eval API; admins open the alerts page."><img class="d-dark" src="diagrams/crates-runtime-dark.svg" width="2107" height="1955" style="max-width: 663px; min-width: 520px" alt=""></div>
+        <figcaption>The containers (crate in brackets), one lane per path: a question in Mattermost, tool calls, evals, setup, the audit log. Click to zoom. All of them also send traces to the OTel Collector (not drawn); the next section lists each channel.</figcaption>
       </figure>
     </section>
 
@@ -307,10 +317,18 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
         <div><dt>Design</dt><dd>modules by topic</dd></div>
         <div><dt>Main files</dt><dd><code>crates/core/src/</code></dd></div>
       </dl>
-      <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/crates-core-light.svg" width="1300" height="2046" style="max-width: 960px; min-width: 760px" alt="Modules of core in four groups: contracts between services (token, mcp, source, context and eval), NATS streams and buckets (queue, config_store, audit, progress, lease), platform rules (config, offlimits, detect, thread) and plumbing (env, dates, telemetry), with arrows from the services that use each one."><img class="d-dark" src="diagrams/crates-core-dark.svg" width="1300" height="2046" style="max-width: 960px; min-width: 760px" alt=""></div>
-        <figcaption>The modules in four groups, and the most important uses.</figcaption>
-      </figure>
+      <div class="table-wrap core-uses"><table id="core-uses">
+        <thead><tr><th rowspan="2">Crate</th><th colspan="5" class="grp">Contracts between services</th><th colspan="5" class="grp">NATS</th><th colspan="4" class="grp">Platform rules</th><th colspan="3" class="grp">Plumbing</th></tr><tr><th><code>token</code></th><th><code>mcp</code></th><th><code>source</code></th><th><code>context</code></th><th><code>eval</code></th><th><code>queue</code></th><th><code>config_store</code></th><th><code>audit</code></th><th><code>progress</code></th><th><code>lease</code></th><th><code>config</code></th><th><code>offlimits</code></th><th><code>detect</code></th><th><code>thread</code></th><th><code>env</code></th><th><code>dates</code></th><th><code>telemetry</code></th></tr></thead>
+        <tbody>
+          <tr><th><code>agent</code></th><td></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td></tr>
+          <tr><th><code>gateway</code></th><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td></td><td></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td></tr>
+          <tr><th><code>mcp-servers</code></th><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td></td><td></td><td></td><td></td><td></td><td><span class="use" aria-label="uses">●</span></td><td></td><td></td><td><span class="use" aria-label="uses">●</span></td><td></td><td></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td></tr>
+          <tr><th><code>connector</code></th><td></td><td></td><td></td><td></td><td></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td></td><td></td><td><span class="use" aria-label="uses">●</span></td><td></td><td><span class="use" aria-label="uses">●</span></td></tr>
+          <tr><th><code>setup</code></th><td></td><td></td><td></td><td></td><td></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td></td><td></td><td><span class="use" aria-label="uses">●</span></td><td><span class="use" aria-label="uses">●</span></td><td></td><td></td><td><span class="use" aria-label="uses">●</span></td><td></td><td><span class="use" aria-label="uses">●</span></td></tr>
+          <tr><th><code>auditor</code></th><td></td><td></td><td></td><td></td><td></td><td><span class="use" aria-label="uses">●</span></td><td></td><td><span class="use" aria-label="uses">●</span></td><td></td><td><span class="use" aria-label="uses">●</span></td><td></td><td></td><td></td><td></td><td><span class="use" aria-label="uses">●</span></td><td></td><td><span class="use" aria-label="uses">●</span></td></tr>
+        </tbody>
+      </table></div>
+      <p class="muted">● the crate imports the module (from <code>use coworker_core::…</code> in its source). Hover a row or a column to follow one crate or one module. Every module is described in the table below.</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Module</th><th>What it holds</th><th>Used by</th></tr></thead>
@@ -398,8 +416,8 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
         <div><dt>Main files</dt><dd><code>crates/gateway/src/</code></dd></div>
       </dl>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/crates-gateway-light.svg" width="1438" height="1626" style="max-width: 1100px; min-width: 900px" alt="Inside the gateway: tokens (worker_login checks the Keycloak token, post.rs reads the post from Mattermost, eval.rs verifies the HMAC, then the run token is signed), tools (tools/list shows only tools in scope, policy.rs runs the G3 checks, call.rs audits, calls the server and marks stale sources), approvals (propose.rs runs G6 on drafts, decide.rs handles Approve and Reject from Mattermost and files the ticket through create_ticket), and servers.rs maps each tool to its system. NATS holds audit events, post-tokens and proposals."><img class="d-dark" src="diagrams/crates-gateway-dark.svg" width="1438" height="1626" style="max-width: 1100px; min-width: 900px" alt=""></div>
-        <figcaption>The gateway's three jobs, one folder each.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/crates-gateway-light.svg" width="1924" height="1231" style="max-width: 1100px; min-width: 900px" alt="Inside the gateway: tokens (worker_login checks the Keycloak token, post.rs reads the post from Mattermost, eval.rs verifies the HMAC, then the run token is signed), tools (tools/list shows only tools in scope, policy.rs runs the G3 checks, call.rs audits, calls the server and marks stale sources), approvals (propose.rs runs G6 on drafts, decide.rs handles Approve and Reject from Mattermost and files the ticket through create_ticket), and servers.rs maps each tool to its system. NATS holds audit events, post-tokens and proposals."><img class="d-dark" src="diagrams/crates-gateway-dark.svg" width="1924" height="1231" style="max-width: 1100px; min-width: 900px" alt=""></div>
+        <figcaption>The gateway's three jobs, one lane and one folder each: run tokens (<code>tokens/</code>), tool calls (<code>tools/</code>), approvals (<code>approvals/</code>). Click to zoom.</figcaption>
       </figure>
       <div class="table-wrap">
         <table>
@@ -429,7 +447,7 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
         <div><dt>Main files</dt><dd><code>crates/mcp-servers/src/</code></dd></div>
       </dl>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/crates-mcp-light.svg" width="1322" height="864" style="max-width: 880px; min-width: 680px" alt="The MCP-server binary runs as four processes sharing endpoint.rs (token check, initialize, tools/list, tools/call) and helpers. Gitea's tools read with Sudo as the asker; Redmine's with X-Redmine-Switch-User; BookStack's with the Coworker reader account, without impersonation; Mattermost's with the admin token after a membership check. The gateway-only tools are create_ticket, whois, channel_info and get_post."><img class="d-dark" src="diagrams/crates-mcp-dark.svg" width="1322" height="864" style="max-width: 880px; min-width: 680px" alt=""></div>
+        <div class="scroll"><img class="d-light" src="diagrams/crates-mcp-light.svg" width="1322" height="894" style="max-width: 880px; min-width: 680px" alt="The MCP-server binary runs as four processes sharing endpoint.rs (token check, initialize, tools/list, tools/call) and helpers. Gitea's tools read with Sudo as the asker; Redmine's with X-Redmine-Switch-User; BookStack's with the Coworker reader account, without impersonation; Mattermost's with the admin token after a membership check. The gateway-only tools are create_ticket, whois, channel_info and get_post."><img class="d-dark" src="diagrams/crates-mcp-dark.svg" width="1322" height="894" style="max-width: 880px; min-width: 680px" alt=""></div>
         <figcaption>Green: reads as the asker. Orange: BookStack can't impersonate (see ticket <a href="tickets/P5-03-wiki-roles-and-page-proposals.md">P5-03</a> for the fix).</figcaption>
       </figure>
       <ul>
@@ -784,5 +802,32 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
   update();
   var d = document.getElementById('toc-details');
   if (d && window.matchMedia('(max-width: 960px)').matches) d.open = false;
+})();
+</script>
+
+<script src="md-viewer/md-viewer.js" defer></script>
+
+<script src="diagram-viewer/diagram-viewer.js" defer></script>
+<script>
+// The core-uses table: hovering a cell highlights its crate (row) and its module (column).
+(function () {
+  var t = document.getElementById('core-uses');
+  if (!t) return;
+  var body = t.tBodies[0];
+  function clear() { t.classList.remove('dim'); Array.prototype.forEach.call(t.querySelectorAll('.on'), function (c) { c.classList.remove('on'); }); }
+  body.addEventListener('mouseover', function (e) {
+    var cell = e.target.closest('td, th');
+    if (!cell) return;
+    clear();
+    t.classList.add('dim');
+    Array.prototype.forEach.call(cell.parentElement.cells, function (c) { c.classList.add('on'); });
+    var col = cell.cellIndex;
+    if (col > 0) {
+      Array.prototype.forEach.call(body.rows, function (r) { r.cells[col].classList.add('on'); });
+      var head = t.tHead.rows[1].cells[col - 1];
+      if (head) head.classList.add('on');
+    }
+  });
+  t.addEventListener('mouseleave', clear);
 })();
 </script>

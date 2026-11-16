@@ -1,37 +1,53 @@
 direction: down
 
-req: "POST /tokens\nKeycloak token + post id\n+ coworker id + job id" {class: core}
-kc: "Keycloak token valid?\nsignature, issuer, audience,\nclient coworker-worker" {class: decision}
-post: "Post exists in\nMattermost?" {class: decision}
-who: "Take author and channel\nfrom Mattermost's record" {class: core}
-addr: "Post addresses this coworker?\n@mention, DM to its bot,\nor its thread" {class: decision}
-live: "Coworker exists and\nnot paused or deleted?" {class: decision}
-chan: "Channel allowed?\nin its channels,\nnot off limits" {class: decision}
-fresh: "At most 24 h old,\nand its job not finished?" {class: decision}
-user: "Author is a person\nwith an email?" {class: decision}
-ok: "Issue the run token\nsub = the post's author" {class: allow}
+# The run token service's checks as a ladder: the checks left to right along the top row (yes
+# goes right), each refusal straight below its check (no goes down). The grid keeps every
+# refusal under its own check, so no line crosses another.
 
-no1: "401: not one of our workers" {class: refuse}
-no7: "403: coworker paused\nor deleted" {class: refuse}
-no2: "404: no such post" {class: refuse}
-no3: "403: not addressed to\nthis coworker" {class: refuse}
-no4: "403: channel not allowed" {class: refuse}
-no5: "409: job already done,\nor post too old" {class: refuse}
-no6: "403: bots and system\nposts get no token" {class: refuse}
+ladder: "" {
+  class: cell
+  grid-rows: 2
+  grid-columns: 10
+  horizontal-gap: 70
+  vertical-gap: 80
 
-req -> kc
-kc -> post: "yes"
-post -> who: "yes"
-who -> addr
-addr -> live: "yes"
-live -> chan: "yes"
-live -> no7: "no"
-chan -> fresh: "yes"
-fresh -> user: "yes"
-user -> ok: "yes"
-kc -> no1: "no"
-post -> no2: "no"
-addr -> no3: "no"
-chan -> no4: "no"
-fresh -> no5: "no"
-user -> no6: "no"
+  req: "POST /tokens\nKeycloak token, post id,\ncoworker id, job id" {class: core}
+  kc: "Keycloak token valid?\nsignature, issuer, audience,\nclient coworker-worker" {class: decision}
+  post: "Post exists\nin Mattermost?" {class: decision}
+  who: "Author and channel\nfrom Mattermost's\nown record" {class: core}
+  addr: "Addressed to this\ncoworker? @mention,\nDM, or its thread" {class: decision}
+  live: "Coworker exists,\nnot paused\nor deleted?" {class: decision}
+  chan: "Channel allowed?\nin its channels,\nnot off limits" {class: decision}
+  fresh: "At most 24 h old,\njob not finished?" {class: decision}
+  user: "Author is a person\nwith an email?" {class: decision}
+  ok: "Issue the run token\nsub = the post's author\nall checks passed" {class: allow}
+
+  r0: "" {class: cell}
+  no1: "401\nnot one of\nour workers" {class: refuse}
+  no2: "404\nno such post" {class: refuse}
+  r1: "" {class: cell}
+  no3: "403\nnot addressed to\nthis coworker" {class: refuse}
+  no7: "403\ncoworker paused\nor deleted" {class: refuse}
+  no4: "403\nchannel not\nallowed" {class: refuse}
+  no5: "409\njob done, or\npost too old" {class: refuse}
+  no6: "403\nbots and system\nposts get none" {class: refuse}
+  r2: "" {class: cell}
+
+  req -> kc
+  kc -> post: "yes"
+  post -> who: "yes"
+  who -> addr
+  addr -> live: "yes"
+  live -> chan: "yes"
+  chan -> fresh: "yes"
+  fresh -> user: "yes"
+  user -> ok: "yes" {class: lc}
+
+  kc -> no1: "no"
+  post -> no2: "no"
+  addr -> no3: "no"
+  live -> no7: "no"
+  chan -> no4: "no"
+  fresh -> no5: "no"
+  user -> no6: "no"
+}

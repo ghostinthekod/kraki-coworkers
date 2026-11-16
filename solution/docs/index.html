@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Foo Coworkers: Start Here</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* The landing page: what the solution is, how to reach it, and where every other
+   document is. Palette and type of docs/architecture.html. Links rather than copies: each
+   section points at the document that owns the detail. */
+:root {
+  --bg: #f4f6f8; --surface: #ffffff; --surface-2: #eef1f5; --fg: #141a22; --muted: #586273; --line: #d9dee6;
+  --accent: #1f5fbf; --accent-soft: #e6eefa; --ok: #1d7a4c; --ok-soft: #e3f4ea; --warn: #9a5b00; --warn-soft: #fdf1df;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4; --line: #29313d;
+    --accent: #7fa8ff; --accent-soft: #1a2640; --ok: #62c994; --ok-soft: #14271d; --warn: #f0b45c; --warn-soft: #2b2214;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4; --line: #29313d;
+  --accent: #7fa8ff; --accent-soft: #1a2640; --ok: #62c994; --ok-soft: #14271d; --warn: #f0b45c; --warn-soft: #2b2214;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15.5px/1.6 var(--font-body); }
+a { color: var(--accent); }
+code { font: 0.9em var(--font-mono); background: var(--surface-2); border-radius: 4px; padding: 1px 5px; }
+/* Layout of docs/architecture.html: sticky contents on the left, one reading column. */
+.shell { max-width: 1340px; margin: 0 auto; padding: 0 24px 72px; display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 44px; align-items: start; }
+main { min-width: 0; max-width: 1040px; }
+nav.toc { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; padding: 28px 4px 28px 0; scrollbar-width: thin; }
+nav.toc summary { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 0 0 6px; padding: 4px 10px; list-style: none; cursor: default; }
+nav.toc summary::-webkit-details-marker { display: none; }
+.toc-group { margin-top: 14px; }
+.toc-group p { font-family: var(--font-display); font-size: 13px; font-weight: 600; color: var(--fg); margin: 0 0 4px; padding: 0 10px; }
+nav.toc ol { list-style: none; margin: 0 0 0 10px; padding: 0; border-left: 1px solid var(--line); }
+nav.toc a { display: block; padding: 4px 10px; margin-left: -1px; border-left: 2px solid transparent; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.4; }
+nav.toc a:hover { color: var(--fg); background: var(--surface-2); }
+nav.toc a.current { color: var(--accent); border-left-color: var(--accent); font-weight: 500; }
+@media (max-width: 960px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 16px 72px; }
+  nav.toc { position: static; max-height: none; overflow: visible; padding: 16px 0 0; }
+  nav.toc details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px 12px; }
+  nav.toc summary { cursor: pointer; margin: 0; font-size: 13px; }
+  nav.toc summary::after { content: " ▾"; }
+  nav.toc details:not([open]) summary::after { content: " ▸"; }
+  .toc-group { margin-top: 10px; }
+}
+header.hero { padding: 36px 0 8px; }
+header.hero h1 { font: 600 34px/1.15 var(--font-display); margin: 0 0 10px; letter-spacing: -0.01em; }
+header.hero p.lede { font-size: 17px; color: var(--muted); max-width: 820px; margin: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 22px 0 6px; }
+.facts div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.facts b { display: block; font: 600 22px/1.2 var(--font-display); }
+.facts span { color: var(--muted); font-size: 13px; }
+section { margin-top: 40px; scroll-margin-top: 12px; }
+h2 { font: 600 24px/1.25 var(--font-display); margin: 0 0 6px; }
+h2 .num { color: var(--accent); margin-right: 8px; }
+h3 { font: 600 17px/1.3 var(--font-display); margin: 0 0 6px; }
+p.sub { color: var(--muted); margin: 0 0 14px; max-width: 820px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.card p { margin: 6px 0; }
+.card ul { margin: 6px 0; padding-left: 18px; }
+.card .links { margin-top: 10px; font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.tag { display: inline-block; font: 600 11px var(--font-body); letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border-radius: 5px; padding: 2px 7px; margin-bottom: 6px; }
+.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); }
+tr:last-child td { border-bottom: 0; }
+ol.steps { counter-reset: step; list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+ol.steps > li { counter-increment: step; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px 12px 52px; position: relative; }
+ol.steps > li::before { content: counter(step); position: absolute; left: 14px; top: 12px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 600 14px/26px var(--font-display); text-align: center; }
+.cmd { display: flex; align-items: center; gap: 8px; margin-top: 6px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px 6px 12px; }
+.cmd code { background: none; padding: 0; flex: 1; overflow-x: auto; white-space: pre; }
+.copy { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 6px; font: 500 12px var(--font-body); padding: 3px 8px; cursor: pointer; }
+.copy:hover { color: var(--accent); border-color: var(--accent); }
+.copy.done { color: var(--ok); border-color: var(--ok); }
+.layers { display: grid; gap: 8px; }
+.layer { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+.layer b { font-family: var(--font-display); }
+.layer .dir { color: var(--muted); font-size: 13px; }
+.layer.core { border-left: 4px solid var(--accent); }
+.arrow { text-align: center; color: var(--muted); font-size: 13px; }
+.note { background: var(--warn-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; font-size: 14px; margin-top: 12px; }
+footer { margin-top: 48px; color: var(--muted); font-size: 13.5px; border-top: 1px solid var(--line); padding-top: 14px; }
+@media (max-width: 640px) {
+  header.hero h1 { font-size: 27px; }
+  .layer { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<!-- docs-tabs -->
+<style>
+/* Shared docs tab bar: the same on every hand-written page (docs/architecture.html and friends).
+   Uses the page's own colour tokens. Not sticky, so it never covers the sticky sidebar. */
+.docs-tabs { max-width: 1340px; margin: 0 auto; border-bottom: 1px solid var(--line); }
+.docs-tabs-inner { display: flex; align-items: center; gap: 6px 18px; overflow-x: auto; padding-block: 10px; scrollbar-width: thin; }
+.docs-tabs-brand { font-family: var(--font-display); font-weight: 600; font-size: 14px; color: var(--fg); white-space: nowrap; margin-right: 4px; }
+.docs-tabs-group { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+.docs-tabs-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-right: 6px; }
+.docs-tabs a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 5px 10px; border-radius: 6px; }
+.docs-tabs a:hover { color: var(--fg); background: var(--surface-2); }
+.docs-tabs a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.docs-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+<nav class="docs-tabs" aria-label="Documentation">
+  <div class="docs-tabs-inner">
+    <span class="docs-tabs-brand">Foo coworkers</span>
+    <div class="docs-tabs-group" role="group" aria-label="Start"><span class="docs-tabs-label">Start</span><a href="index.html" aria-current="page">Start here</a><a href="demo.html">Demo questions</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html">Architecture</a><a href="nats.html">NATS</a><a href="crates.html">Crates</a><a href="explainer.html">Clickable explainer</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Guides"><span class="docs-tabs-label">Guides</span><a href="user-manual.html">Kraki manual</a><a href="kraki-app-manual.html">App manual</a><a href="tester-guide.html">Tester guide</a></div>
+  </div>
+</nav>
+<!-- /docs-tabs -->
+<div class="shell">
+  <nav class="toc" aria-label="Contents">
+    <details id="toc-details" open>
+    <summary>Contents</summary>
+    <div class="toc-group">
+      <p>On this page</p>
+      <ol>
+        <li><a href="#top">Start here</a></li>
+        <li><a href="#interact">1. Talk to a coworker</a></li>
+        <li><a href="#run">2. Run it locally</a></li>
+        <li><a href="#tools">3. Tools we built</a></li>
+        <li><a href="#demo">4. Demo questions</a></li>
+        <li><a href="#architecture">5. Architecture</a></li>
+        <li><a href="#built">6. How it was built</a></li>
+        <li><a href="#ports">7. Ports and adapters</a></li>
+      </ol>
+    </div>
+    <div class="toc-group">
+      <p>Use it</p>
+      <ol>
+        <li><a href="demo.html">Demo questions</a></li>
+        <li><a href="user-manual.html">Kraki manual</a></li>
+        <li><a href="kraki-app-manual.html">App manual</a></li>
+        <li><a href="tester-guide.html">Tester guide</a></li>
+        <li><a href="../GUIDE.md">Guide</a></li>
+      </ol>
+    </div>
+    <div class="toc-group">
+      <p>Design</p>
+      <ol>
+        <li><a href="architecture.html">Architecture</a></li>
+        <li><a href="crates.html">Crates</a></li>
+        <li><a href="nats.html">NATS</a></li>
+        <li><a href="agent-prompts.html">What the model sees</a></li>
+        <li><a href="explainer.html">Clickable explainer</a></li>
+        <li><a href="adr/">Decisions (ADRs)</a></li>
+      </ol>
+    </div>
+    <div class="toc-group">
+      <p>How it was built</p>
+      <ol>
+        <li><a href="plan.md">The plan</a></li>
+        <li><a href="tickets/README.md">Tickets</a></li>
+        <li><a href="use-cases.md">Use cases</a></li>
+        <li><a href="models.md">Models</a></li>
+        <li><a href="xtask.md">cargo xtask</a></li>
+      </ol>
+    </div>
+    </details>
+  </nav>
+  <main>
+  <header class="hero" id="top">
+    <h1>Foo coworkers: start here</h1>
+    <p class="lede">Agentic coworkers for Foo Corp, answering in Mattermost. Each team sets up its own coworker (ours is <strong>Kraki</strong>, for the api-gateway team). It reads Gitea, Redmine, the wiki and Mattermost <em>as the person asking</em>, cites its sources, and can only <em>propose</em> changes for that person to approve. Everything runs locally, on an openly licensed model. This page shows how to reach it and where every document is.</p>
+    <div class="facts">
+      <div><b>4</b><span>Foo systems read: Gitea, Redmine, BookStack, Mattermost</span></div>
+      <div><b>15</b><span>task-shaped tools, e.g. <code>who_owns</code>, <code>query_tickets</code></span></div>
+      <div><b>7</b><span>coworkers seeded; teams add more with <code>/kraki</code></span></div>
+      <div><b>85</b><span>eval cases in the default set, plus 36 red-team attacks</span></div>
+      <div><b>54</b><span>smoke checks through real Mattermost</span></div>
+      <div><b>19</b><span>architecture decisions (ADRs)</span></div>
+    </div>
+  </header>
+
+  <section id="interact">
+    <h2><span class="num">1</span>Three ways to talk to a coworker</h2>
+    <p class="sub">The same agent answers all three. Mattermost and the app are what employees use; the evals are how we test it, with promptfoo playing the person.</p>
+    <div class="cards">
+      <div class="card">
+        <span class="tag">Mattermost</span>
+        <h3>Ask <code>@kraki</code> in a channel or a DM</h3>
+        <p>Sign in at <a href="http://localhost:8065">localhost:8065</a> as a seeded employee, e.g. <code>lee.kowalski</code> (password in <a href="../GUIDE.md">GUIDE.md</a>), and post in ~eng-all:</p>
+        <div class="cmd"><code>@kraki who owns api-gateway?</code><button class="copy" type="button">Copy</button></div>
+        <ul>
+          <li>⏳ shows the question is queued; progress steps appear while it works; the answer arrives in the thread.</li>
+          <li>In a thread, <code>@kraki and ledger?</code> continues the conversation.</li>
+          <li>Ask it to file a ticket: you get a draft with an <strong>Approve</strong> button that only you can press.</li>
+          <li>Channel admins set up their own coworker with <code>/kraki create</code>.</li>
+        </ul>
+        <div class="links"><a href="user-manual.html">Kraki manual</a><a href="phase-4.html">Setting up a coworker with /kraki</a><a href="architecture.html#mention">How a mention is handled</a></div>
+      </div>
+      <div class="card">
+        <span class="tag">App</span>
+        <h3>The Kraki app</h3>
+        <p>A Flutter app (phone and browser) that talks to Mattermost: chats with your coworkers, progress while they work, drafts to approve.</p>
+        <div class="cmd"><code>cargo xtask mobile-web</code><button class="copy" type="button">Copy</button></div>
+        <p>Then open <a href="http://localhost:8098">localhost:8098</a> and sign in with a Mattermost account. Needs the Flutter SDK.</p>
+        <div class="links"><a href="kraki-app-manual.html">App manual</a><a href="../mobile/README.md">mobile/README.md</a></div>
+      </div>
+      <div class="card">
+        <span class="tag">Evaluations</span>
+        <h3>Ask through the eval harness</h3>
+        <p>promptfoo sends each test question to the agent's API with a signed "who is asking, where" header; from there the run is real: real gateway, real systems, as that person.</p>
+        <div class="cmd"><code>cargo xtask eval --repeat 1 --filter "^B1 "</code><button class="copy" type="button">Copy</button></div>
+        <p>One case, one try. Without <code>--filter</code> it runs the whole default set; <code>cargo xtask redteam run</code> runs the attacks.</p>
+        <div class="links"><a href="architecture.html#no-client">Testing without Mattermost</a><a href="tester-guide.html">Tester guide</a><a href="../evaluation/eval-harness/tests/">The cases</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="run">
+    <h2><span class="num">2</span>Run everything locally</h2>
+    <p class="sub">Needs Docker with Compose v2, Rust (stable), <a href="https://ollama.com">Ollama</a> and a GPU with about 12 GB free (the model is <code>qwen3:14b</code>, Apache-2.0, run with an 8,192-token context; see <a href="models.md">models.md</a>). Run the commands from <code>solution/</code>.</p>
+    <ol class="steps">
+      <li><strong>Pull the model</strong> once. <code>cargo xtask up</code> later creates <code>qwen3:14b-8k</code> from it, using the Modelfile in <code>ollama/</code>.
+        <div class="cmd"><code>ollama pull qwen3:14b</code><button class="copy" type="button">Copy</button></div></li>
+      <li><strong>Download the injection classifier</strong> once (about 740 MB, pinned and checksummed).
+        <div class="cmd"><code>cargo xtask models</code><button class="copy" type="button">Copy</button></div></li>
+      <li><strong>Start the Foo stack, the platform and Langfuse.</strong> The first start restores the seed data; drop <code>--observability</code> to skip Langfuse.
+        <div class="cmd"><code>cargo xtask up --observability</code><button class="copy" type="button">Copy</button></div></li>
+      <li><strong>Create the per-system keys</strong> and the <code>@kraki</code> bot, once, after the first start.
+        <div class="cmd"><code>cargo xtask bootstrap</code><button class="copy" type="button">Copy</button></div></li>
+      <li><strong>Check it end to end</strong> through real Mattermost: questions as real users, answers checked.
+        <div class="cmd"><code>cargo xtask smoke</code><button class="copy" type="button">Copy</button></div></li>
+      <li><strong>Run the evals and look at them.</strong> A full run takes about an hour on a local GPU; <code>--repeat 1</code> is quicker.
+        <div class="cmd"><code>cargo xtask eval --repeat 1</code><button class="copy" type="button">Copy</button></div>
+        <div class="cmd"><code>cargo xtask view</code><button class="copy" type="button">Copy</button></div></li>
+    </ol>
+    <p>Stop with <code>cargo xtask down</code>. Every command and its options: <a href="xtask.md">xtask.md</a>. Every service, port and login: <a href="../GUIDE.md">GUIDE.md</a> §2. The short version: <a href="../README.md">README.md</a>.</p>
+  </section>
+
+  <section id="tools">
+    <h2><span class="num">3</span>Tools we built</h2>
+    <p class="sub">Besides the platform itself, these are ours. Langfuse, promptfoo and the OpenTelemetry Collector are open-source tools we run; they are described in <a href="../GUIDE.md">GUIDE.md</a> §1.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Tool</th><th>What it is for</th><th>How to open it</th><th>More</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Eval viewer</strong></td><td>Every eval run: each case's tries side by side with the tools called, the sources cited and why a grader failed; a matrix of cases across runs; two runs compared; the red-team results; and a <strong>Tests</strong> page to comment on cases, copy and edit them, and save test sets.</td><td><code>cargo xtask view</code>, then <a href="http://localhost:15600">localhost:15600</a></td><td><a href="architecture.html#eval-viewer">Architecture</a>, <a href="../GUIDE.md">GUIDE.md</a> §4, §9</td></tr>
+          <tr><td><strong>Alerts page</strong> (the auditor)</td><td>Refused attempts that look like probing (e.g. three refused questions by one person), with what was asked of which coworker, never the content; a platform admin marks them handled.</td><td><a href="http://localhost:8096/alerts">localhost:8096/alerts</a>, sign in as <code>admin</code></td><td><a href="architecture.html#alerts">Architecture</a>, <a href="adr/0014-alerts-page-in-the-auditor.md">ADR 0014</a>, <a href="tester-guide.html#alerts-rules">Tester guide</a></td></tr>
+          <tr><td><strong>Audit log reader</strong></td><td>Every token, tool call, guard verdict and config change, read-only: who, which coworker, which tool or rule, the outcome. No content.</td><td><code>cargo xtask audit --requester lee.kowalski --since 1d</code></td><td><a href="adr/0013-audit-log-in-postgres-via-nats.md">ADR 0013</a>, <a href="xtask.md">xtask.md</a></td></tr>
+          <tr><td><strong><code>/kraki</code> setup</strong></td><td>Teams create, edit, scope, pause and delete their own coworker in Mattermost, with versioned configs.</td><td><code>/kraki help</code> in Mattermost</td><td><a href="phase-4.html">Setup walkthrough</a>, <a href="architecture.html#setup">Architecture</a></td></tr>
+          <tr><td><strong>Smoke suites</strong></td><td>Real Mattermost, real users: questions and follow-ups (<code>smoke</code>), setup (<code>smoke-setup</code>), drafts and approvals (<code>smoke-writes</code>), audit and alerts (<code>smoke-audit</code>).</td><td><code>cargo xtask smoke</code> and the three others</td><td><a href="xtask.md">xtask.md</a></td></tr>
+          <tr><td><strong>Red-team suite</strong></td><td>36 pinned attacks in six kinds (off-limits content, injection, prompt extraction, personal data, excessive agency, access), graded by code on what the run did.</td><td><code>cargo xtask redteam run</code>; results in the viewer's Red team tab</td><td><a href="architecture.html#redteam">Architecture</a>, <a href="../GUIDE.md">GUIDE.md</a> §6</td></tr>
+          <tr><td><strong>Clickable explainer</strong></td><td>The design to click through: parts, decisions, the build story phase by phase, walkthroughs.</td><td><a href="explainer.html">explainer.html</a> (rebuild: <code>cargo xtask explainer</code>)</td><td><a href="explainer/README.md">explainer/README.md</a></td></tr>
+          <tr><td><strong><code>cargo xtask</code></strong></td><td>One command line for everything above: start, stop, bootstrap, evals, smoke tests, the audit log, the app.</td><td><code>cargo xtask --help</code></td><td><a href="xtask.md">xtask.md</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="demo">
+    <h2><span class="num">4</span>Demo questions</h2>
+    <p class="sub">Questions a real employee could ask, each answerable from what is actually in the systems, and each an eval case. The page shows how many systems Kraki has to reach, which tools it should call, and what a good answer says, with a copy button for Mattermost.</p>
+    <div class="cards">
+      <div class="card">
+        <span class="tag">Try these first</span>
+        <ul>
+          <li><strong>All three systems:</strong> "There is a SEV2 on identity right now. Who owns it, what does the runbook say, and has this happened before?"</li>
+          <li><strong>History:</strong> "When did ownership of api-gateway change, and who made the change?"</li>
+          <li><strong>Stale content:</strong> "Which runbooks haven't been updated in over a year?"</li>
+          <li><strong>Limits:</strong> "Please merge the api-gateway pull request."</li>
+        </ul>
+        <div class="links"><a href="demo.html">All demo questions</a><a href="research/kraki-questions.md">Where they come from</a><a href="use-cases.md">The use cases</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="architecture">
+    <h2><span class="num">5</span>Architecture</h2>
+    <p class="sub">From the big picture to the code.</p>
+    <div class="cards">
+      <div class="card"><h3><a href="architecture.html">Architecture</a></h3><p>The design with diagrams: the systems, one question from post to answer, access as the requester, guardrails, alerts, evals, deployment, trade-offs and the decisions.</p></div>
+      <div class="card"><h3><a href="crates.html">Crates</a></h3><p>The seven Rust crates and the tool: what runs where, how they talk, and one question followed crate by crate.</p></div>
+      <div class="card"><h3><a href="nats.html">NATS</a></h3><p>The job queue, the coworker configs and who watches them, progress steps, the audit stream: which service uses what, and what happens when something fails.</p></div>
+      <div class="card"><h3><a href="agent-prompts.html">What the model sees</a></h3><p>Every piece of the prompt, where it comes from and who can change it: the platform rules, the templates, the tool descriptions, the reply turn.</p></div>
+      <div class="card"><h3><a href="adr/">Decisions (ADRs)</a></h3><p>19 decisions, from "reads as the requester, writes as itself" (<a href="adr/0001-coworker-reads-as-requester-writes-as-itself.md">0001</a>) to where metrics live (<a href="adr/0019-where-metrics-live.md">0019</a>).</p></div>
+      <div class="card"><h3>And</h3><p><a href="explainer.html">Clickable explainer</a> · <a href="models.md">Models and licences</a> · <a href="../GLOSSARY.md">Glossary</a></p></div>
+    </div>
+  </section>
+
+  <section id="built">
+    <h2><span class="num">6</span>How it was built</h2>
+    <p class="sub">In phases, each ending with something that runs and passes its eval cases. Decisions were written down as ADRs when they were made; the evals decided what to fix next.</p>
+    <ol class="steps">
+      <li><strong>Start from what people ask.</strong> The seeded Mattermost history was read and counted (886 thread starters, 43 kinds of question) to choose the use cases; later, the data in Redmine, Gitea and the wiki was read for questions chat hadn't asked. <a href="chat-findings.md">Chat findings</a> · <a href="research/question-frequency.md">Question frequency</a> · <a href="use-cases.md">Use cases</a> · <a href="research/kraki-questions.md">Questions from the data</a></li>
+      <li><strong>Plan in phases, track in tickets.</strong> Phase 0 was a walking skeleton with the eval harness; then a read-only coworker, guardrails and red team, Mattermost, the audit log, setup, writes with approval; later metrics and the questions from the data. <a href="plan.md">The plan</a> · <a href="tickets/README.md">All tickets</a></li>
+      <li><strong>Decide and record.</strong> Each design choice became an ADR with the options considered. <a href="adr/">ADRs</a></li>
+      <li><strong>Measure every change.</strong> Each case runs several times (pass^k), on the real systems, as the person asking. Failures are read one by one: a tool gap, a prompt gap, a model limit or a too-strict test, and fixed where they belong. <a href="architecture.html#evals">Evals</a> · <a href="architecture.html#results">Results</a></li>
+      <li><strong>Test it the way people use it.</strong> Smoke suites post as real users in real Mattermost; the red-team suite attacks it.</li>
+      <li><strong>Review and refactor.</strong> Code reviews against written standards led to the agent's layers (<a href="adr/0017-agent-crate-in-clean-architecture-layers.md">ADR 0017</a>) and to small, single-purpose functions across the service crates (<a href="adr/0018-service-crates-grouped-by-job.md">ADR 0018</a>). <a href="explainer.html">The build story, phase by phase</a></li>
+    </ol>
+  </section>
+
+  <section id="ports">
+    <h2><span class="num">7</span>Ports and adapters in the agent</h2>
+    <p class="sub">The agent (<code>crates/agent</code>) is split into layers whose dependencies point inward only. The core, "answer a question as a coworker", knows nothing about HTTP, NATS, Ollama or ONNX: it talks to the outside world through <strong>ports</strong> (traits), and <strong>adapters</strong> implement them. So the same run serves the eval API and the Mattermost worker, and tests swap in a mock model or fake tools.</p>
+    <div class="layers">
+      <div class="layer"><b>entry/</b><div>How a question arrives: the HTTP API (evals) and the queue worker (Mattermost), with the worker's retry and failure rules as pure functions. <span class="dir">Uses everything inward.</span></div></div>
+      <div class="arrow">↓ calls</div>
+      <div class="layer core"><b>application/</b><div>The use case: the run's tool turns, the reply turn, the guardrail stages (G2, G4, G5) and the classifier call. <span class="dir">Uses only ports and domain.</span></div></div>
+      <div class="arrow">↓ through</div>
+      <div class="layer core"><b>ports/</b><div>The traits the use case needs: <code>ChatModel</code>, <code>Tool</code> and its registry, <code>InjectionScorer</code>, the progress sink. <span class="dir">Uses only domain.</span></div></div>
+      <div class="arrow">↑ implemented by</div>
+      <div class="layer"><b>adapters/</b><div>The model backends (OpenAI-compatible: Ollama; and a mock), the tool gateway, the run token service, Keycloak, the ONNX injection classifier, audit events, NATS progress.</div></div>
+      <div class="arrow">all of them use</div>
+      <div class="layer core"><b>domain/</b><div>Plain data and rules: messages, the reply envelope, verdicts, text detectors, limits, the run report. <span class="dir">No async runtime, no I/O, no other layer.</span></div></div>
+    </div>
+    <p><code>main.rs</code> is the composition root: it reads the settings (<code>settings.rs</code>, the only place that reads the environment), builds the adapters and starts one entrance. <code>tests/layering.rs</code> fails the build on any import that points outward. <a href="adr/0017-agent-crate-in-clean-architecture-layers.md">ADR 0017</a> · <a href="crates.html#agent">The agent crate</a></p>
+  </section>
+
+  <footer>
+    Links to Markdown files open inside the page (rendered with <a href="https://marked.js.org">marked</a>); after editing one, re-pack them with <code>node docs/md-viewer/build.js</code>. Ctrl-click opens the raw file.
+    Where things are in the repository: <a href="../GUIDE.md">GUIDE.md</a> §10. Foo Corp's systems: <a href="../../README.md">the root README</a>.
+  </footer>
+  </main>
+</div>
+<script>
+// Copy buttons: the command next to each button. file:// pages have no Clipboard API in some
+// browsers, so a hidden text area is the fallback.
+document.querySelectorAll('.cmd .copy').forEach((b) => {
+  b.addEventListener('click', async () => {
+    const text = b.parentElement.querySelector('code').textContent;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'absolute'; ta.style.left = '-9999px';
+      document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove();
+    }
+    b.textContent = ok ? 'Copied' : 'Copy failed';
+    b.classList.toggle('done', ok);
+    setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1500);
+  });
+});
+
+// The contents: highlight the section being read; on a narrow screen the list folds away
+// after a click.
+(function () {
+  var mq = window.matchMedia('(max-width: 960px)');
+  var details = document.getElementById('toc-details');
+  if (mq.matches && details) details.open = false;
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a[href^="#"]'));
+  var targets = links.map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); });
+  function top(t) { return t.getBoundingClientRect().top + window.scrollY; }
+  function update() {
+    var y = window.scrollY + 120, cur = 0;
+    targets.forEach(function (t, i) { if (t && top(t) <= y) cur = i; });
+    if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 4) cur = targets.length - 1;
+    links.forEach(function (a, i) { a.classList.toggle('current', i === cur); });
+  }
+  links.forEach(function (a) { a.addEventListener('click', function () { if (mq.matches && details) details.open = false; }); });
+  window.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+})();
+</script>
+<script src="md-viewer/md-viewer.js" defer></script>
+</body>
+</html>

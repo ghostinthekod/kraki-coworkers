@@ -1,57 +1,85 @@
 direction: down
 
-callers: "Callers" {
+# The gateway's three jobs, one lane each (the layout of docs/diagrams/src/nats-lanes.d2), with
+# its files in the boxes. Lanes don't share boxes; fan-outs are stacked columns; single boxes sit
+# in invisible cells so a stretched row doesn't stretch them.
+
+tokens: "1 · A run token: who asked, where, and what the run may touch  ·  POST /tokens (tokens/)" {
   class: group
-  worker: "agent worker" {class: ext}
-  evalapi: "agent eval API\n(signed eval context)" {class: ext}
-  mm: "Mattermost\n(button click)" {class: ext}
+  grid-rows: 1
+  horizontal-gap: 110
+  callers: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 40
+    worker: "agent worker\nKeycloak login" {class: ext}
+    evalapi: "agent eval API\nsigned eval context" {class: ext}
+  }
+  checks: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 40
+    p: "" {
+      class: cell
+      post: "worker_login + post.rs\nthe pool's JWT; then the post\nfrom Mattermost: author, channel" {class: core}
+    }
+    e: "" {
+      class: cell
+      eval: "eval.rs\nverify the HMAC" {class: core}
+    }
+  }
+  c: "" {
+    class: cell
+    sign: "sign the run token\nwhat the scope, the asker\nand the audience all allow\n15 min" {class: allow}
+  }
+  d: "" {
+    class: cell
+    nats: "NATS\npost-tokens: one job per post\nAUDIT: token_issued" {class: queue}
+  }
+  callers.worker -> checks.p.post: "a post id"
+  callers.evalapi -> checks.e.eval: "a signed context"
+  checks.p.post -> c.sign
+  checks.e.eval -> c.sign
+  c.sign -> d.nats: "record"
 }
 
-gw: "gateway (one binary, :8080)" {
+tools: "2 · A tool call, checked before and recorded around  ·  POST /mcp (tools/)" {
   class: group
-
-  tokens: "tokens/  POST /tokens" {
-    class: inner
-    login: "worker_login\nKeycloak JWT check\n(JWKS, azp)" {class: decision}
-    post: "post.rs\nread the post from Mattermost:\nauthor, channel" {class: core}
-    eval: "eval.rs\nverify HMAC" {class: core}
-    sign: "sign run token\nscope ∩ requester ∩ audience\n15 min" {class: allow}
-  }
-
-  tools: "tools/  POST /mcp" {
-    class: inner
-    list: "tools/list\nonly tools in scope" {class: core}
-    policy: "policy.rs (G3)\nscope? off limits? audience?" {class: decision}
-    call: "call.rs\naudit before → call →\nmark stale → audit after" {class: core}
-  }
-
-  approvals: "approvals/" {
-    class: inner
-    propose: "propose.rs\nG6 on the draft,\nmax 3 per run" {class: core}
-    decide: "decide.rs  POST /approvals\nonly the asker, compare-and-set" {class: decision}
-  }
-
-  servers: "servers.rs\ntool → system" {class: core}
+  grid-rows: 1
+  horizontal-gap: 110
+  agent: "agent\nwith the run token" {class: ext}
+  list: "tools/list\nonly the tools\nin scope" {class: core}
+  policy: "policy.rs (G3)\nin scope? off limits?\naudience?" {class: decision}
+  call: "call.rs\naudit before → call →\nmark stale → audit after" {class: core}
+  servers: "servers.rs\nwhich system\nserves the tool" {class: core}
+  mcp: "mcp-servers\nsame token,\ntraceparent" {class: ext}
+  agent -> list: "1 · run token"
+  list -> policy: "2 · a call"
+  policy -> call: "3 · allowed"
+  call -> servers: "4"
+  servers -> mcp: "5 · MCP"
 }
 
-mcp: "mcp-servers\n(one per system)" {class: ext}
-nats: "NATS\nAUDIT · post-tokens · proposals" {class: queue}
-mmapi: "Mattermost (via mattermost\nserver: get_post, whois)" {class: ext}
+approvals: "3 · A drafted ticket, filed only when its asker approves  ·  approvals/" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 110
+  call: "call.rs\na propose_ticket\nresult" {class: core}
+  propose: "propose.rs\nG6 on the draft,\nat most 3 per run" {class: core}
+  nats: "NATS\nproposals" {class: queue}
+  mm: "Mattermost\nthe Approve click" {class: ext}
+  decide: "decide.rs\nPOST /approvals\nonly the asker,\ncompare-and-set" {class: decision}
+  mcp: "Redmine MCP\ncreate_ticket\n(gateway only)" {class: ext}
+  call -> propose: "1"
+  propose -> nats: "2 · the draft"
+  mm -> decide: "3 · approve"
+  decide -> mcp: "4 · file it"
+}
 
-callers.worker -> gw.tokens.login
-gw.tokens.login -> gw.tokens.post
-gw.tokens.post -> mmapi
-callers.evalapi -> gw.tokens.eval
-gw.tokens.post -> gw.tokens.sign
-gw.tokens.eval -> gw.tokens.sign
-callers.worker -> gw.tools.list: "run token"
-gw.tools.list -> gw.tools.policy
-gw.tools.policy -> gw.tools.call: "allowed"
-gw.tools.call -> gw.servers
-gw.servers -> mcp: "same token,\ntraceparent"
-gw.tools.call -> gw.approvals.propose: "propose_ticket\nresult"
-callers.mm -> gw.approvals.decide
-gw.approvals.decide -> mcp: "create_ticket\n(gateway-only)"
-gw.tools.call -> nats: "audit"
-gw.approvals.propose -> nats: "proposal"
-gw.tokens.sign -> nats: "token_issued,\none job per post"
+tokens -> tools: {style.opacity: 0}
+tools -> approvals: {style.opacity: 0}
+
+# Lane colours, after the build's default line colour so they win.
+tokens.(** -> **)[*].style: {stroke: ${ok}; stroke-width: 3; font-size: 15}
+tools.(** -> **)[*].style: {stroke: ${accent}; stroke-width: 3; font-size: 15}
+approvals.(** -> **)[*].style: {stroke: ${warn}; stroke-width: 3; font-size: 15}

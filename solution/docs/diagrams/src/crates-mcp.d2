@@ -11,9 +11,9 @@ bin: "coworker-mcp-servers: one binary, four processes (SYSTEM picks the system)
     http: "http.rs · args.rs · text.rs\nJSON client, tool definitions,\ndates and text" {class: core}
   }
 
-  gitea: "SYSTEM=gitea\nwho_owns · find_runbook\nlist_repo_files · read_repo_file\nlist_prs · my_recent_work" {class: core}
+  gitea: "SYSTEM=gitea\nwho_owns · find_runbook\nlist_repo_files · read_repo_file\nrepo_history · my_recent_work\nlist_prs · read_pr" {class: core}
   redmine: "SYSTEM=redmine\nquery_tickets · read_ticket\npropose_ticket\n(create_ticket: gateway only)" {class: core}
-  bookstack: "SYSTEM=bookstack\nsearch_docs · read_doc" {class: core}
+  bookstack: "SYSTEM=bookstack\nsearch_docs · read_doc\nlist_docs" {class: core}
   mattermost: "SYSTEM=mattermost\nread_channel\n(whois · channel_info · get_post:\ngateway only)" {class: core}
 }
 

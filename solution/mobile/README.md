@@ -15,7 +15,7 @@ A small Flutter app for chatting with the coworker bot `@kraki`. It's a thin Mat
 
   After every (re)connect the app fetches `GET /api/v4/channels/{dm}/posts?since=<newest seen>` so nothing is missed.
 - **Deleting a chat** is done by swiping it left, long-pressing it in the list, or with ⋮ → Delete chat. After a confirmation it calls `DELETE /api/v4/posts/{root}`, which deletes the whole thread in Mattermost.
-- **Answers are Markdown** with source links, rendered with `flutter_markdown_plus`. Tapping a link opens it with `url_launcher`.
+- **Answers are Markdown** with sourcI e links, rendered with `flutter_markdown_plus`. Tapping a link opens it with `url_launcher`.
 
 Push notifications, file uploads, the `/kraki` setup commands and Keycloak login are out of scope.
 
@@ -25,24 +25,21 @@ Push notifications, file uploads, the `/kraki` setup commands and Keycloak login
 - The local stack running (`cargo xtask up` from the repo root), with the connector and worker up so Kraki answers.
 - A seed account. Every employee has one, e.g. `lee.kowalski` / `Foo-User-2026!` (see the repo [README](../../README.md)).
 
+The commands below go through `cargo xtask`, like the rest of the repo: they run in `solution/mobile/` whatever folder you start them from. `cargo xtask flutter <args>` runs any Flutter command there ([docs/xtask.md](../docs/xtask.md#mobile-app)).
+
 ```bash
-cd mobile
-flutter pub get
+cargo xtask flutter pub get
 ```
 
 ## Try it in a browser
 
-This is the quickest loop: no emulator or phone needed. Run two processes from `mobile/`:
+This is the quickest loop: no emulator or phone needed. One command starts the dev proxy and the app:
 
 ```bash
-flutter run -d web-server
+cargo xtask mobile-web
 ```
 
-```bash
-dart run tool/web_dev_proxy.dart
-```
-
-Then open **http://localhost:8098** and sign in. The Server field defaults to the page's own address, which is right.
+Once Flutter says the app is being served, open **http://localhost:8098** and sign in. The Server field defaults to the page's own address, which is right.
 
 `flutter run` serves the app on port 8099 (set in `web_dev_config.yaml`). The proxy on 8098 puts the app and Mattermost on one origin: `/api/...` goes to Mattermost on `localhost:8065`, everything else goes to the app. This is needed for three reasons:
 
@@ -82,7 +79,7 @@ Then recreate the container: `docker compose -p kraki up -d mattermost`. Set it 
 ### 3. Build and run
 
 ```bash
-flutter run --dart-define=FOO_MM_URL=https://<machine>.<tailnet>.ts.net
+cargo xtask flutter run --dart-define=FOO_MM_URL=https://<machine>.<tailnet>.ts.net
 ```
 
 `FOO_MM_URL` only pre-fills the Server field on the login screen; you can change it there. The app remembers the last server you signed in to. The defaults are:
@@ -97,11 +94,11 @@ The source links in Kraki's answers point at Gitea, BookStack and Redmine on `lo
 ## Checks
 
 ```bash
-flutter analyze
+cargo xtask flutter analyze
 ```
 
 ```bash
-flutter test
+cargo xtask flutter test
 ```
 
 The unit tests use a fake HTTP client (`package:http/testing.dart`). They cover:

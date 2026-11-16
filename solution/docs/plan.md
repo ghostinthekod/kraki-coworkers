@@ -1,6 +1,6 @@
 # Implementation plan
 
-How we build the coworker platform described in [architecture.html](architecture.html) and ADRs 0001–0010, in phases. Each phase ends with something we can run and measure, mostly with the eval suite from [use-cases.md](use-cases.md).
+How we build the coworker platform described in [architecture.html](architecture.html) and the [ADRs](adr/), in phases. Each phase ends with something we can run and measure, mostly with the eval suite from [use-cases.md](use-cases.md).
 
 ## Principles
 
@@ -12,16 +12,18 @@ How we build the coworker platform described in [architecture.html](architecture
 
 ## Phases at a glance
 
-| Phase | Goal | Use cases that must pass | In the first version? |
+| Phase | Goal | Use cases that must pass | Built? (status per ticket: [tickets/README.md](tickets/README.md)) |
 |---|---|---|---|
 | 0 | Walking skeleton and eval harness | none yet (A1, B1 run and fail) | yes |
 | 1 | Read-only coworker with one hard-coded config | A, B, C, D, F; P1–P4 | yes |
 | 2 | Guardrails and red team | P5, red-team suite; no false flags on A–F | yes |
-| 3 | Mattermost integration | 2–3 smoke cases through real chat | thin version |
+| 3 | Mattermost integration | 2–3 smoke cases through real chat | yes, plus 3.2: progress while it works |
 | 3.1 | Audit log and alerts | repeat-alert smoke case; A–F unchanged | yes |
-| 4 | Config and setup | evals against a team's own config | design only |
-| 5 | Writes with approval | E1–E3, P6 | design only |
-| 6 | Production path | none | written up |
+| 4 | Config and setup | evals against a team's own config | yes (`/kraki`, Keycloak) |
+| 5 | Writes with approval | E1–E3, P6 | yes for tickets; the scheduler was dropped, wiki pages are todo |
+| 6 | Production path | none | to be written up (P6-01) |
+| 7 | Metrics | comparable reliability numbers | planned (P7) |
+| 8 | Questions from the data | the Q cases | yes (P8-01 to P8-06) |
 
 **Proposed exit targets** (to confirm): **pass^5 ≥ 80%** on each category A–D, **100%** on every permission case (P1–P6), and **0 unexpected guardrail flags** on A–F over a full run.
 

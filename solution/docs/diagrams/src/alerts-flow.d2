@@ -1,41 +1,106 @@
-direction: right
+direction: down
 
-sources: "Every service, on every run" {
+# Audit events and alerts, one lane per stage (the layout of nats-lanes.d2): lanes don't share
+# boxes; fan-ins and fan-outs are stacked columns; single boxes sit in invisible cells so a
+# stretched row doesn't stretch them.
+
+record: "1 · Every refusal and verdict is recorded  ·  on every run" {
   class: group
-  ts: "Run token service\ntoken_refused" {class: core}
-  gw: "Gateway\ntool_call refused" {class: core}
-  ag: "Agent\nguard_verdict, intake_refused" {class: core}
+  grid-rows: 1
+  horizontal-gap: 120
+  src: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 30
+    ts: "Run token service\ntoken_refused" {class: core}
+    gw: "Gateway\ntool_call refused" {class: core}
+    ag: "Agent\nguard_verdict, intake_refused" {class: core}
+  }
+  b: "" {
+    class: cell
+    stream: "NATS stream AUDIT\nkept 7 days" {class: queue}
+  }
+  c: "" {
+    class: cell
+    store: "Auditor\nstores the event" {class: core}
+  }
+  d: "" {
+    class: cell
+    db: "Postgres audit.event\nappend-only" {class: store}
+  }
+  src.ts -> b.stream
+  src.gw -> b.stream
+  src.ag -> b.stream
+  b.stream -> c.store: "consume"
+  c.store -> d.db: "INSERT"
 }
 
-stream: "NATS stream AUDIT\nkept 7 days" {class: queue}
-
-auditor: "Auditor" {
+raise: "2 · An alert is raised when a rule fires" {
   class: group
-  store: "1  store the event" {class: core}
-  repeat: "2  repeat rule\nright after each event" {class: decision}
-  spike: "3  spike rule\nonce a minute" {class: decision}
-  send: "alert_sent\nrule, count, event ids" {class: refuse}
-  store -> repeat
-  store -> spike: "" {class: reply}
-  repeat -> send: "fires"
-  spike -> send: "fires"
+  grid-rows: 1
+  horizontal-gap: 120
+  rules: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 30
+    repeat: "repeat rule\nright after each event" {class: decision}
+    spike: "spike rule\nonce a minute" {class: decision}
+  }
+  b: "" {
+    class: cell
+    send: "alert_sent\nrule, count, event ids" {class: refuse}
+  }
+  c: "" {
+    class: cell
+    replies: "NATS REPLIES" {class: queue}
+  }
+  d: "" {
+    class: cell
+    conn: "Connector\nholds the bot tokens" {class: core}
+  }
+  e: "" {
+    class: cell
+    channel: "~platform-alerts\na post by @kraki-alerts" {class: ext}
+  }
+  rules.repeat -> b.send: "fires"
+  rules.spike -> b.send: "fires"
+  b.send -> c.replies
+  c.replies -> d.conn
+  d.conn -> e.channel: "post"
 }
 
-db: "Postgres audit.event\nappend-only" {class: store}
-replies: "NATS REPLIES" {class: queue}
-conn: "Connector\nholds bot tokens" {class: core}
-channel: "~platform-alerts\npost by @kraki-alerts" {class: ext}
-page: "Alerts page\nhttp://localhost:8096" {class: core}
-admin: "Platform admin" {class: person}
+handle: "3 · A platform admin handles it" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 120
+  a: "" {
+    class: cell
+    admin: "Platform admin" {class: person}
+  }
+  seen: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 30
+    channel: "~platform-alerts\nsees the notice" {class: ext}
+    page: "Alerts page :8096\nopens it, marks it handled" {class: core}
+  }
+  out: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 30
+    db: "Postgres audit.event\nthe events behind it" {class: store}
+    stream: "NATS stream AUDIT\nalert_viewed, alert_handled" {class: queue}
+  }
+  a.admin -> seen.channel: "1"
+  a.admin -> seen.page: "2"
+  seen.page -> out.db: "read"
+  seen.page -> out.stream: "recorded too"
+}
 
-sources.ts -> stream
-sources.gw -> stream
-sources.ag -> stream
-stream -> auditor.store
-auditor.store -> db: "INSERT"
-auditor.send -> replies
-replies -> conn -> channel
-db -> page: "read" {class: reply}
-admin -> channel: "sees the notice"
-admin -> page: "opens it, marks it handled"
-page -> stream: "alert_viewed,\nalert_handled" {class: reply}
+record -> raise: {style.opacity: 0}
+raise -> handle: {style.opacity: 0}
+
+# Lane colours, after the build's default line colour so they win.
+record.(** -> **)[*].style: {stroke: ${accent}; stroke-width: 3; font-size: 15}
+raise.(** -> **)[*].style: {stroke: ${warn}; stroke-width: 3; font-size: 15}
+handle.(** -> **)[*].style: {stroke: ${ok}; stroke-width: 3; font-size: 15}

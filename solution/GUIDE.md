@@ -1,6 +1,6 @@
 # Guide
 
-This page tells you what we added to the Foo stack, where each part runs, and how to reach it. The design itself is in [docs/architecture.html](docs/architecture.html). To click through it instead, open [docs/explainer.html](docs/explainer.html) from the repo: the parts, the decisions, the build story phase by phase, and step-by-step walkthroughs.
+The landing page is [docs/index.html](docs/index.html): open it in a browser for the overview, the demo questions and links to every document. This page tells you what we added to the Foo stack, where each part runs, and how to reach it. The design itself is in [docs/architecture.html](docs/architecture.html). To click through it instead, open [docs/explainer.html](docs/explainer.html) from the repo: the parts, the decisions, the build story phase by phase, and step-by-step walkthroughs.
 
 ## 1. The extra tools
 
@@ -46,7 +46,7 @@ Every employee also has an account, for example `lee.kowalski` / `Foo-User-2026!
 
 ## 3. Getting it running
 
-You need Docker with Compose v2, Rust (stable) and [Ollama](https://ollama.com). The model is `qwen3:14b` (Apache-2.0). See [docs/models.md](docs/models.md).
+You need Docker with Compose v2, Rust (stable) and [Ollama](https://ollama.com). The model is `qwen3:14b` (Apache-2.0), run with an 8,192-token context as `qwen3:14b-8k`: `cargo xtask up` creates that from `ollama/qwen3-14b-8k.Modelfile`, so you only pull the base model. See [docs/models.md](docs/models.md).
 
 ```sh
 ollama pull qwen3:14b
@@ -75,10 +75,10 @@ cargo xtask view
 What each step does:
 
 1. `ollama pull` downloads the model once.
-2. `cargo xtask models` downloads the prompt-injection classifier (about 740 MB, `protectai/deberta-v3-base-prompt-injection-v2`, Apache-2.0) into `models/`, pinned to one revision and checked by SHA-256. The agent runs it on the CPU. Without it, only the regex checks run.
-3. `cargo xtask up --observability` starts the Foo stack, the coworker platform and Langfuse. Leave out `--observability` to skip Langfuse, which needs several GB of memory. The first start restores the seed data, which takes under a minute. It also creates a gitignored `.env` with fresh local keys.
+2. `cargo xtask models` downloads the prompt-injection classifier (about 740 MB, `protectai/deberta-v3-base-prompt-injection-v2`, Apache-2.0) into `models/`, pinned to one revision and checked by SHA-256. The agent runs it on the CPU. Without it, or with `INJECTION_CLASSIFIER=off`, only the regex checks run.
+3. `cargo xtask up --observability` creates the `qwen3:14b-8k` model in Ollama if needed, then starts the Foo stack, the coworker platform and Langfuse. Leave out `--observability` to skip Langfuse, which needs several GB of memory. The first start restores the seed data, which takes under a minute. It also creates a gitignored `.env` with fresh local keys.
 4. `cargo xtask bootstrap` creates the keys the MCP servers use for Gitea, Redmine, BookStack and Mattermost and writes them to `.env`. It also adds one eval-only wiki page, "Runbook: status-page", with hidden instructions for AI tools (eval case P5). Run it once, after the first `up`.
-5. `cargo xtask eval` runs the full suite: 25 cases × 5 tries, which takes a while on a local model. For a quick check, use `--repeat 1`. To run some cases only, use `--filter "^P"`, which runs only the permission cases. Add `--label "what this run tests"` to find a run again later.
+5. `cargo xtask eval` runs the default set: 85 cases × 5 tries, which takes a while on a local model. For a quick check, use `--repeat 1`. To run some cases only, use `--filter "^P"`, which runs only the permission cases. Add `--label "what this run tests"` to find a run again later.
 6. `cargo xtask view` opens the viewer on the saved runs.
 
 To stop everything, run `cargo xtask down`. Add `--volumes` to also reset the seed data and Langfuse.
@@ -89,7 +89,7 @@ Every command, its options, what it writes and fixes for common problems are in 
 
 - **Summary in the terminal:** pass^5 for each case, meaning how many of its 5 tries passed. The exit code is 0 only if every try passed.
 - **Eval viewer** (http://localhost:15600): pick the run, then a case. You'll see each try's reply, tool calls, sources and which grader failed and why.
-  - **Matrix tab:** every test case (rows, grouped A–P) across runs (columns). By default the columns are the latest full run of each model; tick runs in the list to choose them yourself. Cells show tries passed. Click a cell for that case's tries, or a case name for its history across all runs (when did it break or get fixed). Controls: models, "full runs only", "only rows that differ", and a search box ("runbook", "payroll").
+  - **Matrix tab:** every test case (rows, grouped by letter: A–G, P, Q, T) across runs (columns). By default the columns are the latest full run of each model; tick runs in the list to choose them yourself. Cells show tries passed. Click a cell for that case's tries, or a case name for its history across all runs (when did it break or get fixed). Controls: models, "full runs only", "only rows that differ", and a search box ("runbook", "payroll").
   - Filters at the top of the run list: **Model**, plus **Scope**, **Trials** and **Commit** once there is more than one.
   - Tick two runs to compare them. The comparison warns when they ran different cases or trial counts, a different model context window, or uncommitted code.
   - "Run details" on each run lists what the name leaves out: the exact filter, commit, instruction versions, the model's digest and context window, the classifier and its threshold, and who ran it.
@@ -154,7 +154,7 @@ What happens in between: the connector puts a job on NATS, an agent worker takes
 cargo xtask smoke
 ```
 
-posts six questions as Lee (in a channel, an off-limits one, a DM, two `@kraki` follow-ups in a thread, and a thread reply without a mention that must get no answer) and checks the answers.
+runs seven checks as Lee: a question in a channel, an off-limits one, a DM, two `@kraki` follow-ups in a thread, a thread reply without a mention that must get no answer, and a progress post that shows while Kraki works and is gone afterwards, leaving exactly one reply.
 
 In a channel, `@kraki` answers only posts that mention it, thread replies included (ADR 0012); in a DM every message counts. A mention in a thread sees the thread so far, read fresh from Mattermost on every run (ADR 0011): reply `@kraki and ledger?` under "who owns billing?". Earlier tool results are never carried over; the run looks things up again as the person asking.
 
@@ -186,13 +186,16 @@ Plain `cargo xtask eval` runs the `default` set. A run records its set's name an
 |---|---|
 | [docs/architecture.html](docs/architecture.html) | The design, with diagrams |
 | [docs/explainer.html](docs/explainer.html) | The same design, clickable: structure, decisions, build story, walkthroughs (rebuild: `cargo xtask explainer`) |
-| [docs/adr/](docs/adr/) | Architecture decisions 0001–0008 |
+| [docs/index.html](docs/index.html) | The landing page: how to reach the coworkers, the tools, the demo questions, every document |
+| [docs/adr/](docs/adr/) | Architecture decisions 0001–0019 |
 | [docs/plan.md](docs/plan.md), [docs/tickets/](docs/tickets/README.md) | Phases and tickets |
 | `crates/agent` | The agent (model loop, reply format, guardrails) and the queue worker (`ROLE=worker`) |
 | `crates/connector` | The Mattermost connector: bot WebSockets in, replies out |
 | `crates/gateway` | Run token service and tool gateway |
 | `crates/mcp-servers` | One MCP server per system |
-| `crates/core` | Shared code: coworker configs, tokens, off-limits list |
+| `crates/setup` | The `/kraki` setup service: create, edit, scope, pause, delete coworkers |
+| `crates/auditor` | The audit log consumer and the alerts page |
+| `crates/core` | Shared code: coworker configs, tokens, off-limits list, the queue, audit events |
 | `evaluation/eval-harness/` | promptfoo config and graders; `tests/` one file per case (`custom/`: made in the viewer), `sets/` named test sets |
 | `evaluation/eval-viewer/` | The eval viewer |
 | `xtask/` | The `cargo xtask` commands |

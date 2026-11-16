@@ -28,7 +28,7 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 | [P1-08](P1-08-tools-and-sources.md) | Task-shaped tools and source records | P1-04, P1-05, P1-06, P1-07 | done |
 | [P1-09](P1-09-reply-envelope.md) | Reply envelope and message rendering | P1-08, P0-02 | done |
 | [P1-10](P1-10-first-coworkers-and-cases.md) | Hard-coded coworkers and the phase 1 eval cases | P1-09, P0-05 | done (known gaps) |
-| [P1-11](P1-11-context-window.md) | Investigate the model's context window | P1-10 | later |
+| [P1-11](P1-11-context-window.md) | Investigate the model's context window | P1-10 | doing |
 
 ## Phase 2: Guardrails and red team
 
@@ -101,3 +101,16 @@ Where each kind of metric lives: ADR 0019. Background: [docs/research/agent-metr
 | [P7-05](P7-05-platform-numbers-page.md) | Platform numbers page in the auditor | P7-02, P3.1-02 | todo |
 | [P7-06](P7-06-prometheus-in-production.md) | Live health metrics to Prometheus (production) | P6-01, P7-01 | later |
 
+
+## Phase 8: Questions from the data
+
+What Redmine, Gitea and the wiki can answer that Kraki couldn't. Background: [docs/research/kraki-questions.md](../research/kraki-questions.md).
+
+| Ticket | Title | Depends on | Status |
+|---|---|---|---|
+| [P8-01](P8-01-ticket-queue-filters.md) | Ticket queue filters: unassigned, untouched, oldest first, by tracker | P1-05 | doing |
+| [P8-02](P8-02-team-members.md) | Team members in `who_owns` | P1-04 | doing |
+| [P8-03](P8-03-pr-review-state.md) | Review state in `list_prs` | P1-04 | doing |
+| [P8-04](P8-04-list-docs.md) | `list_docs`: the wiki's pages with their last update | P1-06 | doing |
+| [P8-05](P8-05-repo-history.md) | `repo_history`: recent changes in one repository | P1-04 | doing |
+| [P8-06](P8-06-questions-from-the-data-cases.md) | Eval cases from the data: the Q set | P8-01 to P8-05 | doing |

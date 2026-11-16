@@ -1,6 +1,6 @@
 # P1-11: Investigate the model's context window
 
-**Phase:** 1, Read-only coworker (found there, fixed later) · **Status:** later · **Depends on:** [P1-10](P1-10-first-coworkers-and-cases.md)
+**Phase:** 1, Read-only coworker (found there, fixed later) · **Status:** doing · **Depends on:** [P1-10](P1-10-first-coworkers-and-cases.md)
 **References:** docs/models.md, ADR 0008
 
 ## What we found
@@ -21,7 +21,7 @@ A test with the same weights at `num_ctx 16384` (an Ollama Modelfile with `PARAM
 
 - [ ] Log prompt token counts per model call (Ollama returns `usage.prompt_tokens`) and warn when a run comes close to the window.
 - [ ] Full eval run with a 16k window; compare pass^5 per case with the 4k run.
-- [ ] Decide the window (or a larger model) and set it in config, not by hand in Ollama.
+- [x] Decide the window (or a larger model) and set it in config, not by hand in Ollama. 2026-11-15: 8,192 tokens, in `ollama/qwen3-14b-8k.Modelfile`; `cargo xtask up` creates the model, and `LLM_MODEL` defaults to it. Reason: after phase 8, 6.4% of model calls in an eval overflowed 4k.
 - [ ] Have the agent trim or summarise old tool results instead of letting the server cut off the start.
 
 ## Done when

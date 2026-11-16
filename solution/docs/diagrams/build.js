@@ -99,6 +99,23 @@ classes: {
   soon: {
     style: { stroke-dash: 4 }
   }
+  # An invisible grid cell around a box, so a stretched row doesn't stretch the box.
+  cell: {
+    style: { fill: transparent; stroke: transparent }
+  }
+  # Swimlane lines, one colour per lane (docs/diagrams/src/nats-lanes.d2).
+  lq: {
+    style: { stroke: \${accent}; stroke-width: 3; font-color: \${fg}; font-size: 15 }
+  }
+  lc: {
+    style: { stroke: \${ok}; stroke-width: 3; font-color: \${fg}; font-size: 15 }
+  }
+  la: {
+    style: { stroke: \${warn}; stroke-width: 3; font-color: \${fg}; font-size: 15 }
+  }
+  lp: {
+    style: { stroke: \${extStroke}; stroke-width: 3; stroke-dash: 5; font-color: \${fg}; font-size: 15 }
+  }
 }
 
 (** -> **)[*].style.stroke: \${muted}

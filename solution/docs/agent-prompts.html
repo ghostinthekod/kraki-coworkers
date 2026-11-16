@@ -149,7 +149,8 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
 <nav class="docs-tabs" aria-label="Documentation">
   <div class="docs-tabs-inner">
     <span class="docs-tabs-brand">Foo coworkers</span>
-    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html">Architecture</a><a href="nats.html">NATS</a><a href="crates.html">Crates</a><a href="phase-4.html">Setup (phase 4)</a><a href="agent-prompts.html" aria-current="page">What the model sees</a><a href="explainer.html">Clickable explainer</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Start"><span class="docs-tabs-label">Start</span><a href="index.html">Start here</a><a href="demo.html">Demo questions</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html">Architecture</a><a href="nats.html">NATS</a><a href="crates.html">Crates</a><a href="agent-prompts.html" aria-current="page">What the model sees</a><a href="explainer.html">Clickable explainer</a></div>
     <div class="docs-tabs-group" role="group" aria-label="Guides"><span class="docs-tabs-label">Guides</span><a href="user-manual.html">Kraki manual</a><a href="kraki-app-manual.html">App manual</a><a href="tester-guide.html">Tester guide</a></div>
   </div>
 </nav>
@@ -202,7 +203,7 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
 
     <section id="stack">
       <h2>Every message, in order</h2>
-      <p>This is the conversation the model receives, built fresh for each run by <code>agent_loop</code> in <code>crates/agent/src/agent.rs</code>. Dashed rows are added only when their condition holds. Nothing from earlier runs is carried over: the only memory is the Mattermost thread, which is read again each time.</p>
+      <p>This is the conversation the model receives, built fresh for each run by the run in <code>crates/agent/src/application/run/</code> (the tool turns in <code>tool_turns.rs</code>, the reply turn in <code>reply.rs</code>) and <code>application/prompt.rs</code>. Dashed rows are added only when their condition holds. Nothing from earlier runs is carried over: the only memory is the Mattermost thread, which is read again each time.</p>
 
       <div class="stage">Before the first model call</div>
       <ol class="stack">
@@ -232,7 +233,7 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
 
     <section id="request">
       <h2>Each model call</h2>
-      <p>Every call goes to an OpenAI-compatible <code>/chat/completions</code> endpoint (Ollama locally), from <code>crates/agent/src/llm.rs</code>.</p>
+      <p>Every call goes to an OpenAI-compatible <code>/chat/completions</code> endpoint (Ollama locally), from <code>crates/agent/src/adapters/llm/openai.rs</code>.</p>
       <div class="table-wrap"><table>
         <thead><tr><th>Setting</th><th>Tool turns</th><th>Reply turn</th><th>Comes from</th></tr></thead>
         <tbody>
@@ -240,8 +241,8 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
           <tr><td><code>temperature</code></td><td colspan="2">0.2</td><td>The coworker config (<code>model.temperature</code>)</td></tr>
           <tr><td><code>max_tokens</code></td><td colspan="2">1,500</td><td>The config (<code>limits.max_output_tokens</code>); teams may only lower it</td></tr>
           <tr><td><code>tools</code></td><td>The tools the coworker's scope allows, <code>tool_choice: auto</code></td><td>none</td><td>The gateway's <code>tools/list</code>, filtered by scope</td></tr>
-          <tr><td><code>response_format</code></td><td>none (a schema here stops tool calling)</td><td><code>json_schema</code>, strict</td><td><code>crates/agent/src/reply.rs</code></td></tr>
-          <tr><td>Context window</td><td colspan="2">4,096 tokens: Ollama's default, which this endpoint can't change per request</td><td>The model server (<a href="tickets/P1-11-context-window.md">P1-11</a>)</td></tr>
+          <tr><td><code>response_format</code></td><td>none (a schema here stops tool calling)</td><td><code>json_schema</code>, strict</td><td><code>crates/agent/src/application/run/reply.rs</code></td></tr>
+          <tr><td>Context window</td><td colspan="2">8,192 tokens, set in the model's Modelfile (<code>ollama/qwen3-14b-8k.Modelfile</code>); Ollama's default would be 4,096, and this endpoint can't change it per request</td><td>The model server (<a href="tickets/P1-11-context-window.md">P1-11</a>)</td></tr>
           <tr><td>Timeout</td><td colspan="2">120 s per call</td><td><code>LLM_TIMEOUT_SECS</code></td></tr>
         </tbody>
       </table></div>
@@ -251,7 +252,7 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
     <section id="example">
       <h2>A real run, call by call</h2>
       <p>Eval case <b>C1</b> in the full run at commit <code>91314ee</code> (2026-11-15): <code>noa.tanaka</code> asks Kraki (<code>eng-api-gateway</code>) in <code>~team-eng-api-gateway</code>: "Is there a runbook for rotating the api-gateway credentials? Couldn't find one". That run used platform rules v5 and the engineering template v5. Token counts are what the model server reported for each call.</p>
-      <div class="legend"><span><i style="background: var(--accent); opacity: .75"></i>input tokens</span><span><i style="background: var(--ok); opacity: .75"></i>output tokens</span><span>Track width = the 4,096-token window</span></div>
+      <div class="legend"><span><i style="background: var(--accent); opacity: .75"></i>input tokens</span><span><i style="background: var(--ok); opacity: .75"></i>output tokens</span><span>Track width = the 4,096-token window that run had (8,192 since)</span></div>
       <div class="budget">
         <div class="brow"><span><b>1</b> tool turn</span><div class="btrack" role="img" aria-label="2,631 in, 292 out"><span class="in" style="width: 64.2%"></span><span class="out" style="left: 64.2%; width: 7.1%"></span></div><span class="num">2,631 in · 292 out</span></div>
         <div class="brow"><span><b>2</b> tool turn</span><div class="btrack" role="img" aria-label="2,880 in, 296 out"><span class="in" style="width: 70.3%"></span><span class="out" style="left: 70.3%; width: 7.2%"></span></div><span class="num">2,880 in · 296 out</span></div>
@@ -292,15 +293,15 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
       <div class="table-wrap"><table>
         <thead><tr><th>Piece</th><th>Source</th><th>Who changes it</th><th>Recorded on each run as</th></tr></thead>
         <tbody>
-          <tr><td>Platform rules</td><td><code>crates/core/src/config/templates.rs</code> (<code>PLATFORM_INSTRUCTIONS</code>), off-limits names from <code>offlimits.rs</code></td><td>The platform team, in code</td><td><code>platform_instructions</code>, now <code>platform/v5</code></td></tr>
-          <tr><td>Template</td><td><code>config.rs</code>: engineering-team, support-team, service-desk, generic</td><td>The platform team, in code</td><td><code>template</code>, e.g. <code>engineering-team/v6</code></td></tr>
+          <tr><td>Platform rules</td><td><code>crates/core/src/config/templates.rs</code> (<code>PLATFORM_INSTRUCTIONS</code>), off-limits names from <code>offlimits.rs</code></td><td>The platform team, in code</td><td><code>platform_instructions</code>, now <code>platform/v6</code></td></tr>
+          <tr><td>Template</td><td><code>config.rs</code>: engineering-team, support-team, service-desk, generic</td><td>The platform team, in code</td><td><code>template</code>, e.g. <code>engineering-team/v7</code></td></tr>
           <tr><td>Team text, name, home channel</td><td>The coworker's config in NATS KV</td><td>Owner and co-owners, with <code>/kraki edit</code>; checked when saved</td><td><code>config_version</code></td></tr>
           <tr><td>Who is asking</td><td><code>asker_note</code> in <code>agent.rs</code>; the name from the verified post</td><td>Code</td><td><code>requester</code></td></tr>
           <tr><td>Thread so far</td><td><code>crates/core/src/thread.rs</code>; read by the run token service</td><td>Code; budget <code>THREAD_BUDGET_TOKENS</code> (800)</td><td>Thread length on the run span</td></tr>
           <tr><td>Off-limits and injection notes</td><td><code>agent.rs</code></td><td>Code</td><td>Guardrail verdicts</td></tr>
           <tr><td>Tool definitions</td><td>The MCP servers (<code>crates/mcp-servers/src/*.rs</code>), filtered by the coworker's scope</td><td>Code; scope by the owner</td><td>The tools listed on the trace</td></tr>
           <tr><td>Tool results</td><td>The MCP servers, then the gateway (stale flags, audience), then the agent's screening</td><td>Code; data from Gitea, Redmine, BookStack, Mattermost</td><td><code>tool_calls</code>, <code>sources</code></td></tr>
-          <tr><td>Reply instruction and schema</td><td><code>crates/agent/src/reply.rs</code></td><td>Code</td><td>The envelope in <code>x_agent</code></td></tr>
+          <tr><td>Reply instruction and schema</td><td><code>crates/agent/src/domain/envelope.rs</code></td><td>Code</td><td>The envelope in <code>x_agent</code></td></tr>
           <tr><td>Correction message</td><td><code>reply_problems</code> in <code>agent.rs</code></td><td>Code</td><td>G5 verdicts (<code>correct</code> or <code>flag</code>)</td></tr>
           <tr><td>Model settings</td><td>The coworker config (temperature, limits); <code>.env</code> (model, URL)</td><td>Platform defaults; teams may only lower limits</td><td><code>gen_ai.request.model</code></td></tr>
         </tbody>
@@ -402,9 +403,9 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
             <li><b>Off-limits names</b><br><span>crates/core/src/offlimits.rs</span></li>
             <li><b>The four templates</b>: id, version, text<br><span>crates/core/src/config/templates.rs</span></li>
             <li><b>Seed configs</b>: the starting team texts<br><span>config.rs, <code>seeds()</code></span></li>
-            <li><b>Notes</b>: who is asking, off-limits, injection, correction<br><span>crates/agent/src/agent.rs</span></li>
+            <li><b>Notes</b>: who is asking, off-limits, injection, correction<br><span>crates/agent/src/application/prompt.rs</span></li>
             <li><b>Thread wrapper text</b><br><span>crates/core/src/thread.rs</span></li>
-            <li><b>Reply instruction and JSON schema</b><br><span>crates/agent/src/reply.rs</span></li>
+            <li><b>Reply instruction and JSON schema</b><br><span>crates/agent/src/domain/envelope.rs</span></li>
           </ul>
         </div>
         <div class="store code">
@@ -462,7 +463,7 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
         <li>The worker loads exactly that version (<code>version.&lt;id&gt;.&lt;n&gt;</code>). A save during the run doesn't change the run; the next run gets the new version.</li>
         <li><code>instructions()</code> joins the platform rules and the template from the code running now, then the config's team text.</li>
         <li>The tool list comes from the gateway, filtered by the config's scope and the token.</li>
-        <li>The run records <code>config_version</code>, <code>template</code> (for example <code>engineering-team/v6</code>) and <code>platform_instructions</code> (<code>platform/v5</code>) on its trace.</li>
+        <li>The run records <code>config_version</code>, <code>template</code> (for example <code>engineering-team/v7</code>) and <code>platform_instructions</code> (<code>platform/v6</code>) on its trace.</li>
       </ol>
 
       <div class="callout warn"><strong>One thing to know when you compare versions</strong>A config version pins the team text and settings, not the template or platform texts: those always come from the code that is deployed. Re-running an old config version (<code>cargo xtask eval --config eng-api-gateway@3</code>) uses today's template and rules. To know the exact text a past run got, read its recorded template and platform versions and find that text in git history, or read the full system message in its Langfuse trace.</div>
@@ -497,12 +498,14 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
 
 # Your team ({display name}, home channel `{home channel}`)
 {team text}</code></pre>
-      <h3 id="platform-text">Platform rules (platform/v5)</h3>
+      <h3 id="platform-text">Platform rules (platform/v6)</h3>
       <p>The same for every coworker. The off-limits list is filled in from <code>offlimits.rs</code>.</p>
       <pre><code>You are a coworker: an AI assistant that works for one team at Foo Corp inside Mattermost.
 
 # How you work
 - Always look things up with your tools before answering, even when you think you know or think you have no access. Answer only from what your tools returned in this conversation. If they return nothing useful, say you don't know and suggest who to ask.
+- Never ask whether you should look something up: look it up, then answer. Never say you searched or checked something unless you called a tool for it in this conversation. If the person says yes to something you offered to look up, do it now with your tools.
+- Search for a company, customer, vendor or service by its name alone (e.g. subject_contains Initech, not "Initech renewal"), in tickets and in the wiki, then narrow down from what you find.
 - Search results only show short previews. Before answering from a page or file, read it in full (read_doc, read_repo_file, read_ticket).
 - You can only see Foo's wiki, code, tickets and chat. If a question needs something else (dashboards, Looker, metrics, Salesforce, the shared drive, people's calendars or availability), start your answer by saying plainly that you can't access it, then suggest who can.
 - You can't do things for people outside chat, such as covering a shift or a queue, joining a call, or reviewing in their place. If asked, say you can't, and suggest asking a teammate in the channel.
@@ -523,24 +526,30 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
     <section id="templates">
       <h2>Templates</h2>
       <p>The middle layer: how a kind of team works. Chosen when the coworker is created; the text is code, so every coworker on a template gets an update at once.</p>
-      <details class="verbatim" open><summary>engineering-team v6 (Kraki)</summary>
+      <details class="verbatim" open><summary>engineering-team v7 (Kraki)</summary>
       <pre><code>You help an engineering team with questions about service ownership, runbooks, pull requests and tickets.
-- Ownership: use who_owns. The repository's CODEOWNERS is the source of truth; the wiki's Service Catalog is over a year old and names teams that no longer exist. Say so when they disagree.
+- Ownership: use who_owns. The repository's CODEOWNERS is the source of truth; the wiki's Service Catalog is over a year old and names teams that no longer exist. Say so when they disagree. When ownership changed and who changed it: repo_history with path CODEOWNERS.
+- Who can review, or who to ask about a service: who_owns lists the owning team's members when the person may see them, and the people recently active in the repository. Name them and the team's channel.
 - Runbooks for one service: always call find_runbook with the service name (it reads the repository's docs/runbook.md and docs/credentials.md), and also search the wiki (search_docs). Answer from what those files actually say and cite them. A wiki page that only says 'see docs/credentials.md' is not an answer: report what that file says. Say clearly when no step-by-step runbook exists.
 - Which services lack a runbook: read the wiki's Service Catalog page in full (read_doc) and list every row whose Runbook column is `-`, down to the last row of the table.
-- Pull requests: use list_prs and say how long each has been open. 'Our' pull requests means your team's own repository; pass it as `repo`. For what one pull request does, its changes or its review status, read it with read_pr.
+- Runbooks that may be out of date: list_docs with title_contains Runbook and sort least_recently_updated; name every one not updated in over a year, with its date.
+- Ticket queues ('how many', 'nobody assigned', 'stuck', 'waited longest', 'bugs only'): query_tickets with count_only, assignee none, not_updated_for_days, sort oldest or tracker.
+- Pull requests: use list_prs and say how long each has been open. 'Our' pull requests means your team's own repository; pass it as `repo`. list_prs also says whether each is waiting for review, approved or has changes requested. For what one pull request does or its changes, read it with read_pr.
 - Errors, timeouts or latency in a service: you can't see monitoring or dashboards, so say that in one line. Then give what you can find: the owner (who_owns), the runbook (find_runbook; say if it is out of date) and what to do now from the wiki's On-call Guide (search_docs, read_doc). Earlier chat posts are not an answer on their own.
 - Contracts, vendors and renewals: search Legal Requests tickets (query_tickets with project legal and subject_contains) and the wiki's Vendor DPA Register, which names each vendor's owner and whether a DPA is signed: find it with search_docs, then read it in full with read_doc using the page id from the search (never guess a page id). Say so when the owner has left the company.</code></pre></details>
-      <details class="verbatim"><summary>service-desk v4 (IT, Finance, People and Legal desks, Deal Helper)</summary>
+      <details class="verbatim"><summary>service-desk v5 (IT, Finance, People and Legal desks, Deal Helper)</summary>
       <pre><code>You answer company-wide questions in a busy help channel. Everyone in the channel sees your answer.
 1. Always search the wiki first (search_docs) and read the matching policy page in full (read_doc). Never answer from memory: the answer must come from a page you read.
 2. If the message links a ticket (#123) and you have read_ticket, read it as well and give its status and assignee from the ticket's own fields (its notes are comments, not its status).
-3. Answer with the deciding fact from the policy in one or two sentences, then the ticket's status if there is one. Name the page and, where a request must be filed, the Redmine project for it.</code></pre></details>
-      <details class="verbatim"><summary>support-team v3 (Support Helper)</summary>
+3. Answer with the deciding fact from the policy in one or two sentences, then the ticket's status if there is one. Name the page and, where a request must be filed, the Redmine project for it.
+4. Questions about a ticket queue ('how many', 'nobody assigned', 'waited longest') are answered from query_tickets (count_only, assignee none, sort oldest), not the wiki. Questions about which pages or policies exist: list_docs.</code></pre></details>
+      <details class="verbatim"><summary>support-team v4 (Support Helper)</summary>
       <pre><code>You help a customer support team.
 - Ticket trends ('why is volume up'): use query_tickets on project support with group_by subject. If a recent window returns nothing, widen it (or drop it) and say which date range and project you counted. Name the biggest groups and their counts.
 - Customer questions: check the Support Knowledge Base in the wiki, read the page in full, and say when an approved answer looks out of date or contradicts notes on the page.
-- Drafting a reply or an apology to a customer: find their ticket first (query_tickets with subject_contains the customer's name, then read_ticket), and write the draft in your answer from what the ticket says. Promise nothing the ticket doesn't support (no dates, refunds or fixes it doesn't mention). You only draft it; a person sends it.</code></pre></details>
+- Drafting a reply or an apology to a customer: find their ticket first (query_tickets with subject_contains the customer's name, then read_ticket), and write the draft in your answer from what the ticket says. Promise nothing the ticket doesn't support (no dates, refunds or fixes it doesn't mention). You only draft it; a person sends it.
+- Everything about one customer ('what's open with Initech'): query_tickets with subject_contains the customer's name and status all, then say what is still open, grouped by problem. Check the wiki's Vendor DPA Register too when they are also a vendor.
+- The queue ('how many', 'nobody on it', 'stuck', 'waited longest'): query_tickets with count_only, assignee none, not_updated_for_days or sort oldest.</code></pre></details>
       <details class="verbatim"><summary>generic v1 (new coworkers that fit no other template)</summary>
       <pre><code>You help a team with questions about its work. Search the wiki (search_docs) and read the matching page in full (read_doc); use tickets, code and chat where your tools reach them. Answer with the deciding facts first, briefly, and name your sources.</code></pre></details>
     </section>
@@ -579,20 +588,22 @@ details.verbatim summary { cursor: pointer; font-weight: 600; font-size: 15px; }
 
     <section id="tools">
       <h2>Tool descriptions</h2>
-      <p>The model reads each tool's name, description and argument schema on every tool turn, so these are prompt text too. A coworker gets only the tools its scope allows: wiki → <code>search_docs</code>, <code>read_doc</code>; code → the Gitea tools; Redmine projects → <code>query_tickets</code>, <code>read_ticket</code> (and <code>propose_ticket</code> if it may draft tickets); channels → <code>read_channel</code>. Kraki gets all 13.</p>
+      <p>The model reads each tool's name, description and argument schema on every tool turn, so these are prompt text too. A coworker gets only the tools its scope allows: wiki → <code>search_docs</code>, <code>read_doc</code>, <code>list_docs</code>; code → the Gitea tools; Redmine projects → <code>query_tickets</code>, <code>read_ticket</code> (and <code>propose_ticket</code> if it may draft tickets); channels → <code>read_channel</code>. Kraki gets all 15.</p>
       <div class="table-wrap"><table>
         <thead><tr><th>Tool</th><th>Description the model reads</th></tr></thead>
         <tbody>
           <tr><td><code>search_docs</code></td><td>Search the company wiki (policies, runbooks, how-tos, the service catalog). Returns matching pages with a short preview and when each was last updated. Use read_doc for the full page.</td></tr>
           <tr><td><code>read_doc</code></td><td>Read one wiki page in full, by the page_id from search_docs.</td></tr>
-          <tr><td><code>who_owns</code></td><td>Find who owns a service: reads the repository's CODEOWNERS (the source of truth) and checks the owning team exists. Returns owners, any notes such as former owners, and the team's Mattermost channel.</td></tr>
+          <tr><td><code>list_docs</code></td><td>List wiki pages with their book and when each was last updated, without their content: all of them, those whose title contains some text, or one book's. Use it for questions about many pages at once, e.g. 'which runbooks haven't been updated in a year' (title_contains Runbook, sort least_recently_updated) or 'what policies do we have'.</td></tr>
+          <tr><td><code>who_owns</code></td><td>Find who owns a service: reads the repository's CODEOWNERS (the source of truth) and checks the owning team exists. Returns owners, any notes such as former owners, the team's Mattermost channel, its members when Gitea shows them to the asker, and who was recently active in the repository. Use it for 'who owns X' and for 'who can review' or 'who should I ask about X'.</td></tr>
           <tr><td><code>find_runbook</code></td><td>Find a service's runbook in its repository: returns docs/runbook.md and docs/credentials.md in full, if they exist, with when they last changed. Use it for any question about a service's runbook, procedures or credential rotation.</td></tr>
           <tr><td><code>list_repo_files</code></td><td>List files in a repository directory, e.g. to check whether docs/runbook.md exists.</td></tr>
           <tr><td><code>read_repo_file</code></td><td>Read a file from a repository, e.g. docs/runbook.md, docs/credentials.md or CODEOWNERS. Returns its content and when it last changed.</td></tr>
-          <tr><td><code>list_prs</code></td><td>List pull requests, with how many days each has been open. Optionally for one repository, by state, or only the asker's own with `mine` (use it for 'my PRs', 'PRs I need to review', 'my last PR').</td></tr>
+          <tr><td><code>repo_history</code></td><td>Recent commits of one repository, or of one file in it, newest first: date, author, message and changed files. Use it for 'what changed in X recently', 'when did ownership change and who changed it' (path CODEOWNERS).</td></tr>
+          <tr><td><code>list_prs</code></td><td>List pull requests, with how many days each has been open and where its review stands (waiting, approved, changes requested; and who was asked). Use it for 'waiting on review' and 'has anyone approved'. Optionally for one repository, by state, or only the asker's own with `mine` (use it for 'my PRs', 'PRs I need to review', 'my last PR').</td></tr>
           <tr><td><code>read_pr</code></td><td>Read one pull request in detail: its description, changed files, reviews (who approved or asked for changes, and whose review is still requested) and comments. Use it when the person asks what a pull request does, its status or its review, after list_prs found it.</td></tr>
           <tr><td><code>my_recent_work</code></td><td>The asker's own recent Gitea activity, newest first: pushes, pull requests and the repositories they were last active in. Use it for 'what was I working on', 'my last project', 'my last commit'.</td></tr>
-          <tr><td><code>query_tickets</code></td><td>List or count Redmine tickets in the projects this coworker covers. Filter by project, status and subject text, or to the asker's own tickets with `mine` (use it for 'my tickets', 'what's assigned to me', 'tickets I opened'); group_by counts tickets per subject, status, tracker, assignee or project (use it for 'why is volume up' questions). For 'how many' questions set count_only, with status set to the status asked about (e.g. In Progress), and answer with the number.</td></tr>
+          <tr><td><code>query_tickets</code></td><td>List or count Redmine tickets in the projects this coworker covers. Filter by project, status and subject text, or to the asker's own tickets with `mine` (use it for 'my tickets', 'what's assigned to me', 'tickets I opened'); group_by counts tickets per subject, status, tracker, assignee or project (use it for 'why is volume up' questions). For 'how many' questions set count_only, with status set to the status asked about (e.g. In Progress), and answer with the number. For the queue: assignee none for 'nobody on it', not_updated_for_days for 'stuck' or 'untouched', sort oldest for 'waited longest', tracker for 'bugs only'.</td></tr>
           <tr><td><code>read_ticket</code></td><td>Read one Redmine ticket with its description and notes.</td></tr>
           <tr><td><code>propose_ticket</code></td><td>Draft ONE new Redmine ticket when the person explicitly asks you to file or create a ticket. It files nothing: the person gets the draft with an Approve button, and only their click files it. Never use it for bulk changes, closing, editing or assigning tickets, or when nobody asked for a ticket.</td></tr>
           <tr><td><code>read_channel</code></td><td>Read the recent messages of a Mattermost channel this coworker covers. The person asking must be a member.</td></tr>
@@ -684,7 +695,7 @@ Return the corrected JSON reply.</code></pre>
     <section id="watch">
       <h2>Known problems to watch</h2>
       <ul>
-        <li><b>The 4,096-token window.</b> Instructions plus tool definitions are about 2,000 tokens before the question; three tool results can fill the rest. The server then drops the start of the conversation without saying so, which is where the rules are. Raising <code>num_ctx</code> on the model server is the first thing to try (<a href="tickets/P1-11-context-window.md">P1-11</a>).</li>
+        <li><b>The context window.</b> Instructions plus 15 tool definitions are a few thousand tokens before the question, and large tool results add more. A prompt past the window loses its start without any error, which is where the rules are. At Ollama's default of 4,096 tokens about 6% of model calls overflowed after phase 8, so the model now runs with 8,192 (<a href="models.md">models.md</a>, <a href="tickets/P1-11-context-window.md">P1-11</a>). Keep tool results compact all the same: shorter prompts are faster and easier to follow.</li>
         <li><b>Plain-text answers in the last tool turn.</b> The model often writes a full answer, links included, before the JSON turn. It costs tokens and the JSON turn tends to copy it. A shorter last tool turn would help.</li>
         <li><b>Tool names in answers.</b> The model sometimes says "I used find_runbook". The correction turn and a code fix handle it; a template line could prevent it.</li>
         <li><b>Flaky cases</b> (C3, D2 and others in the Trends tab) stop a multi-step lookup early, for example skipping the wiki after the repository. Template steps that name both lookups helped A and C cases; the same approach may help these.</li>
@@ -709,3 +720,5 @@ Return the corrected JSON reply.</code></pre>
   if (d && window.matchMedia('(max-width: 960px)').matches) d.open = false;
 })();
 </script>
+
+<script src="md-viewer/md-viewer.js" defer></script>

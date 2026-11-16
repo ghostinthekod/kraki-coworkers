@@ -86,6 +86,21 @@ model {
         **Result:** smoke-writes 8 of 8; default eval set 30 of 33. Dropped: schedules ({{ticket P5-02}}). Written up only: the production path ({{ticket P6-01}}).
       '''
     }
+    p8 = phase 'Phase 8 · Questions from the data' {
+      #p8
+      summary 'What Redmine, Gitea and the wiki can answer'
+      description '''
+        **Goal:** answer the questions the data supports, not only those chat asked: queues, review state, history, stale pages, and questions across all three systems. Metrics (phase 7) are planned, not built.
+
+        - Ticket queue filters: status by name, counts only, nobody assigned, not updated for N days, oldest first ({{ticket P8-01}})
+        - Who to ask: team members and people recently active in the repository ({{ticket P8-02}})
+        - Review state in the pull request list, and one pull request in detail ({{ticket P8-03}})
+        - The wiki pages with their last update ({{ticket P8-04}}) and a repository history ({{ticket P8-05}})
+        - 38 new eval cases from the data, three of them across all three systems ({{ticket P8-06}}); the model context raised to 8,192 tokens ({{ticket P1-11}})
+
+        **Result:** 15 tools; default eval set 85 cases. A live miss (searching "Initech renewal" as one phrase, then claiming a search it never made) became a word-by-word ticket search and a new reply check, claim_lookup ({{adr 0008}}).
+      '''
+    }
 
     p0 -> p1 'then'
     p1 -> p2 'then'
@@ -93,6 +108,7 @@ model {
     p3 -> p31 'then'
     p31 -> p4 'then'
     p4 -> p5 'then'
+    p5 -> p8 'then'
   }
 }
 
@@ -120,6 +136,9 @@ views {
     }
     include story.p5 with {
       navigateTo phase5
+    }
+    include story.p8 with {
+      navigateTo phase8
     }
     exclude decisions.*
     autoLayout LeftRight
@@ -211,6 +230,18 @@ views {
     include platform.nats, platform.nats.proposals, platform.mcp, platform.mcp.redminemcp, redmine
     exclude decisions.*
     style element.tag = #p5 {
+      color amber
+    }
+    autoLayout LeftRight
+  }
+
+  view phase8 {
+    title '3 · Build story / Phase 8 · Questions from the data'
+    description 'In amber: what phase 8 changed. No new parts: new and wider tools in the three MCP servers, and the eval cases that ask for them.'
+    include story.p8
+    include member, mattermost, platform.agent, platform.gateway, platform.mcp, platform.mcp.giteamcp, platform.mcp.redminemcp, platform.mcp.bookstackmcp, gitea, redmine, bookstack, quality.promptfoo
+    exclude decisions.*
+    style story.p8, platform.mcp.giteamcp, platform.mcp.redminemcp, platform.mcp.bookstackmcp, quality.promptfoo {
       color amber
     }
     autoLayout LeftRight

@@ -1,0 +1,107 @@
+direction: down
+
+# One lane per job NATS does. Lanes don't share boxes, so no line leaves its lane; a service
+# appears in every lane it takes part in. Steps are numbered as on docs/nats.html. Each lane is
+# one row (grid-rows: 1); where a step fans out, the targets are stacked in a column. A grid row
+# stretches its cells to the tallest one, so single boxes in those lanes sit in an invisible
+# cell (class: cell) that stretches instead of the box.
+
+queue: "Work queue: a question in, an answer out  ·  JetStream, work-queue streams" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 130
+  mm: "Mattermost" {class: ext}
+  conn: "Connector" {class: core}
+  runs: "RUNS\nruns.<coworker>.<source>\nuntil acked, 48 h" {class: queue}
+  worker: "Agent worker\nany one of them" {class: core}
+  replies: "REPLIES\nreplies.<coworker>\nuntil acked, 48 h" {class: queue}
+  conn2: "Connector" {class: core}
+  mm2: "Mattermost" {class: ext}
+  mm -> conn: "1 · a post\nmentions the bot"
+  conn -> runs: "2 · a job"
+  runs -> worker: "3 · pull"
+  worker -> replies: "4 · the answer"
+  replies -> conn2: "5 · pull"
+  conn2 -> mm2: "6 · reply in\nthe thread"
+}
+
+configs: "Config changes: versions that are never overwritten  ·  JetStream key-value" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 130
+  a: "" {
+    class: cell
+    admin: "Channel admin\n/kraki edit" {class: ext}
+  }
+  b: "" {
+    class: cell
+    setup: "Setup" {class: core}
+  }
+  c: "" {
+    class: cell
+    kv: "coworker-configs\ncurrent.<id> → version.<id>.<n>\nkept for ever" {class: store}
+  }
+  use: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 40
+    conn: "Connector\nstarts or stops bots" {class: core}
+    readers: "Workers, agent API, gateway\nread it for every job" {class: core}
+  }
+  a.admin -> b.setup: "1 · change"
+  b.setup -> c.kv: "2 · new version,\ncompare-and-set"
+  c.kv -> use.conn: "3 · watch"
+  c.kv -> use.readers: "4 · read"
+}
+
+audit: "Audit log: every decision recorded, never content  ·  JetStream stream" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 130
+  a: "" {
+    class: cell
+    services: "Gateway, workers,\nconnector, setup" {class: core}
+  }
+  b: "" {
+    class: cell
+    stream: "AUDIT\naudit.<service>.<event>\n7 days, no deletes" {class: queue}
+  }
+  c: "" {
+    class: cell
+    auditor: "Auditor" {class: core}
+  }
+  out: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 40
+    pg: "Postgres\nthe audit log" {class: store}
+    replies: "REPLIES\nan alert to post" {class: queue}
+  }
+  a.services -> b.stream: "1 · event; waits\nfor the confirm"
+  b.stream -> c.auditor: "2 · consume"
+  c.auditor -> out.pg: "3 · store"
+  c.auditor -> out.replies: "4 · alert on\nrepeated refusals"
+}
+
+progress: "Progress: what the coworker is doing now  ·  plain NATS, nothing stored" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 130
+  worker: "Agent worker" {class: core}
+  subject: "progress.<coworker>\none fixed label per step" {class: queue}
+  conn: "Connector" {class: core}
+  mm: "Mattermost\nthe progress note" {class: ext}
+  worker -> subject: "1 · a step, e.g.\nReading a ticket"
+  subject -> conn: "2 · subscribe"
+  conn -> mm: "3 · edit the note;\ngone after the answer"
+}
+
+queue -> configs: {style.opacity: 0}
+configs -> audit: {style.opacity: 0}
+audit -> progress: {style.opacity: 0}
+
+# Lane colours, after the build's default line colour so they win.
+queue.(** -> **)[*].style: {stroke: ${accent}; stroke-width: 3; font-size: 15}
+configs.(** -> **)[*].style: {stroke: ${ok}; stroke-width: 3; font-size: 15}
+audit.(** -> **)[*].style: {stroke: ${warn}; stroke-width: 3; font-size: 15}
+progress.(** -> **)[*].style: {stroke: ${extStroke}; stroke-width: 3; stroke-dash: 5; font-size: 15}

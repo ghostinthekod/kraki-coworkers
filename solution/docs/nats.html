@@ -109,6 +109,17 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
 .callout strong:first-child { display: block; font-family: var(--font-display); margin-bottom: 2px; }
 .callout.warn { background: var(--warn-soft); }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+/* Who uses what (#uses): write and read marks; hover highlights a row or a column. */
+.uses table { table-layout: fixed; min-width: 760px; }
+.uses th, .uses td { text-align: center; }
+.uses tbody th { text-align: left; white-space: nowrap; }
+.uses thead th code { font-size: 11px; white-space: normal; word-break: break-word; }
+.uw, .ur { display: inline-block; border-radius: 5px; padding: 1px 6px; font-size: 12px; font-weight: 500; }
+.uw { background: var(--accent-soft); color: var(--accent); }
+.ur { background: var(--ok-soft); color: var(--ok); }
+#uses.dim td, #uses.dim thead th { opacity: 0.3; }
+#uses .on { opacity: 1 !important; background: var(--surface-2); }
+h3.seq-part { margin-top: 22px; }
 </style>
 
 <!-- docs-tabs -->
@@ -128,7 +139,8 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
 <nav class="docs-tabs" aria-label="Documentation">
   <div class="docs-tabs-inner">
     <span class="docs-tabs-brand">Foo coworkers</span>
-    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html">Architecture</a><a href="nats.html" aria-current="page">NATS</a><a href="crates.html">Crates</a><a href="phase-4.html">Setup (phase 4)</a><a href="explainer.html">Clickable explainer</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Start"><span class="docs-tabs-label">Start</span><a href="index.html">Start here</a><a href="demo.html">Demo questions</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html">Architecture</a><a href="nats.html" aria-current="page">NATS</a><a href="crates.html">Crates</a><a href="explainer.html">Clickable explainer</a></div>
     <div class="docs-tabs-group" role="group" aria-label="Guides"><span class="docs-tabs-label">Guides</span><a href="user-manual.html">Kraki manual</a><a href="kraki-app-manual.html">App manual</a><a href="tester-guide.html">Tester guide</a></div>
   </div>
 </nav>
@@ -141,6 +153,7 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
         <li><a href="#why">Why NATS</a></li>
         <li><a href="#words">The words you need</a></li>
         <li><a href="#map">What lives in NATS</a></li>
+        <li><a href="#services">Who uses NATS</a></li>
         <li><a href="#journey">One question, through NATS</a></li>
         <li><a href="#failures">When something fails</a></li>
         <li><a href="#once">Never twice, never lost</a></li>
@@ -156,7 +169,7 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
     <header class="hero">
       <p class="eyebrow">Foo coworker platform · architecture</p>
       <h1>NATS: where the work waits</h1>
-      <p class="lede">Every question to a coworker becomes a job in NATS, every answer waits there until it is posted, and every audit event passes through it on the way to Postgres. NATS also keeps the coworkers' configs and a few small shared records. This page explains what is in it, how the services use it, and what happens when something breaks.</p>
+      <p class="lede">Every question to a coworker becomes a job in NATS, every answer waits there until it is posted, and every audit event passes through it on the way to Postgres. NATS also keeps the coworkers' configs and a few small shared records, and carries the progress steps a coworker shows while it works. This page explains what is in it, how the services use it, and what happens when something breaks.</p>
       <div class="three">
         <div><b>3 streams</b><span>Jobs (<code>RUNS</code>), answers (<code>REPLIES</code>) and audit events (<code>AUDIT</code>).</span></div>
         <div><b>8 key-value buckets</b><span>Job states, one-job-per-post records, coworker configs, bot tokens, drafts, cursors, two leases.</span></div>
@@ -173,7 +186,7 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
         <li><strong>The connector and the workers are apart.</strong> Only the connector talks to Mattermost and holds bot tokens; workers only see jobs.</li>
         <li><strong>One dependency for several needs.</strong> The same server keeps the coworker configs (<a href="adr/0015-coworker-configs-in-nats-kv.md">ADR 0015</a>) and buffers the audit log in front of Postgres (<a href="adr/0013-audit-log-in-postgres-via-nats.md">ADR 0013</a>).</li>
       </ul>
-      <p class="muted">NATS is an open-source messaging server. <strong>JetStream</strong> is its storage layer: it keeps messages on disk until they are handled, and offers key-value buckets on the same storage. We use only JetStream, never plain fire-and-forget messages.</p>
+      <p class="muted">NATS is an open-source messaging server. <strong>JetStream</strong> is its storage layer: it keeps messages on disk until they are handled, and offers key-value buckets on the same storage. Everything that must not be lost uses JetStream. The one exception is <a href="#services-progress">progress steps</a> (<a href="adr/0016-progress-steps-on-core-nats.md">ADR 0016</a>): plain NATS messages that nothing stores, because a missed step only means one fewer status line.</p>
     </section>
 
     <section id="words">
@@ -204,8 +217,8 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
     <section id="map">
       <h2>What lives in NATS</h2>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/nats-map-light.svg" width="1502" height="1474" style="max-width: 1100px; min-width: 820px; width: 100%" alt="Map of NATS: the connector publishes jobs to RUNS, workers pull them and publish answers to REPLIES, the connector posts them; the gateway and workers write AUDIT, the auditor stores it; setup writes coworker-configs, which the connector watches; the gateway uses post-tokens and proposals; workers write job-status; the connector keeps cursors and its lease."><img class="d-dark" src="diagrams/nats-map-dark.svg" width="1502" height="1474" style="max-width: 1100px; min-width: 820px; width: 100%" alt="Map of NATS: the connector publishes jobs to RUNS, workers pull them and publish answers to REPLIES, the connector posts them; the gateway and workers write AUDIT, the auditor stores it; setup writes coworker-configs, which the connector watches; the gateway uses post-tokens and proposals; workers write job-status; the connector keeps cursors and its lease."></div>
-        <figcaption>Who writes and who reads each stream and bucket.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/nats-lanes-light.svg" width="2203" height="1439" alt="Four lanes. Work queue: Mattermost, connector, RUNS, a worker, REPLIES, connector, Mattermost. Config changes: an admin, setup, coworker-configs, then the connector watches and workers, the agent API and the gateway read. Audit log: the services publish to AUDIT, the auditor stores it in Postgres and posts alerts through REPLIES. Progress: a worker publishes a step on progress.<coworker>, the connector edits the progress note."><img class="d-dark" src="diagrams/nats-lanes-dark.svg" width="2203" height="1439" alt="Four lanes. Work queue: Mattermost, connector, RUNS, a worker, REPLIES, connector, Mattermost. Config changes: an admin, setup, coworker-configs, then the connector watches and workers, the agent API and the gateway read. Audit log: the services publish to AUDIT, the auditor stores it in Postgres and posts alerts through REPLIES. Progress: a worker publishes a step on progress.<coworker>, the connector edits the progress note."></div>
+        <figcaption>One lane per job NATS does; each reads left to right, in the order of its numbered steps. Click to zoom. Who uses which stream or bucket is in <a href="#services">the table below</a>.</figcaption>
       </figure>
 
       <h3>The streams</h3>
@@ -239,11 +252,64 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
       <p class="muted"><code>coworker-configs</code> and <code>bot-tokens</code> are created by the config store; the other six by the queue setup.</p>
     </section>
 
+    <section id="services">
+      <h2>Who uses NATS, service by service</h2>
+      <p>Every service of the platform talks to NATS; none of them talks to another service's database. At a glance:</p>
+      <div class="table-wrap uses"><table id="uses">
+        <thead><tr><th>Service</th><th><code>RUNS</code></th><th><code>REPLIES</code></th><th><code>AUDIT</code></th><th><code>progress</code></th><th><code>coworker-configs</code></th><th><code>bot-tokens</code></th><th><code>job-status</code></th><th><code>post-tokens</code></th><th><code>proposals</code></th><th><code>leases, cursors</code></th></tr></thead>
+        <tbody>
+          <tr><th>Connector</th><td><span class="uw">write</span></td><td><span class="ur">read</span></td><td><span class="uw">write</span></td><td><span class="ur">subscribe</span></td><td><span class="ur">watch</span></td><td><span class="ur">read</span></td><td><span class="uw">write</span></td><td></td><td></td><td><span class="uw">write</span></td></tr>
+          <tr><th>Agent workers</th><td><span class="ur">read</span></td><td><span class="uw">write</span></td><td><span class="uw">write</span></td><td><span class="uw">publish</span></td><td><span class="ur">read</span></td><td></td><td><span class="uw">write</span></td><td></td><td></td><td></td></tr>
+          <tr><th>Agent API</th><td></td><td></td><td><span class="uw">write</span></td><td></td><td><span class="ur">read</span></td><td></td><td></td><td></td><td></td><td></td></tr>
+          <tr><th>Gateway</th><td></td><td></td><td><span class="uw">write</span></td><td></td><td><span class="ur">read</span></td><td></td><td></td><td><span class="uw">write</span></td><td><span class="uw">write</span></td><td></td></tr>
+          <tr><th>Setup</th><td></td><td></td><td><span class="uw">write</span></td><td></td><td><span class="uw">write</span></td><td><span class="uw">write</span></td><td></td><td></td><td></td><td></td></tr>
+          <tr><th>Auditor</th><td></td><td><span class="uw">write</span></td><td><span class="ur">read</span></td><td></td><td></td><td></td><td></td><td></td><td></td><td><span class="uw">write</span></td></tr>
+        </tbody>
+      </table></div>
+      <p class="muted"><span class="uw">write</span> publishes or stores; <span class="ur">read</span> consumes, reads, watches or subscribes. Hover a row or a column to follow one service or one stream. The details are in the next table.</p>
+      <p>And in words: what each one writes, what it reads, and what it waits for.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Service</th><th>Writes</th><th>Reads or waits for</th><th>Why</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Connector</strong> (<code>crates/connector</code>)</td><td class="wrap">Jobs to <code>RUNS</code>; <code>job-status</code> (queued, answer posted, "I'm delayed" sent); catch-up cursors; <code>connector-lease</code>; audit events (intake refusals)</td><td class="wrap">Answers from <code>REPLIES</code> (consumer <code>connector</code>); <strong>watches</strong> <code>coworker-configs</code>; bot tokens from <code>bot-tokens</code>; subscribes to <code>progress.&gt;</code></td><td class="wrap">The only service that talks to Mattermost: it turns posts into jobs and answers into replies, and keeps one bot listening per coworker.</td></tr>
+            <tr><td><strong>Agent workers</strong> (<code>crates/agent</code>, <code>ROLE=worker</code>)</td><td class="wrap">Answers, refusals and fallbacks to <code>REPLIES</code>; <code>job-status</code> (running, done, failed, with the failure count); progress steps to <code>progress.&lt;coworker&gt;</code>; audit events (guard verdicts)</td><td class="wrap">Jobs from <code>RUNS</code> (shared consumer <code>workers</code>: any worker takes any job); the coworker's current config from <code>coworker-configs</code>, read for every job</td><td class="wrap">Run the model and tools for one job at a time; stateless, so they scale out.</td></tr>
+            <tr><td><strong>Agent API</strong> (<code>crates/agent</code>, the eval path)</td><td class="wrap">Audit events</td><td class="wrap">The coworker's current config</td><td class="wrap">The same agent, called over HTTP by promptfoo instead of through the queue.</td></tr>
+            <tr><td><strong>Gateway</strong> (<code>crates/gateway</code>: run token service and tool gateway)</td><td class="wrap"><code>post-tokens</code> (one job per post, at most 3 tokens); <code>proposals</code> (ticket drafts and their state); audit events (tokens, every tool call and result, approvals)</td><td class="wrap">The coworker's current config, for its scope, when it issues a run token</td><td class="wrap">Decides what a run may do, and records it.</td></tr>
+            <tr><td><strong>Setup service</strong> (<code>crates/setup</code>, <code>/kraki</code>)</td><td class="wrap">New config versions to <code>coworker-configs</code> (compare-and-set, never overwriting); bot tokens to <code>bot-tokens</code>; audit events (<code>config_changed</code>)</td><td class="wrap">The current config, before every change</td><td class="wrap">Teams create, edit, pause and delete their coworkers in Mattermost.</td></tr>
+            <tr><td><strong>Auditor</strong> (<code>crates/auditor</code>)</td><td class="wrap">Alerts to <code>REPLIES</code> (posted by the connector); <code>auditor-lease</code>; its own audit events (alerts sent, details viewed)</td><td class="wrap">Every event from <code>AUDIT</code> (consumer <code>auditor</code>), stored in Postgres</td><td class="wrap">Keeps the audit log and raises alerts on repeated refusals.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 id="services-configs">Following config changes</h3>
+      <p>A coworker's config is never edited in place. Setup writes a new version (<code>version.&lt;id&gt;.&lt;n&gt;</code>) and moves <code>current.&lt;id&gt;</code> to it with a compare-and-set, so two admins saving at once can't overwrite each other (<a href="adr/0015-coworker-configs-in-nats-kv.md">ADR 0015</a>).</p>
+      <ul>
+        <li><strong>The connector watches</strong> <code>current.&gt;</code> (a JetStream key-value watch). A new coworker with a bot starts listening within seconds; a deleted one stops; no restart (<code>crates/connector/src/bots.rs</code>).</li>
+        <li><strong>Workers, the agent API and the gateway don't watch:</strong> they read <code>current.&lt;id&gt;</code> for every job or token, so each run uses the newest saved version, and records which (<code>config_version</code>).</li>
+      </ul>
+
+      <h3 id="services-queue">The work queue</h3>
+      <p><code>RUNS</code> and <code>REPLIES</code> are JetStream <strong>work-queue</strong> streams: a message stays until one consumer acknowledges it, then it is deleted. All workers share one consumer, so each job goes to exactly one worker; a worker that crashes or stops answering in time gets its job redelivered to another. Outages are sent back (<em>nak</em>) without counting as a failure; after 3 real failures the job ends with a fallback reply (<a href="#failures">When something fails</a>, <a href="adr/0009-job-queue-on-nats-jetstream.md">ADR 0009</a>).</p>
+
+      <h3 id="services-progress">Progress steps: the one thing on plain NATS</h3>
+      <p>While a worker runs, it publishes one step per tool call to <code>progress.&lt;coworker&gt;</code>: only a fixed label such as "Checking Redmine tickets", never the tool's arguments or results (<code>crates/core/src/progress.rs</code>). The connector subscribes and shows the step in Mattermost; nothing stores or replays steps (<a href="adr/0016-progress-steps-on-core-nats.md">ADR 0016</a>, <a href="tickets/P3.2-02-progress-in-mattermost.md">P3.2-02</a>).</p>
+    </section>
+
     <section id="journey">
       <h2>One question, through NATS</h2>
       <p>Lee writes <code>@kraki who owns billing?</code> in a channel. This is what happens in NATS.</p>
+      <h3 class="seq-part">1 · The question is queued</h3>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/nats-job-light.svg" width="1436" height="1486" style="max-width: 1000px; min-width: 760px; width: 100%" alt="Sequence: the connector records the job as queued, publishes it to RUNS with the message id post:coworker, adds an hourglass and moves its cursor; one worker pulls the job, marks it running, sends progress every 30 seconds, publishes the answer to REPLIES, marks it done and acks; the connector pulls the answer, posts it in the thread and acks."><img class="d-dark" src="diagrams/nats-job-dark.svg" width="1436" height="1486" style="max-width: 1000px; min-width: 760px; width: 100%" alt="Sequence: the connector records the job as queued, publishes it to RUNS with the message id post:coworker, adds an hourglass and moves its cursor; one worker pulls the job, marks it running, sends progress every 30 seconds, publishes the answer to REPLIES, marks it done and acks; the connector pulls the answer, posts it in the thread and acks."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/nats-job-1-light.svg" width="863" height="666" alt="Steps 1 to 5: Mattermost sends the post to the connector, which writes queued to job-status, publishes the job to RUNS with message id p123:kraki, gets it stored, then puts the hourglass on the post."><img class="d-dark" src="diagrams/nats-job-1-dark.svg" width="863" height="666" alt="Steps 1 to 5: Mattermost sends the post to the connector, which writes queued to job-status, publishes the job to RUNS with message id p123:kraki, gets it stored, then puts the hourglass on the post."></div>
+      </figure>
+      <h3 class="seq-part">2 · One worker runs it</h3>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/nats-job-2-light.svg" width="811" height="754" alt="Steps 6 to 11: one worker pulls the job, writes running, says it is still working every 30 seconds, publishes the answer to REPLIES, writes done and acks the job."><img class="d-dark" src="diagrams/nats-job-2-dark.svg" width="811" height="754" alt="Steps 6 to 11: one worker pulls the job, writes running, says it is still working every 30 seconds, publishes the answer to REPLIES, writes done and acks the job."></div>
+      </figure>
+      <h3 class="seq-part">3 · The answer is posted</h3>
+      <figure class="diagram">
+        <div class="scroll"><img class="d-light" src="diagrams/nats-job-3-light.svg" width="690" height="438" alt="Steps 12 to 14: the connector pulls the answer, posts it in the thread, the hourglass becomes a tick, and it acks the answer."><img class="d-dark" src="diagrams/nats-job-3-dark.svg" width="690" height="438" alt="Steps 12 to 14: the connector pulls the answer, posts it in the thread, the hourglass becomes a tick, and it acks the answer."></div>
       </figure>
       <ol>
         <li><strong>The status comes first.</strong> The connector writes <code>queued</code> to <code>job-status</code> before publishing, so a fast worker never finds a job without a status.</li>
@@ -349,13 +415,15 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
             <tr><td><code>crates/core/src/config_store.rs</code></td><td class="wrap"><code>coworker-configs</code> and <code>bot-tokens</code>: versions, compare-and-set, watch.</td></tr>
             <tr><td><code>crates/core/src/audit.rs</code></td><td class="wrap">The <code>AUDIT</code> stream and the publish helper that waits for NATS to confirm.</td></tr>
             <tr><td><code>crates/connector/src/</code>: <code>intake.rs</code>, <code>catch_up.rs</code>, <code>replies.rs</code>, <code>bots.rs</code></td><td class="wrap">Publishing jobs, catch-up cursors, posting replies and the delay watcher, following configs. The lease is <code>crates/core/src/lease.rs</code>.</td></tr>
-            <tr><td><code>crates/agent/src/worker.rs</code></td><td class="wrap">Pulling jobs, progress, ack, nak and term, publishing answers.</td></tr>
+            <tr><td><code>crates/agent/src/entry/worker/</code>: <code>mod.rs</code>, <code>attempt.rs</code></td><td class="wrap">Pulling jobs, ack, nak and term, publishing answers and progress steps.</td></tr>
+            <tr><td><code>crates/core/src/progress.rs</code>, <code>crates/connector/src/progress.rs</code></td><td class="wrap">Progress steps: the subjects and fixed labels; the connector's subscriber.</td></tr>
+            <tr><td><code>crates/setup/src/commands/</code>: <code>create.rs</code>, <code>save.rs</code>, <code>lifecycle.rs</code></td><td class="wrap">New config versions and bot tokens.</td></tr>
             <tr><td><code>crates/gateway/src/tokens/post.rs</code>, <code>approvals/</code></td><td class="wrap"><code>post-tokens</code> and <code>proposals</code>.</td></tr>
             <tr><td><code>crates/auditor/src/main.rs</code></td><td class="wrap">The <code>auditor</code> consumer (its lease: <code>crates/core/src/lease.rs</code>); alerts published to <code>REPLIES</code>.</td></tr>
           </tbody>
         </table>
       </div>
-      <p>More: <a href="adr/0009-job-queue-on-nats-jetstream.md">ADR 0009</a> (the job queue), <a href="adr/0013-audit-log-in-postgres-via-nats.md">ADR 0013</a> (the audit stream), <a href="adr/0015-coworker-configs-in-nats-kv.md">ADR 0015</a> (the configs); <a href="architecture.html">the architecture page</a> and <a href="explainer.html">the clickable explainer</a> (Structure → Inside NATS).</p>
+      <p>More: <a href="adr/0009-job-queue-on-nats-jetstream.md">ADR 0009</a> (the job queue), <a href="adr/0013-audit-log-in-postgres-via-nats.md">ADR 0013</a> (the audit stream), <a href="adr/0015-coworker-configs-in-nats-kv.md">ADR 0015</a> (the configs), <a href="adr/0016-progress-steps-on-core-nats.md">ADR 0016</a> (progress steps); <a href="architecture.html">the architecture page</a> and <a href="explainer.html">the clickable explainer</a> (Structure → Inside NATS).</p>
     </section>
   </main>
 </div>
@@ -373,5 +441,27 @@ figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 8
   update();
   var d = document.getElementById('toc-details');
   if (d && window.matchMedia('(max-width: 960px)').matches) d.open = false;
+})();
+</script>
+
+<script src="md-viewer/md-viewer.js" defer></script>
+
+<script src="diagram-viewer/diagram-viewer.js" defer></script>
+<script>
+// The who-uses-what table: hovering a cell highlights its service (row) and its stream (column).
+(function () {
+  var t = document.getElementById('uses');
+  if (!t) return;
+  function clear() { t.classList.remove('dim'); Array.prototype.forEach.call(t.querySelectorAll('.on'), function (c) { c.classList.remove('on'); }); }
+  t.addEventListener('mouseover', function (e) {
+    var cell = e.target.closest('td, th');
+    if (!cell) return;
+    clear();
+    t.classList.add('dim');
+    var row = cell.parentElement, col = cell.cellIndex;
+    if (row.parentElement.tagName === 'TBODY') Array.prototype.forEach.call(row.cells, function (c) { c.classList.add('on'); });
+    if (col > 0) Array.prototype.forEach.call(t.rows, function (r) { if (r.cells[col]) r.cells[col].classList.add('on'); });
+  });
+  t.addEventListener('mouseleave', clear);
 })();
 </script>

@@ -1,50 +1,59 @@
 direction: down
 
-compose: "Docker Compose, bound to 127.0.0.1" {
+# Where everything runs: the Compose profiles and the host, from docker-compose.yml and
+# solution/docker-compose.yml. Only the few lines that cross a boundary; what talks to what in
+# detail is in containers.d2 and crates-runtime.d2. Ports are on 127.0.0.1.
+
+foo: "Foo stack  ·  always on  ·  ../docker-compose.yml" {
   class: group
-
-  new: "Coworker platform (new)" {
-    class: inner
-    conn: "connector\nWebSockets, replies,\nscheduler" {class: core}
-    agent: "agent workers 1..N\n+ eval endpoint" {class: core}
-    nats: "NATS 2.14\nJetStream: jobs, replies, KV" {class: store}
-    mcp: "Gateway + token service\n+ 4 MCP servers" {class: core}
-    kc: "Keycloak" {class: core}
-  }
-
-  existing: "Existing Foo stack" {
-    class: inner
-    mm: "Mattermost 11.5" {class: ext}
-    gitea: "Gitea 1.24" {class: ext}
-    bs: "BookStack" {class: ext}
-    rm: "Redmine 6.0" {class: ext}
-    pg: "Postgres 16" {class: store}
-  }
-
-  obs: "Profile: observability (opt-in)" {
-    class: inner
-    col: "OTel Collector" {class: core}
-    lf: "Langfuse\nweb + worker" {class: core}
-    lfdata: "ClickHouse,\nRedis, MinIO" {class: store}
-    pf: "promptfoo\n(one-off eval run)" {class: later}
-  }
+  grid-rows: 1
+  horizontal-gap: 40
+  mm: "Mattermost 11\n:8065" {class: ext}
+  gitea: "Gitea 1.24\n:3000" {class: ext}
+  wiki: "BookStack\n:6875" {class: ext}
+  redmine: "Redmine 6.0\n:3080" {class: ext}
+  pg: "Postgres 16\nFoo data, audit log,\nLangfuse" {class: store}
 }
 
-llm: "LLM provider\n(outside)" {class: ext}
+platform: "Coworker platform  ·  profile platform" {
+  class: group
+  grid-columns: 4
+  horizontal-gap: 40
+  vertical-gap: 40
+  connector: "connector\nbot WebSockets, replies" {class: core}
+  worker: "agent-worker × n\nthe model loop" {class: core}
+  agent: "agent\neval API :8090" {class: core}
+  gateway: "gateway\nrun tokens, tool calls" {class: core}
+  mcp: "mcp-gitea · mcp-redmine\nmcp-bookstack · mcp-mattermost" {class: core}
+  setup: "setup\n/kraki" {class: core}
+  auditor: "auditor\nalerts page :8096" {class: core}
+  nats: "NATS 2.14\nJetStream :4222" {class: queue}
+  keycloak: "Keycloak 26\n:8180" {class: core}
+}
 
-compose.new.conn -> compose.existing.mm: "WebSockets, REST"
-compose.new.conn -> compose.new.nats
-compose.new.agent -> compose.new.nats: "jobs, replies"
-compose.new.agent -> compose.new.mcp
-compose.new.agent -> compose.new.kc
-compose.new.mcp -> compose.existing.pg: "config, audit"
-compose.new.mcp -> compose.existing.gitea
-compose.new.mcp -> compose.existing.bs
-compose.new.mcp -> compose.existing.rm
-compose.new.agent -> llm
-compose.new.agent -> compose.obs.col: "OTLP" {class: soon}
-compose.new.mcp -> compose.obs.col {class: soon}
-compose.obs.col -> compose.obs.lf
-compose.obs.lf -> compose.obs.lfdata
-compose.obs.lf -> compose.existing.pg: "langfuse DB"
-compose.obs.pf -> compose.new.agent: "eval requests"
+obs: "Observability  ·  profile observability (opt-in)" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 40
+  col: "OTel Collector\n:14318" {class: core}
+  lf: "Langfuse 4\nweb :3100 + worker" {class: core}
+  lfdata: "ClickHouse, Valkey,\nMinIO" {class: store}
+}
+
+host: "This machine, outside Docker" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 40
+  ollama: "Ollama\nqwen3:14b-8k :11434" {class: ext}
+  viewer: "eval viewer\ncargo xtask view :15600" {class: core}
+  xtask: "cargo xtask\nup, eval, smoke, …" {class: core}
+}
+
+eval: "Evals  ·  profile eval (one run, then exits)" {
+  class: group
+  pf: "promptfoo 0.125\nasks the agent eval API" {class: later}
+}
+
+platform -> foo: "as the person who asked\n(MCP servers, connector, setup)" {class: lq}
+platform -> host.ollama: "the model, HTTP" {class: lq}
+platform -> obs: "traces, OTLP" {class: lp}

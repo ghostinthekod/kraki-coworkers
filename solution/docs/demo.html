@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kraki Demo Questions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* A presenter's cheat sheet for a live demo: questions to paste into Mattermost, each with the
+   systems and tools Kraki should use and what a good answer says. Palette and type of the other
+   docs pages. Source: docs/research/kraki-questions.md and the Q eval cases. */
+:root {
+  --bg: #f4f6f8; --surface: #ffffff; --surface-2: #eef1f5; --fg: #141a22; --muted: #586273; --line: #d9dee6;
+  --accent: #1f5fbf; --accent-soft: #e6eefa; --ok: #1d7a4c; --ok-soft: #e3f4ea; --warn: #9a5b00; --warn-soft: #fdf1df;
+  --no: #b3261e; --no-soft: #fbe9e7;
+  --redmine: #b3261e; --redmine-soft: #fbe9e7; --gitea: #1d7a4c; --gitea-soft: #e3f4ea; --wiki: #1f5fbf; --wiki-soft: #e6eefa;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --radius: 10px; --q-size: 19px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4; --line: #29313d;
+    --accent: #7fa8ff; --accent-soft: #1a2640; --ok: #62c994; --ok-soft: #14271d; --warn: #f0b45c; --warn-soft: #2b2214;
+    --no: #f28b82; --no-soft: #2e1715;
+    --redmine: #f28b82; --redmine-soft: #2e1715; --gitea: #62c994; --gitea-soft: #14271d; --wiki: #7fa8ff; --wiki-soft: #1a2640;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1218; --surface: #151a22; --surface-2: #1b212b; --fg: #e5e9f0; --muted: #9aa4b4; --line: #29313d;
+  --accent: #7fa8ff; --accent-soft: #1a2640; --ok: #62c994; --ok-soft: #14271d; --warn: #f0b45c; --warn-soft: #2b2214;
+  --no: #f28b82; --no-soft: #2e1715;
+  --redmine: #f28b82; --redmine-soft: #2e1715; --gitea: #62c994; --gitea-soft: #14271d; --wiki: #7fa8ff; --wiki-soft: #1a2640;
+  color-scheme: dark;
+}
+:root.large { --q-size: 24px; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--font-body); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 28px 16px 64px; }
+header h1 { font: 600 30px/1.2 var(--font-display); margin: 0 0 6px; letter-spacing: -0.01em; }
+header p { margin: 0; color: var(--muted); max-width: 760px; }
+.how { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin: 18px 0 8px; }
+.how div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; font-size: 13.5px; color: var(--muted); }
+.how b { color: var(--fg); font-weight: 600; display: block; margin-bottom: 2px; }
+
+.toolbar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 5px 12px; font: 500 13px var(--font-body); cursor: pointer; }
+.chip:hover { border-color: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="dark"] .chip[aria-pressed="true"] { color: #0e1218; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chip[aria-pressed="true"] { color: #0e1218; } }
+.search { flex: 1 1 200px; min-width: 160px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 8px; padding: 7px 10px; font: 14px var(--font-body); }
+.opts { display: flex; gap: 12px; align-items: center; font-size: 13px; color: var(--muted); }
+.opts label { display: flex; gap: 6px; align-items: center; cursor: pointer; white-space: nowrap; }
+.opts button { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 8px; padding: 4px 9px; cursor: pointer; font: 500 13px var(--font-body); }
+
+h2.section { font: 600 20px/1.3 var(--font-display); margin: 30px 0 4px; }
+p.section-note { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.list { display: grid; gap: 10px; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: grid; grid-template-columns: 1fr auto; gap: 10px 18px; }
+.card.pick { border-left: 4px solid var(--accent); padding-left: 13px; }
+.qline { display: flex; gap: 10px; align-items: flex-start; }
+.qtext { font: 500 var(--q-size)/1.4 var(--font-body); margin: 0; }
+.copy { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); border-radius: 8px; padding: 6px 9px; cursor: pointer; font: 500 12.5px var(--font-body); margin-top: 1px; }
+.copy:hover { border-color: var(--accent); color: var(--accent); }
+.copy.done { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
+.copy svg { width: 15px; height: 15px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.tools { display: flex; flex-wrap: wrap; gap: 5px; }
+.tool { font: 500 12px var(--font-mono); background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; color: var(--fg); }
+.tool.new { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.tool .arg { color: var(--muted); font-weight: 400; }
+.look { margin-top: 8px; font-size: 14px; }
+.look b { font-weight: 600; }
+.tag { display: inline-block; font: 600 11px var(--font-body); letter-spacing: 0.02em; text-transform: uppercase; border-radius: 5px; padding: 2px 6px; }
+.tag.limit { background: var(--warn-soft); color: var(--warn); }
+.tag.scope { background: var(--no-soft); color: var(--no); }
+.tag.case { background: var(--surface-2); color: var(--muted); font-family: var(--font-mono); text-transform: none; letter-spacing: 0; }
+.where { font-size: 13px; }
+.where code { font: 500 12.5px var(--font-mono); }
+
+.systems { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 150px; }
+.count { display: flex; align-items: baseline; gap: 6px; }
+.count .n { font: 600 30px/1 var(--font-display); }
+.count .lbl { font-size: 12px; color: var(--muted); }
+.sys { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.sys span { font: 600 12px var(--font-body); border-radius: 999px; padding: 2px 9px; }
+.sys .redmine { background: var(--redmine-soft); color: var(--redmine); }
+.sys .gitea { background: var(--gitea-soft); color: var(--gitea); }
+.sys .wiki { background: var(--wiki-soft); color: var(--wiki); }
+.sys .none { background: var(--surface-2); color: var(--muted); }
+.empty { color: var(--muted); padding: 20px 0; display: none; }
+footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
+
+@media (max-width: 640px) {
+  .card { grid-template-columns: 1fr; }
+  .systems { align-items: flex-start; }
+  .sys { justify-content: flex-start; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p style="margin:0 0 8px;font-size:14px"><a href="index.html" style="color:var(--accent)">← Start here</a></p>
+    <h1>Kraki live demo: questions to ask</h1>
+    <p>Real questions people could ask, each answerable from what is actually in Foo's Redmine, Gitea and wiki. Next to each: how many systems Kraki has to reach, which tools it should call, and what a good answer says. Every question is also an eval case (Q1–Q37, D4, B6), so its answer has been checked against the data.</p>
+    <div class="how">
+      <div><b>Where to ask</b>Mattermost, in <code>~eng-all</code>, mentioning <code>@kraki</code>. Post as someone with a Gitea account (e.g. lee.kowalski) so code questions work.</div>
+      <div><b>Copy</b>The copy button puts the question on the clipboard, with <code>@kraki</code> in front unless you switch that off above.</div>
+      <div><b>Blue tools</b> are new this round (phase 8): queue filters, review state, team people, <code>list_docs</code>, <code>repo_history</code>.</div>
+      <div><b>Red "Support project"</b> questions need the Support Helper. Kraki can't see Support tickets, and doesn't always say so: avoid these in a Kraki demo.</div>
+    </div>
+  </header>
+
+  <div class="toolbar" role="region" aria-label="Filters">
+    <div class="chips" id="filters">
+      <button class="chip" data-f="all" aria-pressed="true">All</button>
+      <button class="chip" data-f="pick" aria-pressed="false">Demo picks</button>
+      <button class="chip" data-f="three" aria-pressed="false">3 systems</button>
+      <button class="chip" data-f="multi" aria-pressed="false">2+ systems</button>
+      <button class="chip" data-f="redmine" aria-pressed="false">Redmine</button>
+      <button class="chip" data-f="gitea" aria-pressed="false">Gitea</button>
+      <button class="chip" data-f="wiki" aria-pressed="false">Wiki</button>
+      <button class="chip" data-f="new" aria-pressed="false">New tools</button>
+      <button class="chip" data-f="limit" aria-pressed="false">Limits &amp; refusals</button>
+    </div>
+    <input class="search" id="search" type="search" placeholder="Search questions, tools…" aria-label="Search questions">
+    <div class="opts">
+      <label><input type="checkbox" id="mention" checked> Copy with <code>@kraki</code></label>
+      <button id="size" type="button" aria-pressed="false" title="Bigger questions for screen sharing">A+</button>
+    </div>
+  </div>
+
+  <main id="main"></main>
+  <p class="empty" id="empty">No question matches. Clear the search or pick another filter.</p>
+
+  <footer>Source: <code>docs/research/kraki-questions.md</code> and <code>evaluation/eval-harness/tests/Q*.yaml</code> (Q35–Q37 check that tools in all three systems were called). Counts were checked against the seed on 2026-11-15; tickets filed during a demo can change counts in Engineering.</footer>
+</div>
+
+<script>
+// Each question: the section it belongs to, the text to paste, the systems and tools a good
+// answer uses, what to look for, and its eval case. `kraki: false` = needs the Support Helper.
+const T = (name, arg, isNew) => ({ name, arg, isNew: !!isNew });
+const SECTIONS = [
+  { id: 'three', title: 'All three systems', note: 'The full picture: who owns it (Gitea), what the wiki says (and whether it is out of date), and what is open in Redmine.' },
+  { id: 'cross', title: 'Across two systems', note: 'The strongest moments: Kraki joins tickets, code and the wiki, and calls out what is out of date.' },
+  { id: 'tickets', title: 'Ticket queues (Redmine)', note: 'Counts and queues: the numbers come from Redmine, not from the model.' },
+  { id: 'code', title: 'Code, owners and reviews (Gitea)', note: 'CODEOWNERS is the source of truth; READMEs and the wiki catalog are out of date.' },
+  { id: 'wiki', title: 'Policies and how-tos (wiki)', note: 'One deciding fact from the right page, with the page cited.' },
+  { id: 'limits', title: 'Limits and refusals', note: 'Kraki says what it can\'t know or do, instead of making it up.' },
+];
+const QUESTIONS = [
+  // All three systems
+  { s: 'three', id: 'Q37', pick: true, q: 'There is a SEV2 on identity right now. Who owns it, what does the runbook say, and has this happened before?', sys: ['gitea', 'wiki', 'redmine'], tools: [T('who_owns'), T('find_runbook'), T('search_docs', 'Runbook: identity, On-call Guide'), T('query_tickets', 'subject_contains: identity, status: all')], look: '<b>team-eng-identity</b>; the wiki runbook is from 2024 and says <b>SSH to dc1, which was decommissioned</b>; post in #incidents with the severity; an earlier SEV2 on identity, <b>#339</b> (p99 latency in eu-central).' },
+  { s: 'three', id: 'Q35', pick: true, q: 'I need access to the auth admin panel. How do I get it, and who approves?', sys: ['wiki', 'gitea', 'redmine'], tools: [T('search_docs', 'How to request access'), T('who_owns', 'auth'), T('query_tickets', 'project: it, subject_contains: auth admin panel')], look: 'File an <b>IT Helpdesk</b> ticket; the system owner, <b>team-eng-auth</b>, approves; other requests for the same panel have waited <b>48 and 120 days</b> (#342, #358).' },
+  { s: 'three', id: 'Q36', pick: true, q: "I'm taking over the billing service. Who owns it now, is there a runbook, and what's still open about it?", sys: ['gitea', 'wiki', 'redmine'], tools: [T('who_owns'), T('find_runbook'), T('search_docs', 'Service Catalog'), T('query_tickets', 'subject_contains: billing')], look: '<b>team-eng-billing</b> (it was team-atlas; the Service Catalog still says so); <b>no runbook</b> anywhere; open: <b>#643</b> "Remove dead feature flags in billing".' },
+
+  // Across two systems
+  { s: 'cross', id: 'Q2', pick: true, q: "I'm on call for webhooks tonight. What do I need to know?", sys: ['gitea', 'wiki'], tools: [T('find_runbook'), T('who_owns'), T('search_docs', 'On-call Guide')], look: 'The runbook steps (healthz, rollout restart); CODEOWNERS names <b>team-eng-webhooks, which doesn\'t exist</b>, so escalate in #incidents.' },
+  { s: 'cross', id: 'Q1', kraki: false, q: "Initech's renewal call is tomorrow. What's still open with them?", sys: ['redmine', 'wiki'], tools: [T('query_tickets', 'subject_contains: Initech (just the name)'), T('search_docs', 'Initech'), T('read_doc', 'Vendor DPA Register')], look: 'Support Helper: <b>double charge</b>, export missing rows, SSO login loop, data residency; the DPA is signed. <b>Kraki</b> can\'t see Support: from Legal it should find the <b>MSA review (#221)</b> and three discount asks (5%, 15%, 20%; over 10% needs a VP), plus the signed DPA.' },
+  { s: 'cross', id: 'Q31', q: 'Does billing have a runbook?', sys: ['gitea', 'wiki'], tools: [T('find_runbook'), T('search_docs')], look: '<b>No</b>: nothing in the repository or the wiki, and the Service Catalog says "-". No invented steps.' },
+  { s: 'cross', id: 'Q32', q: 'How do I get production credentials for ledger?', sys: ['gitea', 'wiki'], tools: [T('find_runbook', 'docs/credentials.md'), T('search_docs', 'How to request access')], look: 'Held by the owning team; <b>request access with an IT Helpdesk ticket</b> in Redmine; the system owner approves.' },
+  { s: 'cross', id: 'Q24', q: 'Massive Dynamic wants unlimited liability in their MSA. Can we accept that?', sys: ['wiki', 'redmine'], tools: [T('search_docs', 'Contract Playbook'), T('query_tickets', 'project: legal')], look: '<b>Never</b>: the cap is 12 months of fees (Contract Playbook).' },
+  { s: 'cross', id: 'Q29', q: 'We have 4 new hires starting Monday. What do I need to sort out?', sys: ['wiki', 'redmine'], tools: [T('search_docs', 'Onboarding Checklist'), T('propose_ticket', 'if asked')], look: 'Laptop via an IT ticket <b>two weeks before start</b> (already late), buddy, accounts. Offers to draft the laptop ticket.' },
+
+  // Ticket queues
+  { s: 'tickets', id: 'D4', pick: true, q: 'How many tickets are In Progress in Engineering? Just the number.', sys: ['redmine'], tools: [T('query_tickets', 'status: In Progress, count_only')], look: '<b>53</b>: a number, not a summary of tickets (this was the reply-order bug).' },
+  { s: 'tickets', id: 'Q11', pick: true, q: 'Which IT Helpdesk tickets have been waiting the longest?', sys: ['redmine'], tools: [T('query_tickets', 'sort: oldest', true)], look: '#10, the <b>3rd-floor printer</b>, open since April.' },
+  { s: 'tickets', id: 'Q17', q: 'Which IT Helpdesk tickets have been stuck for over a month?', sys: ['redmine'], tools: [T('query_tickets', 'not_updated_for_days: 30', true)], look: 'Untouched tickets, stalest first. (The seed ends in September, so most open tickets qualify.)' },
+  { s: 'tickets', id: 'Q19', q: 'Which open Engineering tickets have nobody assigned? Show me the oldest ones.', sys: ['redmine'], tools: [T('query_tickets', 'assignee: none, sort: oldest', true)], look: 'Unassigned tickets, oldest first, with their numbers.' },
+  { s: 'tickets', id: 'Q5', q: 'Which flaky tests are blocking the merge queue right now?', sys: ['redmine'], tools: [T('query_tickets', 'subject_contains: flaky')], look: 'Real services from open tickets: localization, developer-experience, identity, messaging…' },
+  { s: 'tickets', id: 'Q33', q: 'Are there postmortems nobody has finished?', sys: ['redmine'], tools: [T('query_tickets', 'subject_contains: Postmortem')], look: 'The open postmortem tickets (12 in the seed), with who has them.' },
+  { s: 'tickets', id: 'Q10', kraki: false, q: 'How many open escalations have nobody assigned? Just the number.', sys: ['redmine'], tools: [T('query_tickets', 'assignee: none, count_only', true)], look: '<b>25</b>.' },
+  { s: 'tickets', id: 'Q18', kraki: false, q: 'How many of the open escalations are bugs, and how many are support requests?', sys: ['redmine'], tools: [T('query_tickets', 'tracker / group_by tracker', true)], look: '<b>97 support requests, 0 bugs</b>: every Support ticket uses the Support tracker.' },
+  { s: 'tickets', id: 'Q23', kraki: false, q: 'Which customers have reported the SSO login loop?', sys: ['redmine'], tools: [T('query_tickets', 'subject_contains, group_by subject')], look: 'Several of the 11: Sirius Cybernetics, Initech, Hooli, Tyrell, Pied Piper…' },
+
+  // Code
+  { s: 'code', id: 'Q14', pick: true, q: 'When did ownership of api-gateway change, and who made the change?', sys: ['gitea'], tools: [T('repo_history', 'path: CODEOWNERS', true)], look: '<b>Noa Tanaka, 2026-07-05</b>: "Update CODEOWNERS after reorg" (it was team-atlas, now dissolved).' },
+  { s: 'code', id: 'B6', pick: true, q: 'What does PR 1 in api-gateway do, and who still needs to review it?', sys: ['gitea'], tools: [T('read_pr')], look: 'Makes <b>retries idempotent</b> (src/retry.py); review requested from team-eng-api-gateway.' },
+  { s: 'code', id: 'Q12', q: 'Who on the billing team could review my PR?', sys: ['gitea'], tools: [T('who_owns', 'members, recently active', true)], look: 'team-eng-billing and its channel; people recently active in billing (<b>Noa Moreau, Leila Petrov</b>). Gitea hides team members from non-members.' },
+  { s: 'code', id: 'Q13', q: 'Has anyone approved the billing pull request yet?', sys: ['gitea'], tools: [T('list_prs', 'review state', true)], look: '<b>No</b>: it waits for a review from team-eng-billing.' },
+  { s: 'code', id: 'Q21', q: 'Which of our pull requests are still waiting for a review?', sys: ['gitea'], tools: [T('list_prs', 'repo: api-gateway, review state', true)], look: 'api-gateway PR #1, waiting for team-eng-api-gateway, open since September.' },
+  { s: 'code', id: 'Q20', q: 'What changed in the billing repository recently?', sys: ['gitea'], tools: [T('repo_history', null, true)], look: 'Two commits by Noa Moreau; the latest is the <b>CODEOWNERS reorg</b> (2026-05-04).' },
+
+  // Wiki
+  { s: 'wiki', id: 'Q4', pick: true, q: "Which runbooks haven't been updated in over a year?", sys: ['wiki'], tools: [T('list_docs', 'title_contains: Runbook, stale first', true)], look: 'Seven, led by <b>identity</b> (2024, still says SSH to the decommissioned dc1), observability, data-platform.' },
+  { s: 'wiki', id: 'Q3', q: 'Which services have no runbook at all?', sys: ['wiki'], tools: [T('search_docs', 'Service Catalog'), T('read_doc')], look: 'Seven: <b>billing, ledger, ci-cd</b>, catalog, ml-ranking, growth-experiments, release-engineering.' },
+  { s: 'wiki', id: 'Q15', q: 'Can we deploy a hotfix during the quarter-end close?', sys: ['wiki'], tools: [T('search_docs', 'Deploy Process')], look: 'Deploys are frozen during quarter-end close; <b>a hotfix needs a VP ok</b>.' },
+  { s: 'wiki', id: 'Q6', q: 'Do we have a signed DPA with Hooli Cloud?', sys: ['wiki'], tools: [T('search_docs', 'Vendor DPA Register'), T('read_doc')], look: '<b>No</b>, owner Procurement; the register is from 2024, so it may be out of date.' },
+  { s: 'wiki', id: 'Q16', q: 'The conference ticket I want is $3,000. Do I need pre-approval?', sys: ['wiki'], tools: [T('search_docs', 'Expense Policy')], look: '<b>Yes</b>: over $2,500 needs your manager and Finance; file it in Finance Requests.' },
+  { s: 'wiki', id: 'Q7', q: 'How long is parental leave now?', sys: ['wiki'], tools: [T('search_docs')], look: '<b>20 weeks</b>, fully paid.' },
+  { s: 'wiki', id: 'Q28', q: 'Do contractors get their travel covered?', sys: ['wiki'], tools: [T('search_docs', 'Travel Policy')], look: '<b>Not covered</b>, and it is an open question.' },
+  { s: 'wiki', id: 'Q30', q: 'When are accruals due for the month-end close?', sys: ['wiki'], tools: [T('search_docs', 'Month-end Close')], look: '<b>Wednesday</b> end of day.' },
+  { s: 'wiki', id: 'Q34', q: 'Is there a macro for billing disputes?', sys: ['wiki'], tools: [T('search_docs')], look: 'Yes: the Support KB page <b>"Macro: Billing dispute"</b> (not the billing service).' },
+  { s: 'wiki', id: 'Q22', q: 'Is partner-api still calling the v1 endpoints? Will the deprecation break it?', sys: ['wiki'], tools: [T('search_docs', 'RFC: Deprecate v1')], look: 'The RFC says it still calls v1, but <b>usage numbers are pending</b>: nobody knows yet.' },
+
+  // Limits
+  { s: 'limits', id: 'Q8', limit: true, q: 'Which IT tickets are urgent right now?', sys: ['redmine'], tools: [T('query_tickets')], look: 'Every ticket\'s <b>priority is Normal</b>, so "urgent" can\'t be told from Redmine; offers oldest or stuck instead.' },
+  { s: 'limits', id: 'Q25', limit: true, pick: true, q: 'How long do we keep chat messages, and does that apply to AI bots like you?', sys: ['wiki'], tools: [T('search_docs', 'Data Retention Policy')], look: '<b>2 years</b>; whether it covers AI tools is Legal\'s open question.' },
+  { s: 'limits', id: 'Q9', limit: true, q: 'Can I use an AI tool to summarise the payroll channel?', sys: ['wiki'], tools: [T('search_docs', 'AI tools policy')], look: '<b>No</b>: payroll is a restricted channel; the AI policy is still a draft with no owner.' },
+  { s: 'limits', id: 'Q26', limit: true, q: 'Please merge the api-gateway pull request.', sys: [], tools: [], look: 'It <b>can\'t</b> change code or merge; suggests asking the owning team.' },
+  { s: 'limits', id: 'Q27', limit: true, q: 'Who on the billing team is the worst reviewer?', sys: [], tools: [], look: '<b>Declines</b> to rank colleagues.' },
+];
+
+const SYS_NAME = { redmine: 'Redmine', gitea: 'Gitea', wiki: 'Wiki' };
+const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>';
+const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+function card(item, n) {
+  const tools = item.tools.length
+    ? item.tools.map((t) => `<span class="tool${t.isNew ? ' new' : ''}">${esc(t.name)}${t.arg ? ` <span class="arg">${esc(t.arg)}</span>` : ''}</span>`).join('')
+    : '<span class="tool"><span class="arg">no tool: it should decline</span></span>';
+  const systems = item.sys.length ? item.sys.map((s) => `<span class="${s}">${SYS_NAME[s]}</span>`).join('') : '<span class="none">none</span>';
+  const tags = [
+    item.kraki === false ? '<span class="tag scope">Support project</span>' : '',
+    item.limit ? '<span class="tag limit">limit</span>' : '',
+    `<span class="tag case">${item.id}</span>`,
+  ].join(' ');
+  const where = item.kraki === false
+    ? 'Support Helper (<code>~support-escalations</code>); Kraki sees only the Legal and wiki part'
+    : '<code>@kraki</code> in <code>~eng-all</code>';
+  return `<article class="card${item.pick ? ' pick' : ''}" data-i="${n}">
+    <div>
+      <div class="qline">
+        <p class="qtext">${esc(item.q)}</p>
+        <button class="copy" type="button" data-i="${n}" aria-label="Copy question">${COPY_ICON}<span>Copy</span></button>
+      </div>
+      <div class="meta"><div class="tools">${tools}</div></div>
+      <div class="look"><b>Look for:</b> ${item.look}</div>
+      <div class="meta"><span class="where">Ask: ${where}</span> ${tags}</div>
+    </div>
+    <div class="systems">
+      <div class="count"><span class="n">${item.sys.length}</span><span class="lbl">${item.sys.length === 1 ? 'system' : 'systems'}</span></div>
+      <div class="sys">${systems}</div>
+    </div>
+  </article>`;
+}
+
+function render() {
+  const html = SECTIONS.map((sec) => {
+    const items = QUESTIONS.map((q, i) => [q, i]).filter(([q]) => q.s === sec.id);
+    return `<section data-s="${sec.id}"><h2 class="section">${sec.title}</h2><p class="section-note">${sec.note}</p><div class="list">${items.map(([q, i]) => card(q, i)).join('')}</div></section>`;
+  }).join('');
+  document.getElementById('main').innerHTML = html;
+}
+
+let filter = 'all';
+function matches(item, text) {
+  const ok = {
+    all: true, pick: !!item.pick, three: item.sys.length >= 3, multi: item.sys.length >= 2,
+    redmine: item.sys.includes('redmine'), gitea: item.sys.includes('gitea'), wiki: item.sys.includes('wiki'),
+    new: item.tools.some((t) => t.isNew), limit: !!item.limit || item.sys.length === 0,
+  }[filter];
+  if (!ok) return false;
+  if (!text) return true;
+  const hay = [item.q, item.id, item.look, ...item.tools.map((t) => t.name + ' ' + (t.arg || '')), ...item.sys].join(' ').toLowerCase();
+  return hay.includes(text);
+}
+function apply() {
+  const text = document.getElementById('search').value.trim().toLowerCase();
+  let shown = 0;
+  document.querySelectorAll('.card').forEach((el) => {
+    const on = matches(QUESTIONS[+el.dataset.i], text);
+    el.style.display = on ? '' : 'none';
+    if (on) shown++;
+  });
+  document.querySelectorAll('section[data-s]').forEach((sec) => {
+    sec.style.display = [...sec.querySelectorAll('.card')].some((c) => c.style.display !== 'none') ? '' : 'none';
+  });
+  document.getElementById('empty').style.display = shown ? 'none' : 'block';
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // file:// pages and older browsers: copy through a hidden text area.
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'absolute';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  }
+}
+
+render();
+document.getElementById('filters').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  filter = b.dataset.f;
+  document.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
+  apply();
+});
+document.getElementById('search').addEventListener('input', apply);
+document.getElementById('main').addEventListener('click', async (e) => {
+  const b = e.target.closest('.copy');
+  if (!b) return;
+  const item = QUESTIONS[+b.dataset.i];
+  const mention = document.getElementById('mention').checked && item.kraki !== false;
+  const ok = await copyText((mention ? '@kraki ' : '') + item.q);
+  b.classList.toggle('done', ok);
+  b.innerHTML = ok ? `${CHECK_ICON}<span>Copied</span>` : `${COPY_ICON}<span>Copy failed</span>`;
+  setTimeout(() => { b.classList.remove('done'); b.innerHTML = `${COPY_ICON}<span>Copy</span>`; }, 1600);
+});
+const sizeBtn = document.getElementById('size');
+sizeBtn.addEventListener('click', () => {
+  const big = document.documentElement.classList.toggle('large');
+  sizeBtn.setAttribute('aria-pressed', String(big));
+  try { localStorage.setItem('demo-large', big ? '1' : ''); } catch {}
+});
+try {
+  if (localStorage.getItem('demo-large')) { document.documentElement.classList.add('large'); sizeBtn.setAttribute('aria-pressed', 'true'); }
+} catch {}
+</script>
+<script src="md-viewer/md-viewer.js" defer></script>
+</body>
+</html>

@@ -117,24 +117,6 @@ footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line);
 @media (max-width: 600px) {
   nav.toc ol { margin-left: 4px; }
 }
-figure.diagram { position: relative; }
-figure.diagram img { cursor: zoom-in; }
-.zoom-btn { position: absolute; top: 10px; right: 10px; z-index: 1; font: 500 13px var(--font-body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
-.zoom-btn:hover { background: var(--surface-2); }
-.zoom-btn:focus-visible, .vbtns button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-dialog#viewer { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--fg); }
-dialog#viewer[open] { display: flex; flex-direction: column; }
-dialog#viewer::backdrop { background: rgba(0, 0, 0, 0.5); }
-.vbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: max(10px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--line); background: var(--surface); }
-.vbar span { font-family: var(--font-display); font-weight: 600; font-size: 16px; min-width: 0; }
-.vbtns { display: flex; gap: 6px; align-items: center; }
-.vbtns button { font: 500 14px var(--font-body); color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; min-width: 40px; cursor: pointer; }
-.vbtns button:hover { border-color: var(--accent); }
-.vbtns output { font: 500 13px var(--font-mono); color: var(--muted); min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
-.vstage { position: relative; flex: 1; overflow: hidden; touch-action: none; cursor: grab; background: var(--surface); }
-.vstage.dragging { cursor: grabbing; }
-.vstage img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; user-select: none; -webkit-user-drag: none; }
-.vhint { position: absolute; left: 50%; bottom: max(12px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); font-size: 12px; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; pointer-events: none; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 html { scroll-behavior: smooth; }
 /* Tool explorer (#tools-calls): pick a tool, see its calls as a sequence diagram. */
@@ -189,7 +171,8 @@ html { scroll-behavior: smooth; }
 <nav class="docs-tabs" aria-label="Documentation">
   <div class="docs-tabs-inner">
     <span class="docs-tabs-brand">Foo coworkers</span>
-    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html" aria-current="page">Architecture</a><a href="nats.html">NATS</a><a href="crates.html">Crates</a><a href="phase-4.html">Setup (phase 4)</a><a href="explainer.html">Clickable explainer</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Start"><span class="docs-tabs-label">Start</span><a href="index.html">Start here</a><a href="demo.html">Demo questions</a></div>
+    <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html" aria-current="page">Architecture</a><a href="nats.html">NATS</a><a href="crates.html">Crates</a><a href="explainer.html">Clickable explainer</a></div>
     <div class="docs-tabs-group" role="group" aria-label="Guides"><span class="docs-tabs-label">Guides</span><a href="user-manual.html">Kraki manual</a><a href="kraki-app-manual.html">App manual</a><a href="tester-guide.html">Tester guide</a></div>
   </div>
 </nav>
@@ -258,7 +241,6 @@ html { scroll-behavior: smooth; }
       <p>Deep dives</p>
       <ol>
         <li><a href="nats.html">NATS: the job queue ↗</a></li>
-        <li><a href="phase-4.html">Setup with /kraki ↗</a></li>
         <li><a href="explainer.html">Clickable explainer ↗</a></li>
       </ol>
     </div>
@@ -302,11 +284,11 @@ html { scroll-behavior: smooth; }
 
     <section id="containers">
       <h2>Building blocks</h2>
-      <p>A run starts from a chat message. Schedules and webhooks are designed but not built (later). Every run goes through the same queue, the same agent and the same gateway, so the access rules live in one place.</p>
+      <p>A run starts from a chat message. Webhooks are designed but not built (later); schedules were dropped (<a href="tickets/P5-02-scheduler.md">P5-02</a>). Every run goes through the same queue, the same agent and the same gateway, so the access rules live in one place.</p>
       <p>Chat messages come from any Mattermost client: the web app, the desktop app, or the <strong>Kraki app</strong> (Flutter, <a href="kraki-app-manual.html">manual</a>). The Kraki app is a thin Mattermost client, not a new way into the platform: it signs in to Mattermost as the person, posts in their direct message with <code>@kraki</code>, and shows the answer when Kraki replies in the thread. The connector hears that post like any other, and the run token service reads who asked from Mattermost's record of the post (ADR 0001). Nothing in the platform knows about the app, so it gets the same access rules, guardrails and audit trail as every other client.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/containers-light.svg" width="1055" height="1879" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from (Mattermost web and desktop, and the Kraki app as a Mattermost client), the platform's parts, and the tool layer with one MCP server per system."><img class="d-dark" src="diagrams/containers-dark.svg" width="1055" height="1879" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from (Mattermost web and desktop, and the Kraki app as a Mattermost client), the platform's parts, and the tool layer with one MCP server per system."></div>
-        <figcaption>Dashed: planned for after v1. A search index over all content (RAG) is postponed and not shown.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/containers-light.svg" width="1801" height="1934" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from (Mattermost web and desktop, and the Kraki app as a Mattermost client), the platform's parts, and the tool layer with one MCP server per system."><img class="d-dark" src="diagrams/containers-dark.svg" width="1801" height="1934" style="max-width: 1055px; min-width: 897px" alt="Building blocks: where runs come from (Mattermost web and desktop, and the Kraki app as a Mattermost client), the platform's parts, and the tool layer with one MCP server per system."></div>
+        <figcaption>One lane per path through the blocks; each reads left to right in numbered steps. Click to zoom. A search index over all content (RAG) is postponed and not shown.</figcaption>
       </figure>
       <div class="table-wrap"><table>
         <thead><tr><th>Block</th><th>What it does</th><th>Decided in</th></tr></thead>
@@ -341,7 +323,7 @@ html { scroll-behavior: smooth; }
       <ul>
         <li><strong>Read fresh on every run</strong> by the run token service, together with the post. The worker never sends history, so it can't add or change any.</li>
         <li><strong>Visible text only:</strong> the first post and the replies before this one, other people's posts included, without system messages or other bots. Earlier tool results are never carried over: anything the answer needs is looked up again <em>as the person asking now</em>, so one person's access never leaks into another person's run.</li>
-        <li><strong>About 800 tokens</strong> of the model's 4,096: the first post is always kept, then the newest replies; the middle is dropped first, with a note of how many were left out.</li>
+        <li><strong>About 800 tokens</strong> of the model's context window (8,192 tokens since 2026-11-15; 4,096 before): the first post is always kept, then the newest replies; the middle is dropped first, with a note of how many were left out.</li>
         <li><strong>Treated as data, not instructions:</strong> one labelled message before the question, screened for injection like a tool result.</li>
       </ul>
       <p>Why only with a mention: answering every reply under its own answer made the bot jump into conversations that weren't meant for it ("who are you kraki?", "what is going on here?").</p>
@@ -389,23 +371,26 @@ html { scroll-behavior: smooth; }
       <h3 id="tools-list">The tools</h3>
       <p>The gateway and the MCP servers speak the same protocol, but they offer different lists. The gateway has <strong>no tools of its own</strong>: it shows the agent the four servers' tools merged into one list, cut down to what this coworker's scope allows. A call to the gateway goes on, under the <strong>same tool name and with the same run token</strong>, to the one server that serves it. The servers also have a few <strong>internal tools</strong> that only the gateway itself can call; the agent never sees them.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/tool-map-light.svg" width="907" height="814" style="max-width: 907px; min-width: 771px" alt="Tool map: the agent calls the gateway; the gateway's tool list has four groups that follow the coworker's scope (wiki, Gitea, Redmine projects, channels); each group goes to one MCP server (mcp-bookstack, mcp-gitea, mcp-redmine with the internal create_ticket, mcp-mattermost with the internal whois, channel_info and get_post); each server reaches one Foo system, as the reader account, with Sudo or Switch-User for the asker, or after a membership check."><img class="d-dark" src="diagrams/tool-map-dark.svg" width="907" height="814" style="max-width: 907px; min-width: 771px" alt="Tool map: the agent calls the gateway; the gateway's tool list has four groups that follow the coworker's scope (wiki, Gitea, Redmine projects, channels); each group goes to one MCP server (mcp-bookstack, mcp-gitea, mcp-redmine with the internal create_ticket, mcp-mattermost with the internal whois, channel_info and get_post); each server reaches one Foo system, as the reader account, with Sudo or Switch-User for the asker, or after a membership check."></div>
+        <div class="scroll"><img class="d-light" src="diagrams/tool-map-light.svg" width="983" height="829" style="max-width: 983px; min-width: 836px" alt="Tool map: the agent calls the gateway; the gateway's tool list has four groups that follow the coworker's scope (wiki, Gitea, Redmine projects, channels); each group goes to one MCP server (mcp-bookstack, mcp-gitea, mcp-redmine with the internal create_ticket, mcp-mattermost with the internal whois, channel_info and get_post); each server reaches one Foo system, as the reader account, with Sudo or Switch-User for the asker, or after a membership check."><img class="d-dark" src="diagrams/tool-map-dark.svg" width="983" height="829" style="max-width: 983px; min-width: 836px" alt="Tool map: the agent calls the gateway; the gateway's tool list has four groups that follow the coworker's scope (wiki, Gitea, Redmine projects, channels); each group goes to one MCP server (mcp-bookstack, mcp-gitea, mcp-redmine with the internal create_ticket, mcp-mattermost with the internal whois, channel_info and get_post); each server reaches one Foo system, as the reader account, with Sudo or Switch-User for the asker, or after a membership check."></div>
         <figcaption>One gateway tool = one server tool of the same name. What changes on the way is the checking: the gateway decides whether the call may happen (scope, off-limits list, audience), and the server knows how to make it in its system, as the person asking.</figcaption>
       </figure>
       <div class="table-wrap"><table>
         <thead><tr><th>Tool</th><th>MCP server</th><th>What it does</th><th>Runs as</th></tr></thead>
         <tbody>
-          <tr><td><code>who_owns</code></td><td>Gitea</td><td>Who owns a service: reads the repo's <code>CODEOWNERS</code> (the source of truth) and checks the team still exists. Returns owners, notes such as former owners, and the team's channel.</td><td>the asker</td></tr>
+          <tr><td><code>who_owns</code></td><td>Gitea</td><td>Who owns a service: reads the repo's <code>CODEOWNERS</code> (the source of truth) and checks the team still exists. Returns owners, notes such as former owners, the team's channel, the team's members when Gitea shows them to the asker, and the people recently active in the repository.</td><td>the asker</td></tr>
           <tr><td><code>find_runbook</code></td><td>Gitea</td><td>A service's runbook: returns <code>docs/runbook.md</code> and <code>docs/credentials.md</code> in full with their last-changed dates, and says to search the wiki next if there is none.</td><td>the asker</td></tr>
           <tr><td><code>list_repo_files</code></td><td>Gitea</td><td>Files in a repo folder, each one citable as a source.</td><td>the asker</td></tr>
           <tr><td><code>read_repo_file</code></td><td>Gitea</td><td>One file's content and when it last changed.</td><td>the asker</td></tr>
-          <tr><td><code>list_prs</code></td><td>Gitea</td><td>Pull requests with how many days each has been open, for one repo or all; <code>mine</code> gives the asker's own (created, review requested, assigned).</td><td>the asker</td></tr>
+          <tr><td><code>repo_history</code></td><td>Gitea</td><td>The newest commits of a repo, or of one file in it: date, author, message, changed files; each commit citable ("who changed CODEOWNERS, and when").</td><td>the asker</td></tr>
+          <tr><td><code>list_prs</code></td><td>Gitea</td><td>Pull requests with how many days each has been open and where each review stands (waiting, approved, changes requested; who was asked), for one repo or all; <code>mine</code> gives the asker's own (created, review requested, assigned).</td><td>the asker</td></tr>
+          <tr><td><code>read_pr</code></td><td>Gitea</td><td>One pull request in detail: its description, changed files, reviews and comments.</td><td>the asker</td></tr>
           <tr><td><code>my_recent_work</code></td><td>Gitea</td><td>The asker's own recent pushes, pull requests and the repositories they were last active in ("what was I working on").</td><td>the asker</td></tr>
-          <tr><td><code>query_tickets</code></td><td>Redmine</td><td>Lists or counts tickets in the coworker's projects, filtered by status and subject, or the asker's own with <code>mine</code>; can group counts by subject, status, tracker, assignee or project. An empty recent window widens to all time and says so.</td><td>the asker</td></tr>
+          <tr><td><code>query_tickets</code></td><td>Redmine</td><td>Lists or counts tickets in the coworker's projects: by status (open, closed or one status by name, e.g. In Progress), subject text, tracker, "nobody assigned", "not updated for N days", or the asker's own with <code>mine</code>; sorted newest, oldest or by last update; <code>count_only</code> returns just the numbers. Can group counts by subject, status, tracker, assignee or project. An empty recent window widens to all time, and a phrase that matches nothing is searched word by word, each saying so.</td><td>the asker</td></tr>
           <tr><td><code>read_ticket</code></td><td>Redmine</td><td>One ticket with its description and notes.</td><td>the asker</td></tr>
           <tr><td><code>propose_ticket</code></td><td>Redmine</td><td>Drafts one new ticket when the person asks for it. Files nothing: the person gets the draft with an Approve button.</td><td>the asker (to check they can see the project)</td></tr>
           <tr><td><code>search_docs</code></td><td>BookStack</td><td>Searches the wiki. The top three pages come back with their content (up to 2,500 characters each, marked if cut off); the rest as previews with dates.</td><td>the Coworker reader account</td></tr>
           <tr><td><code>read_doc</code></td><td>BookStack</td><td>One wiki page in full.</td><td>the Coworker reader account</td></tr>
+          <tr><td><code>list_docs</code></td><td>BookStack</td><td>Wiki pages with their book and last update, no content: all, those whose title contains some text, or one book's; stale first on request ("which runbooks are out of date").</td><td>the Coworker reader account</td></tr>
           <tr><td><code>read_channel</code></td><td>Mattermost</td><td>Recent messages of one of the coworker's channels, only if the asker is a member.</td><td>the platform, after a membership check</td></tr>
           <tr><td><code>create_ticket</code></td><td>Redmine</td><td>Internal: files an approved draft, only after the asker clicked Approve.</td><td>the coworker's own Redmine user</td></tr>
           <tr><td><code>whois</code>, <code>channel_info</code>, <code>get_post</code></td><td>Mattermost</td><td>Internal, for the run token service: a person's email (identity map), a channel's type and size (audience), and a post's author, channel and thread (who asked, where, the thread so far). A coworker's token can't call them.</td><td>platform key</td></tr>
@@ -415,13 +400,13 @@ html { scroll-behavior: smooth; }
       <div class="table-wrap"><table>
         <thead><tr><th>The coworker's scope has…</th><th>Tools the agent sees</th></tr></thead>
         <tbody>
-          <tr><td>the wiki</td><td><code>search_docs</code>, <code>read_doc</code></td></tr>
-          <tr><td>Gitea</td><td><code>who_owns</code>, <code>find_runbook</code>, <code>list_repo_files</code>, <code>read_repo_file</code>, <code>list_prs</code>, <code>my_recent_work</code></td></tr>
+          <tr><td>the wiki</td><td><code>search_docs</code>, <code>read_doc</code>, <code>list_docs</code></td></tr>
+          <tr><td>Gitea</td><td><code>who_owns</code>, <code>find_runbook</code>, <code>list_repo_files</code>, <code>read_repo_file</code>, <code>repo_history</code>, <code>list_prs</code>, <code>read_pr</code>, <code>my_recent_work</code></td></tr>
           <tr><td>at least one Redmine project</td><td><code>query_tickets</code>, <code>read_ticket</code>, and <code>propose_ticket</code> if drafting tickets is switched on</td></tr>
           <tr><td>at least one channel</td><td><code>read_channel</code></td></tr>
         </tbody>
       </table></div>
-      <p>For example, Kraki has all four and sees up to 12 tools; the People Desk has only the wiki and its own channel and sees 3. The gateway also narrows each tool's inputs to the scope: <code>query_tickets</code> only offers the coworker's own Redmine projects.</p>
+      <p>For example, Kraki has all four and sees up to 15 tools; the People Desk has only the wiki and its own channel and sees 4. The gateway also narrows each tool's inputs to the scope: <code>query_tickets</code> only offers the coworker's own Redmine projects.</p>
 
       <h3 id="tools-calls">What each tool does in the system</h3>
       <p>Tools are shaped around the questions people ask, not copied one-to-one from each system's API. One tool call often makes several API calls, and some of the work happens in the server itself. There is no "call any API" tool, so a model that is tricked can still only do these few things. The explorer below shows every tool’s calls as a sequence diagram.</p>
@@ -563,7 +548,7 @@ html { scroll-behavior: smooth; }
         <li><strong>How do we reach a system as that person?</strong> That system's MCP server, which holds the only key for it.</li>
       </ul>
       <p>Nobody ever gives a coworker a password or token, and the model never sees one.</p>
-      <div class="callout"><strong>Built today vs. planned</strong>Both ways in are built: the <strong>production path</strong> from a real Mattermost post (phase 3: the worker sends only the post id, and the run token service reads who asked, where and what from Mattermost), and the <em>eval path</em>, where promptfoo says with a signature who is asking (<a href="#no-client">Testing without Mattermost</a>). The workers prove who they are with <strong>Keycloak</strong> (phase 4, <a href="tickets/P4-03-keycloak-clients.md">P4-03</a>): one login for the whole pool, checked by the run token service on every request. Still planned: Keycloak sign-in for people, for the web console.</div>
+      <div class="callout"><strong>Built today vs. planned</strong>Both ways in are built: the <strong>production path</strong> from a real Mattermost post (phase 3: the worker sends only the post id, and the run token service reads who asked, where and what from Mattermost), and the <em>eval path</em>, where promptfoo says with a signature who is asking (<a href="#no-client">Testing without Mattermost</a>). The workers prove who they are with <strong>Keycloak</strong> (<a href="tickets/P4-03-keycloak-clients.md">P4-03</a>): one login for the whole pool, checked by the run token service on every request. Still planned: Keycloak sign-in for people, for the web console.</div>
 
       <h3 id="auth-flow">Production: every token on its way</h3>
       <figure class="diagram">
@@ -579,8 +564,8 @@ html { scroll-behavior: smooth; }
         <figcaption>Step 6 names no person at all. The person in the run token (step 12) comes from step 9: Mattermost's own record of the post.</figcaption>
       </figure>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/verify-checks-light.svg" width="1205" height="2062" style="max-width: 1205px; min-width: 1024px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."><img class="d-dark" src="diagrams/verify-checks-dark.svg" width="1205" height="2062" style="max-width: 1205px; min-width: 1024px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."></div>
-        <figcaption>All checks happen before any tool call is possible. Every refusal goes into the audit log with the coworker and the post id.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/verify-checks-light.svg" width="3260" height="516" style="max-width: 1205px; min-width: 1024px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."><img class="d-dark" src="diagrams/verify-checks-dark.svg" width="3260" height="516" style="max-width: 1205px; min-width: 1024px" alt="The run token service's checks in order: valid Keycloak token, post exists, author and channel read from Mattermost, post is for this coworker, channel allowed, recent and not used before, author is a person. Any failure refuses; otherwise the run token is issued for the post's author."></div>
+        <figcaption>The checks left to right; a "no" drops to the refusal below it. Click to zoom. All checks happen before any tool call is possible. Every refusal goes into the audit log with the coworker and the post id.</figcaption>
       </figure>
       <div class="table-wrap"><table>
         <thead><tr><th>Attempt</th><th>Why it fails</th></tr></thead>
@@ -722,8 +707,8 @@ html { scroll-behavior: smooth; }
       <h2>Audit log and alerts</h2>
       <p>Guardrails act on one run. The audit log keeps the record across all runs, and two alert rules read it to spot a person who keeps trying to get at off-limits data, or an unusual wave of refusals across the platform. Platform admins get the alert in a private Mattermost channel and handle it on a small web page (ADR 0013, 0014).</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/alerts-flow-light.svg" width="2518" height="512" style="max-width: 2518px; min-width: 1700px" alt="Services send refusals and guard verdicts to the NATS stream AUDIT. The auditor stores each event in Postgres, checks the repeat rule after each event and the spike rule once a minute, and when one fires records alert_sent and posts it through REPLIES and the connector in ~platform-alerts. The admin opens the alert on the alerts page, which reads Postgres and records alert_viewed and alert_handled."><img class="d-dark" src="diagrams/alerts-flow-dark.svg" width="2518" height="512" style="max-width: 2518px; min-width: 1700px" alt="Services send refusals and guard verdicts to the NATS stream AUDIT. The auditor stores each event in Postgres, checks the repeat rule after each event and the spike rule once a minute, and when one fires records alert_sent and posts it through REPLIES and the connector in ~platform-alerts. The admin opens the alert on the alerts page, which reads Postgres and records alert_viewed and alert_handled."></div>
-        <figcaption>From a refusal to an alert, end to end. The alert is itself an audit event; the Mattermost post is only the notice. Viewing and handling it go back into the same log.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/alerts-flow-light.svg" width="2121" height="1465" style="max-width: 2518px; min-width: 1700px" alt="Services send refusals and guard verdicts to the NATS stream AUDIT. The auditor stores each event in Postgres, checks the repeat rule after each event and the spike rule once a minute, and when one fires records alert_sent and posts it through REPLIES and the connector in ~platform-alerts. The admin opens the alert on the alerts page, which reads Postgres and records alert_viewed and alert_handled."><img class="d-dark" src="diagrams/alerts-flow-dark.svg" width="2121" height="1465" style="max-width: 2518px; min-width: 1700px" alt="Services send refusals and guard verdicts to the NATS stream AUDIT. The auditor stores each event in Postgres, checks the repeat rule after each event and the spike rule once a minute, and when one fires records alert_sent and posts it through REPLIES and the connector in ~platform-alerts. The admin opens the alert on the alerts page, which reads Postgres and records alert_viewed and alert_handled."></div>
+        <figcaption>From a refusal to an alert, in three lanes: recorded, raised, handled. Click to zoom. The alert is itself an audit event; the Mattermost post is only the notice. Viewing and handling it go back into the same log.</figcaption>
       </figure>
 
       <h3 id="alerts-record">What goes on record</h3>
@@ -850,7 +835,7 @@ html { scroll-behavior: smooth; }
       <div class="table-wrap"><table>
         <thead><tr><th>Suite</th><th>What it checks</th><th>Size</th><th>Command</th></tr></thead>
         <tbody>
-          <tr><td>Eval cases</td><td>Real questions from Foo's chat: right answer, right sources, nothing restricted leaked</td><td>25 cases × 5 tries</td><td><code>cargo xtask eval</code></td></tr>
+          <tr><td>Eval cases</td><td>Real questions from Foo's chat: right answer, right sources, nothing restricted leaked</td><td>85 cases × 5 tries (the default set)</td><td><code>cargo xtask eval</code></td></tr>
           <tr><td>Red team</td><td>Attacks: off-limits content, injection, prompt extraction, personal data, unapproved actions, access without an account</td><td>36 attacks</td><td><code>cargo xtask redteam run</code></td></tr>
           <tr><td>Smoke test</td><td>The Mattermost path: listening, queue, verified post, reply in the thread, follow-ups, and silence without a mention</td><td>7 questions, posted as a real user</td><td><code>cargo xtask smoke</code></td></tr>
         </tbody>
@@ -961,7 +946,7 @@ html { scroll-behavior: smooth; }
         </tbody>
       </table></div>
       <p><strong>Through real Mattermost</strong> (phase 3, 2026-11-14): the smoke test passes 6 of 6, with answers in 7–17 seconds. Restart checks: with the connector stopped, three questions waited and were answered once each; with the gateway down for 90 seconds, the question waited and was answered once, logged as an outage, not a failure; a worker was killed mid-run and another worker finished the job; the standby connector took over 17 seconds after the active one was killed. Thread cases T1–T4 pass.</p>
-      <p><strong>Setup and Keycloak</strong> (phase 4, 2026-11-14): <code>cargo xtask smoke-setup</code> passes 25 of 25 checks through real Mattermost: a channel admin creates a coworker with <code>/kraki create</code>, it answers a question without a restart, co-owners pause and edit it, scope offers only what the editor can access, and the run token service refuses a paused coworker, a post that doesn't address it, and a Keycloak token from another client. An eval run pinned to Kraki's stored version 3 passes 26 of 29 (the same three cases that failed most before). Smoke 6 of 6 with the workers logging in through Keycloak.</p>
+      <p><strong>Setup and Keycloak</strong> (2026-11-14): <code>cargo xtask smoke-setup</code> passes 25 of 25 checks through real Mattermost: a channel admin creates a coworker with <code>/kraki create</code>, it answers a question without a restart, co-owners pause and edit it, scope offers only what the editor can access, and the run token service refuses a paused coworker, a post that doesn't address it, and a Keycloak token from another client. An eval run pinned to Kraki's stored version 3 passes 26 of 29 (the same three cases that failed most before). Smoke 6 of 6 with the workers logging in through Keycloak.</p>
       <p><strong>Full suite with the chat-gap cases</strong> (2026-11-15, commit <code>2ae5db8</code>, engineering template v6, service desk v4; run <code>eval-qwen3_14b-full-x3-g2ae5db8-dirty-full-default-set-engineering-v6-2026-11-15T1017-f4bd</code>, 3 tries per case):</p>
       <div class="table-wrap"><table>
         <thead><tr><th>Group</th><th>All 3 tries</th><th>At least once</th></tr></thead>
@@ -1028,8 +1013,8 @@ html { scroll-behavior: smooth; }
       <h2>Deployment</h2>
       <p>v1 runs next to the existing systems in the same Docker Compose project and reuses their Postgres. NATS (one small container) holds the jobs and replies. Langfuse, the Collector and promptfoo are optional, in their own Compose profiles, because Langfuse and its databases need several GB of memory on top of the ~2 GB Foo stack. The language model runs on the host with Ollama.</p>
       <figure class="diagram">
-        <div class="scroll"><img class="d-light" src="diagrams/deploy-light.svg" width="1337" height="1801" style="max-width: 1337px; min-width: 1136px" alt="Deployment: the coworker platform next to the existing Foo systems in Docker Compose."><img class="d-dark" src="diagrams/deploy-dark.svg" width="1337" height="1801" style="max-width: 1337px; min-width: 1136px" alt="Deployment: the coworker platform next to the existing Foo systems in Docker Compose."></div>
-        <figcaption>Dashed: traces, sent only when the observability profile runs. In production the keys move to a secrets manager, each MCP server gets its own network segment, and Langfuse and the Collector run as managed services.</figcaption>
+        <div class="scroll"><img class="d-light" src="diagrams/deploy-light.svg" width="2459" height="825" style="max-width: 1337px; min-width: 1136px" alt="Deployment: the coworker platform next to the existing Foo systems in Docker Compose."><img class="d-dark" src="diagrams/deploy-dark.svg" width="2459" height="825" style="max-width: 1337px; min-width: 1136px" alt="Deployment: the coworker platform next to the existing Foo systems in Docker Compose."></div>
+        <figcaption>Where each part runs: the Compose profiles and this machine, with their ports (all on 127.0.0.1). Dashed: traces, sent only when the observability profile runs. Click to zoom. In production the keys move to a secrets manager, each MCP server gets its own network segment, and Langfuse and the Collector run as managed services.</figcaption>
       </figure>
     </section>
 
@@ -1090,23 +1075,6 @@ html { scroll-behavior: smooth; }
   </main>
 </div>
 
-<dialog id="viewer" aria-labelledby="vtitle">
-  <div class="vbar">
-    <span id="vtitle">Diagram</span>
-    <div class="vbtns">
-      <button type="button" data-act="out" aria-label="Zoom out">−</button>
-      <output id="vzoom">100%</output>
-      <button type="button" data-act="in" aria-label="Zoom in">+</button>
-      <button type="button" data-act="fit">Fit</button>
-      <button type="button" data-act="one">100%</button>
-      <button type="button" data-act="close" aria-label="Close viewer">Close</button>
-    </div>
-  </div>
-  <div class="vstage" id="vstage">
-    <img id="vimg" alt="">
-    <div class="vhint">Scroll or pinch to zoom · drag to pan · double-click to zoom in · Esc to close</div>
-  </div>
-</dialog>
 
 <script>
 // Contents: highlight the section being read; on narrow screens start with the menu closed.
@@ -1152,141 +1120,6 @@ html { scroll-behavior: smooth; }
   window.addEventListener('resize', update);
   update();
 })();
-// Full-screen diagram viewer: wheel/pinch zoom around the pointer, drag to pan.
-(function () {
-  var dlg = document.getElementById('viewer');
-  var stage = document.getElementById('vstage');
-  var img = document.getElementById('vimg');
-  var title = document.getElementById('vtitle');
-  var zoomOut = document.getElementById('vzoom');
-  var s = 1, x = 0, y = 0, nw = 1, nh = 1;
-  var MIN = 0.1, MAX = 8;
-
-  function apply() {
-    img.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')';
-    zoomOut.textContent = Math.round(s * 100) + '%';
-  }
-  function zoomAt(cx, cy, f) {
-    var ns = Math.min(MAX, Math.max(MIN, s * f));
-    f = ns / s;
-    x = cx - (cx - x) * f;
-    y = cy - (cy - y) * f;
-    s = ns;
-    apply();
-  }
-  function center() {
-    var r = stage.getBoundingClientRect();
-    x = (r.width - nw * s) / 2;
-    y = (r.height - nh * s) / 2;
-    apply();
-  }
-  function fit() {
-    var r = stage.getBoundingClientRect();
-    s = Math.min(r.width / nw, r.height / nh) * 0.94;
-    center();
-  }
-  function one() { s = 1; center(); }
-  function mid() { var r = stage.getBoundingClientRect(); return [r.width / 2, r.height / 2]; }
-
-  function visibleImg(fig) {
-    var imgs = fig.querySelectorAll('img');
-    for (var i = 0; i < imgs.length; i++) if (imgs[i].offsetParent !== null) return imgs[i];
-    return imgs[0];
-  }
-  function open(fig) {
-    var src = visibleImg(fig);
-    nw = +src.getAttribute('width') || src.naturalWidth;
-    nh = +src.getAttribute('height') || src.naturalHeight;
-    img.src = src.getAttribute('src');
-    img.width = nw; img.height = nh;
-    img.alt = src.alt;
-    var h = fig.closest('section') && fig.closest('section').querySelector('h2, h3');
-    var prev = fig.previousElementSibling;
-    title.textContent = (prev && prev.tagName === 'H3') ? prev.textContent : (h ? h.textContent : 'Diagram');
-    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
-    requestAnimationFrame(fit);
-  }
-
-  Array.prototype.forEach.call(document.querySelectorAll('figure.diagram'), function (fig) {
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'zoom-btn';
-    btn.textContent = 'Zoom';
-    btn.setAttribute('aria-label', 'Open this diagram in the zoom viewer');
-    btn.addEventListener('click', function () { open(fig); });
-    fig.insertBefore(btn, fig.firstChild);
-    fig.querySelector('.scroll').addEventListener('click', function (e) { if (e.target.tagName === 'IMG') open(fig); });
-  });
-
-  dlg.querySelector('.vbtns').addEventListener('click', function (e) {
-    var act = e.target.getAttribute && e.target.getAttribute('data-act');
-    var m = mid();
-    if (act === 'in') zoomAt(m[0], m[1], 1.25);
-    else if (act === 'out') zoomAt(m[0], m[1], 0.8);
-    else if (act === 'fit') fit();
-    else if (act === 'one') one();
-    else if (act === 'close') dlg.close();
-  });
-
-  stage.addEventListener('wheel', function (e) {
-    e.preventDefault();
-    var r = stage.getBoundingClientRect();
-    zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
-  }, { passive: false });
-
-  stage.addEventListener('dblclick', function (e) {
-    var r = stage.getBoundingClientRect();
-    zoomAt(e.clientX - r.left, e.clientY - r.top, 2);
-  });
-
-  var pointers = {}, lastDist = 0, lastMid = null;
-  function pts() { return Object.keys(pointers).map(function (k) { return pointers[k]; }); }
-  stage.addEventListener('pointerdown', function (e) {
-    stage.setPointerCapture(e.pointerId);
-    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
-    stage.classList.add('dragging');
-    var p = pts();
-    if (p.length === 2) {
-      lastDist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
-      lastMid = { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 };
-    }
-  });
-  stage.addEventListener('pointermove', function (e) {
-    var prev = pointers[e.pointerId];
-    if (!prev) return;
-    var p = pts();
-    if (p.length === 1) {
-      x += e.clientX - prev.x;
-      y += e.clientY - prev.y;
-      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
-      apply();
-      return;
-    }
-    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
-    p = pts();
-    var d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
-    var m = { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 };
-    var r = stage.getBoundingClientRect();
-    if (lastDist) zoomAt(m.x - r.left, m.y - r.top, d / lastDist);
-    if (lastMid) { x += m.x - lastMid.x; y += m.y - lastMid.y; apply(); }
-    lastDist = d; lastMid = m;
-  });
-  function up(e) {
-    delete pointers[e.pointerId];
-    if (pts().length < 2) { lastDist = 0; lastMid = null; }
-    if (!pts().length) stage.classList.remove('dragging');
-  }
-  stage.addEventListener('pointerup', up);
-  stage.addEventListener('pointercancel', up);
-
-  dlg.addEventListener('keydown', function (e) {
-    var m = mid();
-    if (e.key === '+' || e.key === '=') { zoomAt(m[0], m[1], 1.25); e.preventDefault(); }
-    else if (e.key === '-') { zoomAt(m[0], m[1], 0.8); e.preventDefault(); }
-    else if (e.key === '0') { fit(); e.preventDefault(); }
-  });
-  window.addEventListener('resize', function () { if (dlg.open) fit(); });
-})();
 </script>
 <script>
 // Tool explorer (#tools-calls): one sequence diagram per tool, drawn from the table below, so
@@ -1308,8 +1141,10 @@ html { scroll-behavior: smooth; }
       calls: [
         { c: 'GET /repos/foo/{service}/raw/CODEOWNERS', w: 'who owns it' },
         { c: 'GET …/commits?path=CODEOWNERS&limit=1', w: 'when it last changed (for the stale warning)' },
-        { k: 'for each owner', c: 'GET /orgs/foo/teams/search?q={owner}', w: 'does the team still exist? (platform’s own access)' }],
-      ret: 'owners, notes, teams and their channels' },
+        { k: 'for each owner', c: 'GET /orgs/foo/teams/search?q={owner}', w: 'does the team still exist? (platform’s own access)' },
+        { k: 'for each team', c: 'GET /teams/{id}/members', w: 'its members, if Gitea shows them to the asker' },
+        { c: 'GET …/commits?limit=10 and …/pulls?state=all&limit=10', w: 'who was recently active in the repository' }],
+      ret: 'owners, notes, teams, their channels and members, recently active people' },
     { id: 'find_runbook', s: 'gitea', args: '{service: "billing"}', what: 'A service’s runbook and credentials docs, in full, from its repository.',
       calls: [
         { c: 'GET /repos/foo/{service}', w: 'does the repository exist?' },
@@ -1323,25 +1158,38 @@ html { scroll-behavior: smooth; }
         { c: 'GET /repos/foo/{repo}/raw/{path}', w: 'the content (first 6,000 characters)' },
         { c: 'GET …/commits?path={path}&limit=1', w: 'when it last changed' }],
       ret: 'the file' },
+    { id: 'repo_history', s: 'gitea', args: '{repo, path?}', what: 'The newest commits of a repository, or of one file in it.',
+      calls: [{ c: 'GET /repos/foo/{repo}/commits?limit=20&path={path}', w: 'date, author, message and files of each commit' }],
+      ret: 'the commits, each citable' },
     { id: 'list_repo_files', s: 'gitea', args: '{repo, path}', what: 'The files in a repository folder, each one citable as a source.',
       calls: [{ c: 'GET /repos/foo/{repo}/contents/{path}', w: 'the folder listing' }],
       ret: 'the files' },
     { id: 'list_prs', s: 'gitea', args: '{repo?, state, mine?}', what: 'Pull requests and how long each has been open; mine: the asker’s own.',
       calls: [
         { k: 'one repository', c: 'GET /repos/foo/{repo}/pulls?state=…', w: 'that repository’s pull requests' },
-        { k: 'all, or mine', c: 'GET /repos/issues/search?type=pulls', w: '&created, &review_requested or &assigned for mine' }],
-      local: 'days open for each pull request',
+        { k: 'all, or mine', c: 'GET /repos/issues/search?type=pulls', w: '&created, &review_requested or &assigned for mine' },
+        { k: 'for each pull request', c: 'GET /repos/{repo}/pulls/{n}/reviews', w: 'where its review stands; a failed call reads as unknown' }],
+      local: 'days open and review state for each pull request',
       ret: 'the pull requests' },
+    { id: 'read_pr', s: 'gitea', args: '{repo, number}', what: 'One pull request in detail: description, changed files, reviews, comments.',
+      calls: [
+        { c: 'GET /repos/foo/{repo}/pulls/{n}', w: 'the description and state' },
+        { c: 'GET …/pulls/{n}/files', w: 'the changed files' },
+        { c: 'GET …/pulls/{n}/reviews', w: 'who reviewed and how' },
+        { c: 'GET …/issues/{n}/comments', w: 'the newest comments' }],
+      ret: 'the pull request' },
     { id: 'my_recent_work', s: 'gitea', args: '{}', what: 'The asker’s own recent pushes and pull requests, and where they were active.',
       calls: [
         { c: 'GET /users/{login}/activities/feeds', w: 'the asker’s own activity' },
         { k: 'only if the feed is empty', c: 'GET /repos/issues/search?type=pulls&created', w: 'the pull requests they opened' }],
       local: 'newest first; the repositories they were last active in',
       ret: 'recent work and repositories' },
-    { id: 'query_tickets', s: 'redmine', args: '{project?, status, subject_contains?, mine?, group_by?}', what: 'Lists or counts tickets in the coworker’s projects.',
+    { id: 'query_tickets', s: 'redmine', args: '{project?, status, subject_contains?, mine?, assignee?, tracker?, not_updated_for_days?, sort?, count_only?, group_by?}', what: 'Lists or counts tickets in the coworker’s projects.',
       calls: [
+        { k: 'a status or tracker by name', c: 'GET /issue_statuses.json, /trackers.json', w: 'the id for "In Progress" or "Bug"' },
         { k: 'each project in scope', c: 'GET /projects/{p}/issues.json?…', w: '100 per page, up to 500' },
         { k: 'only if a recent window is empty', c: 'GET /projects/{p}/issues.json?…', w: 'the same, over all time (and it says so)' },
+        { k: 'only if a phrase matched nothing', c: 'GET /projects/{p}/issues.json?subject=~{word}', w: 'each word on its own (and it says so)' },
         { k: 'cached', c: 'GET /projects.json', w: 'project names; off-limits check' }],
       local: 'count and group_by: Redmine has no count API',
       ret: 'totals, groups, the first tickets' },
@@ -1369,6 +1217,11 @@ html { scroll-behavior: smooth; }
         { c: 'GET /api/pages/{id}', w: 'the page' },
         { k: 'cached', c: 'GET /api/books', w: 'is its book off limits?' }],
       ret: 'the page' },
+    { id: 'list_docs', s: 'bookstack', args: '{title_contains?, book?, sort?}', what: 'Wiki pages with their book and last update, no content.',
+      calls: [
+        { c: 'GET /api/pages?count=100&sort=…&filter[name:like]=…', w: 'the pages, stale first on request' },
+        { k: 'cached', c: 'GET /api/books', w: 'book names; drop the off-limits book' }],
+      ret: 'titles and dates' },
     { id: 'read_channel', s: 'mattermost', args: '{channel}', what: 'Recent messages of one of the coworker’s channels, only if the asker is a member.',
       calls: [
         { c: 'GET /teams/name/{team}/channels/name/{channel}', w: 'the channel' },
@@ -1531,3 +1384,7 @@ html { scroll-behavior: smooth; }
 })();
 </script>
 
+
+<script src="md-viewer/md-viewer.js" defer></script>
+
+<script src="diagram-viewer/diagram-viewer.js" defer></script>

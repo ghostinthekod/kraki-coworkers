@@ -43,9 +43,9 @@ model {
   }
   llm = foosystem 'Language model' {
     #p0
-    summary 'qwen3:14b on Ollama, on this machine'
-    description 'An openly licensed model running locally. It never sees a key or a token: tools are called by the platform, as the person asking.'
-    // refs: P0-02
+    summary 'qwen3:14b on Ollama, 8,192-token context'
+    description 'An openly licensed model running locally, with its context window set in a Modelfile in the repository. It never sees a key or a token: tools are called by the platform, as the person asking.'
+    // refs: P0-02 P1-11
   }
   keycloak = foosystem 'Keycloak' {
     #p4

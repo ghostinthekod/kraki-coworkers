@@ -6,6 +6,10 @@ The commands are a small Rust program in [`xtask/`](../xtask/src/main.rs), run t
 alias (`.cargo/config.toml`), so they work the same on Windows, macOS and Linux with nothing to
 install besides Rust and Docker.
 
+The alias runs a small launcher ([`xtask/launcher`](../xtask/launcher/src/main.rs)). It builds
+xtask and runs a copy of the binary, so you can rebuild and run another command while a long one
+(an eval) is still going. On Windows, a running `.exe` can't be replaced.
+
 ```bash
 cargo xtask --help            # every command
 cargo xtask eval --help       # one command's options
@@ -22,6 +26,7 @@ talk to the running services over HTTP. Docker must be running and on `PATH`.
 - [Smoke tests through real Mattermost: `smoke`, `smoke-setup`, `smoke-writes`, `smoke-audit`](#smoke-tests)
 - [Audit log: `audit`](#audit)
 - [Docs: `explainer`](#explainer)
+- [Mobile app: `flutter`, `mobile-web`](#mobile-app)
 - [The `.env` file](#the-env-file)
 - [Exit codes](#exit-codes)
 - [Problems and fixes](#problems-and-fixes)
@@ -81,6 +86,10 @@ addresses and logins. Safe to run again at any time.
 | Option | What it does |
 |---|---|
 | `--observability` | Also starts the OTel Collector and Langfuse (several GB of memory). Without it, eval runs are kept locally only. |
+
+Before starting, `up` creates the coworker model in Ollama when the repository has a Modelfile
+for it (`ollama/<name>-<tag>.Modelfile`, e.g. `qwen3:14b-8k`: `qwen3:14b` with an 8,192-token
+context; [models.md](models.md)). Only the base model must be pulled.
 
 The first start restores the seed data (about a minute). `up` also creates `.env` if it's
 missing (see [The `.env` file](#the-env-file)) and tells you which credentials are still
@@ -306,6 +315,29 @@ container. On the way it turns `// refs: 0001 P1-03` lines and `{{adr 0001}}` /
 | `--check` | Only checks, without building: every id exists, and every ADR and finished ticket appears somewhere. |
 
 The build fails on an unknown id, or when an ADR or a finished ticket is missing.
+
+<a id="mobile-app"></a>
+## Mobile app
+
+Both commands run in `mobile/` whatever folder you start them from, and need the Flutter SDK's
+`bin/` folder on `PATH`. See [mobile/README.md](../mobile/README.md).
+
+### `flutter`
+
+Runs any Flutter command in `mobile/`, passing the arguments through as they are.
+
+```bash
+cargo xtask flutter pub get
+cargo xtask flutter analyze
+cargo xtask flutter test
+cargo xtask flutter run --dart-define=FOO_MM_URL=https://<machine>.<tailnet>.ts.net
+```
+
+### `mobile-web`
+
+Tries the app in a browser: starts the dev proxy (`tool/web_dev_proxy.dart`, port 8098) in the
+background and `flutter run -d web-server` (port 8099) in the foreground. Open
+http://localhost:8098. Quitting Flutter (`q`) also stops the proxy.
 
 ## The `.env` file
 

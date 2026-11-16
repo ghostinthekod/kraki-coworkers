@@ -165,6 +165,7 @@ kbd { font-family: var(--font-mono); font-size: 0.82em; border: 1px solid var(--
 <nav class="docs-tabs" aria-label="Documentation">
   <div class="docs-tabs-inner">
     <span class="docs-tabs-brand">Foo coworkers</span>
+    <div class="docs-tabs-group" role="group" aria-label="Start"><span class="docs-tabs-label">Start</span><a href="index.html">Start here</a><a href="demo.html">Demo questions</a></div>
     <div class="docs-tabs-group" role="group" aria-label="Design"><span class="docs-tabs-label">Design</span><a href="architecture.html">Architecture</a><a href="nats.html">NATS</a><a href="crates.html">Crates</a><a href="phase-4.html" aria-current="page">Setup (phase 4)</a><a href="explainer.html">Clickable explainer</a></div>
     <div class="docs-tabs-group" role="group" aria-label="Guides"><span class="docs-tabs-label">Guides</span><a href="user-manual.html">Kraki manual</a><a href="kraki-app-manual.html">App manual</a><a href="tester-guide.html">Tester guide</a></div>
   </div>
@@ -604,3 +605,7 @@ kbd { font-family: var(--font-mono); font-size: 0.82em; border: 1px solid var(--
   if (d && window.matchMedia('(max-width: 960px)').matches) d.open = false;
 })();
 </script>
+
+<script src="md-viewer/md-viewer.js" defer></script>
+
+<script src="diagram-viewer/diagram-viewer.js" defer></script>

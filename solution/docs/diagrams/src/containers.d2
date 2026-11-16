@@ -1,51 +1,118 @@
 direction: down
 
-start: "Where runs start" {
+# The building blocks, one lane per path through them (the layout of docs/diagrams/src/nats-lanes.d2).
+# Lanes don't share boxes; a block appears in every lane it takes part in. Where a step fans out,
+# the targets are stacked in a column; single boxes sit in an invisible cell so the row's height
+# doesn't stretch them.
+
+ask: "A question in Mattermost: from the post to the model  ·  the answer goes back the same way" {
   class: group
-  web: "Mattermost web\nand desktop" {class: ext}
-  app: "Kraki app (Flutter)\na Mattermost client" {class: ext}
-  mm: "Mattermost\n@mentions, DMs" {class: ext}
-  web -> mm
-  app -> mm: "signs in as the person,\nposts in their DM\nwith @kraki"
-  sch: "Scheduler\nper-coworker times\n(later, not in v1)" {class: later}
-  wh: "Webhooks, polling\n(after v1)" {class: later}
+  grid-rows: 1
+  horizontal-gap: 120
+  person: "Employee\nweb, desktop\nor Kraki app" {class: person}
+  mm: "Mattermost" {class: ext}
+  conn: "Mattermost connector\nkeeps @mentions and DMs" {class: core}
+  queue: "Job queue\nNATS JetStream\none job per post" {class: queue}
+  worker: "Agent workers 1..N\nthe model loop" {class: core}
+  llm: "Model\nOllama" {class: ext}
+  person -> mm: "1 · @kraki …"
+  mm -> conn: "2 · the post"
+  conn -> queue: "3 · a job"
+  queue -> worker: "4 · any worker"
+  worker -> llm: "5 · question\nand tools"
 }
 
-core: "Coworker platform" {
+access: "Who asked, and what the run may touch: decided outside the model" {
   class: group
-  intake: "Mattermost connector\nbot WebSockets, catch-up,\nposts replies" {class: core}
-  queue: "Job queue: NATS JetStream\none job per post + coworker" {class: queue}
-  runtime: "Agent workers 1..N\nmodel loop per run" {class: core}
-  sts: "Run token service\nverifies post, signs token" {class: core}
-  setup: "Setup\n/coworker, dialogs" {class: core}
-  cfg: "Coworker config\nversioned" {class: store}
-  idmap: "Identity map" {class: store}
-}
-
-tools: "Tool layer" {
-  class: group
-  gw: "MCP gateway\nscope, audience, off-limits" {class: core}
-  servers: "One MCP server per system" {
-    class: inner
-    g: "Gitea MCP" {class: core}
-    r: "Redmine MCP" {class: core}
-    b: "BookStack MCP" {class: core}
-    m: "Mattermost MCP" {class: core}
+  grid-rows: 1
+  horizontal-gap: 120
+  a: "" {
+    class: cell
+    worker: "Agent worker" {class: core}
   }
-  audit: "Audit log" {class: store}
+  login: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 40
+    kc: "Keycloak\nthe worker pool's login" {class: ext}
+    sts: "Run token service\nreads the post itself" {class: core}
+  }
+  checks: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 40
+    idmap: "Identity map\nthe person in each system" {class: store}
+    cfg: "Coworker config\nscope, versioned" {class: store}
+  }
+  a.worker -> login.kc: "1 · log in"
+  a.worker -> login.sts: "2 · token for\nthis post id"
+  login.sts -> checks.idmap: "3 · who asked"
+  login.sts -> checks.cfg: "4 · what this\ncoworker may read"
 }
 
-start.mm -> core.intake
-start.wh -> core.intake {class: soon}
-start.sch -> core.queue {class: soon}
-core.intake -> core.queue
-core.queue -> core.runtime
-core.runtime -> core.queue: "replies"
-core.queue -> core.intake: "replies"
-core.runtime -> core.sts: "token"
-core.sts -> core.idmap
-core.sts -> core.cfg
-core.setup -> core.cfg
-core.runtime -> tools.gw: "tool calls"
-tools.gw -> tools.servers
-tools.gw -> tools.audit
+tools: "Every tool call: through the gateway, as the person who asked" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 120
+  a: "" {
+    class: cell
+    worker: "Agent worker\nwith the run token" {class: core}
+  }
+  b: "" {
+    class: cell
+    gw: "Gateway\nscope, audience,\noff-limits list" {class: core}
+  }
+  out: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 40
+    mcp: "MCP servers\none per system" {class: core}
+    audit: "Audit log\nbefore and after\nevery call" {class: store}
+  }
+  c: "" {
+    class: cell
+    systems: "Gitea · Redmine\nBookStack · Mattermost" {class: ext}
+  }
+  a.worker -> b.gw: "1 · tool call"
+  b.gw -> out.audit: "2 · record"
+  b.gw -> out.mcp: "3 · allowed"
+  out.mcp -> c.systems: "4 · as the asker"
+}
+
+evals: "Evals: promptfoo plays the person; the same run, the same access rules" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 120
+  pf: "promptfoo\nsigned eval context" {class: ext}
+  api: "Agent API\nthe same model loop" {class: core}
+  same: "Run token service\nand gateway\nas above" {class: core}
+  pf -> api: "1 · question, who,\nwhere (signed)"
+  api -> same: "2 · token, tool calls"
+}
+
+setup: "Setup: teams create and change their own coworkers" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 120
+  admin: "Channel admin" {class: person}
+  mm: "Mattermost\n/kraki" {class: ext}
+  setup: "Setup\ncommand, dialogs,\nsetup card" {class: core}
+  cfg: "Coworker configs\nevery version, kept" {class: store}
+  conn: "Connector\nstarts the new bot" {class: core}
+  admin -> mm: "1 · /kraki create"
+  mm -> setup: "2 · callback"
+  setup -> cfg: "3 · new version"
+  cfg -> conn: "4 · watch"
+}
+
+ask -> access: {style.opacity: 0}
+access -> tools: {style.opacity: 0}
+tools -> evals: {style.opacity: 0}
+evals -> setup: {style.opacity: 0}
+
+# Lane colours, after the build's default line colour so they win.
+ask.(** -> **)[*].style: {stroke: ${accent}; stroke-width: 3; font-size: 15}
+access.(** -> **)[*].style: {stroke: ${ok}; stroke-width: 3; font-size: 15}
+tools.(** -> **)[*].style: {stroke: ${warn}; stroke-width: 3; font-size: 15}
+evals.(** -> **)[*].style: {stroke: ${extStroke}; stroke-width: 3; stroke-dash: 5; font-size: 15}
+setup.(** -> **)[*].style: {stroke: ${accent}; stroke-width: 3; stroke-dash: 5; font-size: 15}

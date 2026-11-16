@@ -1,0 +1,13 @@
+shape: sequence_diagram
+
+# Part 1 of a job's journey (steps numbered as on docs/nats.html): the question is queued.
+mm: "Mattermost" {class: ext}
+conn: "Connector" {class: core}
+kv: "job-status\n(KV)" {class: store}
+runs: "RUNS\n(stream)" {class: queue}
+
+mm -> conn: "1  posted event: @kraki who owns billing?"
+conn -> kv: "2  job p123:kraki = queued"
+conn -> runs: "3  publish the job, message id p123:kraki"
+runs -> conn: "4  stored (a repeat would be dropped)" {class: reply}
+conn -> mm: "5  ⏳ on the post; move the catch-up cursor"

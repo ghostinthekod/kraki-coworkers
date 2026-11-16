@@ -1,0 +1,10 @@
+shape: sequence_diagram
+
+# Part 3 of a job's journey (steps numbered as on docs/nats.html): the answer is posted.
+rep: "REPLIES\n(stream)" {class: queue}
+conn: "Connector" {class: core}
+mm: "Mattermost" {class: ext}
+
+rep -> conn: "12  pull the answer"
+conn -> mm: "13  post it in the thread; ⏳ becomes ✅"
+conn -> rep: "14  ack: the answer is removed" {class: reply}

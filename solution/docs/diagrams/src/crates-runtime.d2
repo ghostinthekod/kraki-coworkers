@@ -1,41 +1,136 @@
 direction: down
 
-asker: "Employee" {class: person}
-mm: "Mattermost" {class: ext}
+# The containers at runtime (crate in brackets), one lane per path (the layout of
+# docs/diagrams/src/nats-lanes.d2): lanes don't share boxes; fan-outs are stacked columns; single
+# boxes sit in invisible cells so a stretched row doesn't stretch them.
 
-platform: "Coworker platform: one box per container (crate in brackets)" {
+ask: "A question in Mattermost  ·  the answer goes back the same way" {
   class: group
-  connector: "connector\n(connector)" {class: core}
-  setup: "setup\n(setup)" {class: core}
-  nats: "NATS JetStream" {class: queue}
-  worker: "agent-worker × n\n(agent, ROLE=worker)" {class: core}
-  api: "agent\n(agent, eval API)" {class: core}
-  gateway: "gateway\n(gateway)" {class: core}
-  mcp: "mcp-gitea · mcp-redmine\nmcp-bookstack · mcp-mattermost\n(mcp-servers)" {class: core}
-  auditor: "auditor\n(auditor)" {class: core}
-  pg: "Postgres" {class: store}
+  grid-rows: 1
+  horizontal-gap: 120
+  a: "" {
+    class: cell
+    person: "Employee" {class: person}
+  }
+  b: "" {
+    class: cell
+    mm: "Mattermost" {class: ext}
+  }
+  c: "" {
+    class: cell
+    conn: "connector\n(connector)" {class: core}
+  }
+  d: "" {
+    class: cell
+    nats: "NATS JetStream\nRUNS · REPLIES" {class: queue}
+  }
+  e: "" {
+    class: cell
+    worker: "agent-worker × n\n(agent, ROLE=worker)" {class: core}
+  }
+  out: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 40
+    llm: "Model\nOllama, HTTP" {class: ext}
+    kc: "Keycloak\nthe pool's login" {class: ext}
+  }
+  a.person -> b.mm: "1 · posts"
+  b.mm -> c.conn: "2 · WebSocket in"
+  c.conn -> d.nats: "3 · a job"
+  d.nats -> e.worker: "4 · pull"
+  e.worker -> out.kc: "5 · log in"
+  e.worker -> out.llm: "6 · the model"
 }
 
-llm: "Model\n(Ollama)" {class: ext}
-kc: "Keycloak" {class: ext}
-systems: "Gitea · Redmine\nBookStack" {class: ext}
-promptfoo: "promptfoo\n(evals)" {class: ext}
-admin: "Platform admin" {class: person}
+tools: "Tool calls: the same way for the Mattermost path and the evals" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 120
+  callers: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 40
+    worker: "agent-worker\n(agent)" {class: core}
+    api: "agent, eval API\n(agent)" {class: core}
+  }
+  b: "" {
+    class: cell
+    gw: "gateway\n(gateway)\ntoken, checks" {class: core}
+  }
+  c: "" {
+    class: cell
+    mcp: "mcp-gitea · mcp-redmine\nmcp-bookstack · mcp-mattermost\n(mcp-servers)" {class: core}
+  }
+  d: "" {
+    class: cell
+    systems: "Gitea · Redmine\nBookStack" {class: ext}
+  }
+  callers.worker -> b.gw: "1 · HTTP: token,\nMCP calls"
+  callers.api -> b.gw: "1 · MCP calls"
+  b.gw -> c.mcp: "2 · MCP"
+  c.mcp -> d.systems: "3 · REST as\nthe asker"
+}
 
-asker -> mm: "posts"
-mm <-> platform.connector: "WebSocket in,\nREST out"
-mm -> platform.setup: "/kraki callbacks"
-platform.connector <-> platform.nats: "jobs, answers"
-platform.setup -> platform.nats: "configs"
-platform.nats <-> platform.worker: "jobs, answers,\nprogress"
-platform.worker -> platform.gateway: "HTTP: token,\nMCP calls"
-platform.worker -> llm: "HTTP"
-platform.worker -> kc: "login"
-promptfoo -> platform.api: "HTTP"
-platform.api -> platform.gateway: "MCP calls"
-platform.gateway -> platform.mcp: "MCP"
-platform.mcp -> systems: "REST as the asker"
-platform.gateway -> platform.nats: "audit"
-platform.nats -> platform.auditor: "AUDIT"
-platform.auditor -> platform.pg: "SQL"
-admin -> platform.auditor: "alerts page"
+evals: "Evals: promptfoo calls the agent's eval API" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 120
+  pf: "promptfoo\n(evals)" {class: ext}
+  api: "agent\n(agent, eval API)" {class: core}
+  pf -> api: "1 · HTTP, signed\neval context"
+}
+
+setup: "Setup: /kraki in Mattermost" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 120
+  mm: "Mattermost" {class: ext}
+  setup: "setup\n(setup)" {class: core}
+  nats: "NATS\ncoworker-configs" {class: store}
+  conn: "connector\n(connector)" {class: core}
+  mm -> setup: "1 · /kraki callbacks"
+  setup -> nats: "2 · a new version"
+  nats -> conn: "3 · watch: start\nor stop a bot"
+}
+
+audit: "Audit log and alerts" {
+  class: group
+  grid-rows: 1
+  horizontal-gap: 120
+  a: "" {
+    class: cell
+    services: "gateway, agent, connector,\nsetup" {class: core}
+  }
+  b: "" {
+    class: cell
+    nats: "NATS\nAUDIT" {class: queue}
+  }
+  c: "" {
+    class: cell
+    auditor: "auditor\n(auditor)" {class: core}
+  }
+  out: "" {
+    class: inner
+    grid-columns: 1
+    vertical-gap: 40
+    pg: "Postgres" {class: store}
+    admin: "Platform admin\nthe alerts page" {class: person}
+  }
+  a.services -> b.nats: "1 · events"
+  b.nats -> c.auditor: "2 · consume"
+  c.auditor -> out.pg: "3 · SQL"
+  c.auditor -> out.admin: "4 · alerts page"
+}
+
+ask -> tools: {style.opacity: 0}
+tools -> evals: {style.opacity: 0}
+evals -> setup: {style.opacity: 0}
+setup -> audit: {style.opacity: 0}
+
+# Lane colours, after the build's default line colour so they win.
+ask.(** -> **)[*].style: {stroke: ${accent}; stroke-width: 3; font-size: 15}
+tools.(** -> **)[*].style: {stroke: ${warn}; stroke-width: 3; font-size: 15}
+evals.(** -> **)[*].style: {stroke: ${extStroke}; stroke-width: 3; stroke-dash: 5; font-size: 15}
+setup.(** -> **)[*].style: {stroke: ${ok}; stroke-width: 3; font-size: 15}
+audit.(** -> **)[*].style: {stroke: ${muted}; stroke-width: 3; font-size: 15}

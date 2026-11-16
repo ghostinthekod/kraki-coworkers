@@ -916,7 +916,8 @@ function renderHistory(name) {
 // cases: what the full-runs chart compares on: 'common' (the cases every shown run has), 'own'
 // (each run's own cases) or 'n:<count>' (a fixed set: the cases of the newest run with that many);
 // firstK: only each case's first k tries (0 = all).
-const tr = { case: null, model: '', kind: '', tries: '', last: 10, marks: true, search: '', early: false, cases: 'common', firstK: 0 };
+// size: only runs with this many cases (0 = any).
+const tr = { case: null, model: '', kind: '', tries: '', size: 0, last: 10, marks: true, search: '', early: false, cases: 'common', firstK: 0 };
 const median = (xs) => quantile(xs, 0.5);
 const short = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s ?? '');
 
@@ -939,6 +940,7 @@ function trPool() {
     .filter((r) => tr.early || r.meta)
     .filter((r) => !tr.kind || trKind(r) === tr.kind)
     .filter((r) => !tr.tries || (tr.tries === '2+' ? trTries(r) >= 2 : `x${trTries(r)}` === tr.tries))
+    .filter((r) => !tr.size || r.cases.length === tr.size)
     .slice().reverse();
 }
 const trLast = (xs) => (tr.last ? xs.slice(-tr.last) : xs);
@@ -1032,12 +1034,14 @@ function trFilterBar() {
   const count = (f) => base.filter(f).length;
   const kinds = [...new Set(base.map(trKind))].sort((a, b) => (a === 'full' ? -1 : b === 'full' ? 1 : a === 'partial' ? 1 : b === 'partial' ? -1 : a.localeCompare(b)));
   const tries = [...new Set(base.map(trTries))].sort((a, b) => a - b);
+  const sizes = [...new Set(base.map((r) => r.cases.length))].sort((a, b) => a - b);
   const opt = (v, label, on) => `<option value="${esc(v)}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
   const pool = trPool().length, shown = trRuns().length;
   return `<div class="trbar">
     <label>Model <select id="tr-model"><option value="">all models</option>${models.map((m) => `<option ${m === tr.model ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
     <label title="Compare like with like: the whole suite, one test set, or partial runs (rechecks of a few cases)">Runs <select id="tr-kind">${opt('', `all kinds (${base.length})`, !tr.kind)}${kinds.map((k) => opt(k, `${trKindLabel(k)} (${count((r) => trKind(r) === k)})`, k === tr.kind)).join('')}</select></label>
     <label title="Tries per case: pass^k is stricter with more tries, so runs with different tries don't compare directly">Tries <select id="tr-tries">${opt('', 'any', !tr.tries)}${tries.length > 1 ? opt('2+', '2 or more', tr.tries === '2+') : ''}${tries.map((k) => opt(`x${k}`, `x${k} (${count((r) => trTries(r) === k)})`, tr.tries === `x${k}`)).join('')}</select></label>
+    <label title="Only runs with this many cases: the suite grew over time, so runs of one size compare directly">Cases <select id="tr-size">${opt('0', 'any', !tr.size)}${sizes.map((n) => opt(String(n), `${n} (${count((r) => r.cases.length === n)})`, tr.size === n)).join('')}</select></label>
     <label title="How many of the newest matching runs the trends show">Last <input type="number" id="tr-last" min="1" max="${Math.max(1, pool)}" step="1" value="${tr.last || ''}" placeholder="all" style="width:4.5em"> runs</label>
     <span class="muted">${shown} of ${pool} matching run${pool === 1 ? '' : 's'}${shown < pool ? ` · <span class="link" data-trlast="0">show all</span>` : ''}</span>
     <label><input type="checkbox" id="tr-marks" ${tr.marks ? 'checked' : ''}> mark what changed between runs</label>
@@ -1832,6 +1836,7 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'tr-marks') { tr.marks = e.target.checked; render(); return; }
   if (e.target.id === 'tr-kind') { tr.kind = e.target.value; render(); return; }
   if (e.target.id === 'tr-tries') { tr.tries = e.target.value; render(); return; }
+  if (e.target.id === 'tr-size') { tr.size = Number(e.target.value) || 0; render(); return; }
   if (e.target.id === 'tr-last') { const n = Math.floor(Number(e.target.value)); tr.last = n >= 1 ? n : 0; render(); return; }
   if (e.target.id === 'tr-early') { tr.early = e.target.checked; render(); return; }
   if (e.target.id === 'tr-cases') { tr.cases = e.target.value; render(); return; }

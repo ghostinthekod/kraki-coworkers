@@ -356,7 +356,9 @@ services:
         condition: service_started
 
   # One eval run (profile: eval): docker compose -p kraki --profile eval run --rm --use-aliases promptfoo
-  # `cargo xtask eval` wraps it. Results land in ./evaluation/eval-results (gitignored).
+  # `cargo xtask eval` wraps it. Results land in ./evaluation/eval-results: each run in runs/
+  # (kept in git, read by `cargo xtask view`); results.json (the latest run) and .promptfoo/
+  # (promptfoo's database and logs) are local only.
   promptfoo:
     profiles: [eval]
     image: ghcr.io/promptfoo/promptfoo:0.125.1

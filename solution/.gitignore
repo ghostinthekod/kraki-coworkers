@@ -1,7 +1,10 @@
 /target/
 /.env
 /models/
-evaluation/eval-results/
+# Eval results: the saved runs ship with the solution (cargo xtask view shows them);
+# promptfoo's last-run scratch file doesn't.
+evaluation/eval-results/*
+!evaluation/eval-results/runs/
 
 # Diagram and LikeC4 explainer build output (docs/explainer/README.md)
 docs/diagrams/.build/

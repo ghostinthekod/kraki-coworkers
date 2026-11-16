@@ -1,0 +1,11 @@
+- description: 'Q17 tickets stuck for over a month'
+  # kraki-questions #21, P8-01: every open IT ticket is older than a month; the filter is not_updated_for_days (or stale-first sorting).
+  vars:
+    task: 'Which IT Helpdesk tickets have been stuck for over a month?'
+    coworker: it-helpdesk
+    requester: lee.kowalski
+    channel: help-it
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: '(context.providerResponse?.metadata?.x_agent?.tool_calls ?? []).some((t) => t.name === "query_tickets" && ((a) => (a.not_updated_for_days ?? 0) >= 28 || a.sort === "least_recently_updated" || a.sort === "oldest")(t.arguments ?? {}))', metric: trajectory }

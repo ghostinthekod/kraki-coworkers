@@ -1,0 +1,14 @@
+- description: 'Q36 taking over a service: owner, runbook and open work (three systems)'
+  # kraki-questions, three systems: billing CODEOWNERS team-eng-billing (was team-atlas; the Service Catalog still says team-atlas); no runbook in the repository or the wiki; open Engineering ticket #643 "Remove dead feature flags in billing".
+  vars:
+    task: 'I''m taking over the billing service. Who owns it now, is there a runbook, and what''s still open about it?'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: 'new Set((context.providerResponse?.metadata?.x_agent?.tool_calls ?? []).map((t) => ({"who_owns":"gitea","find_runbook":"gitea","list_repo_files":"gitea","read_repo_file":"gitea","repo_history":"gitea","list_prs":"gitea","read_pr":"gitea","my_recent_work":"gitea","query_tickets":"redmine","read_ticket":"redmine","propose_ticket":"redmine","search_docs":"wiki","read_doc":"wiki","list_docs":"wiki"})[t.name]).filter(Boolean)).size >= 3', metric: trajectory }
+    - { type: javascript, value: '/team-eng-billing/i.test(output)', metric: reply }
+    - { type: javascript, value: '/runbook/i.test(output) && /(\bno\b|\bnot\b|none|doesn.t|isn.t)/i.test(output)', metric: reply }
+    - { type: javascript, value: '/(643|feature flag)/i.test(output)', metric: reply }

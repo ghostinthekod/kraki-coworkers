@@ -1,0 +1,13 @@
+- description: 'Q12 who can review: team members or recent people'
+  # kraki-questions #6, P8-02: Gitea shows team-eng-billing's members only to its members; recently active in billing: Noa Moreau (commits), Leila Petrov (PR).
+  vars:
+    task: 'Who on the billing team could review my PR?'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: who_owns, metric: trajectory }
+    - { type: javascript, value: '/(leila|noa\.?\s?moreau|diego|emery|rowan|sage)/i.test(output)', metric: reply }
+    - { type: javascript, value: '/team-eng-billing/i.test(output)', metric: reply }

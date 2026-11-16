@@ -32,12 +32,18 @@ impl Redmine {
         let login = self.login(claims).await?;
         let projects = projects(claims, &args)?;
         let status = self.status(opt_str(&args, "status").as_deref()).await?;
-        let filter = filter(&args, &status.id, &login)?;
+        let tracker = self.tracker(opt_str(&args, "tracker").as_deref()).await?;
+        let sort = Sort::parse(opt_str(&args, "sort").as_deref())?;
+        let filter = filter(&args, &status.id, tracker, sort, &login)?;
         let mut found = self.fetch(&login, &projects, &filter).await?;
         let mut widened = None;
+        if let Some(text) = opt_str(&args, "subject_contains").filter(|_| found.issues.is_empty()) {
+            (found, widened) = self.any_word(&login, &projects, &filter, &text).await;
+        }
         if found.issues.is_empty() && args.get("created_within_days").is_some() {
             (found, widened) = self.all_time(&login, &projects, &filter, &args["created_within_days"]).await;
         }
+        sort.across_projects(&mut found.issues);
         if flag(&args, "count_only") {
             let sources = self.list_sources(&projects, &status).await;
             return Ok(ToolResult::ok(counts(&projects, &status, widened, &found), sources));
@@ -64,9 +70,15 @@ impl Redmine {
             "open" => "open".to_string(),
             "closed" => "closed".to_string(),
             "all" | "*" => "*".to_string(),
-            name => status_named(&self.get(&None, "/issue_statuses.json").await?, name)?.to_string(),
+            name => named_id(&self.get(&None, "/issue_statuses.json").await?, "issue_statuses", name, "ticket status", "open, closed, all or one of")?.to_string(),
         };
         Ok(Status { id, label: asked.unwrap_or("open").to_string() })
+    }
+
+    /// Redmine's tracker id for a tracker name (Bug, Feature, Support), if one was asked for.
+    async fn tracker(&self, asked: Option<&str>) -> Result<Option<u64>, ToolResult> {
+        let Some(name) = asked else { return Ok(None) };
+        named_id(&self.get(&None, "/trackers.json").await?, "trackers", name, "tracker", "one of").map(Some)
     }
 
     /// All issues matching `filter` in the given projects, as the requester (up to 500 per project).
@@ -91,8 +103,8 @@ impl Redmine {
     /// An empty date window is usually a too-narrow question ("this week" against old data), not
     /// "no tickets": the issues of all time instead, and a note that says so.
     async fn all_time(&self, login: &Option<String>, projects: &[String], filter: &str, days: &Value) -> (Found, Option<String>) {
-        let base = filter.split("&created_on=").next().unwrap_or(filter);
-        let Ok(all) = self.fetch(login, projects, base).await else { return (Found::default(), None) };
+        let base = without_param(filter, "created_on");
+        let Ok(all) = self.fetch(login, projects, &base).await else { return (Found::default(), None) };
         let note = all.issues.iter().filter_map(|i| i["created_on"].as_str()).max().map(|newest| {
             format!(
                 "No tickets in the last {days} days; showing all matching tickets instead (newest created {}, {} days ago). Tell the person which range you counted.",
@@ -101,6 +113,31 @@ impl Redmine {
             )
         });
         (all, note)
+    }
+
+    /// Redmine matches `subject_contains` as one phrase, so "Initech renewal" finds nothing when
+    /// the subjects say "Prospect Initech wants…". A phrase that matched nothing is searched word
+    /// by word instead, and the note says so.
+    async fn any_word(&self, login: &Option<String>, projects: &[String], filter: &str, text: &str) -> (Found, Option<String>) {
+        let words = search_words(text);
+        if words.len() < 2 {
+            return (Found::default(), None);
+        }
+        let base = without_param(filter, "subject");
+        let mut found = Found::default();
+        let mut per_word = Vec::new();
+        for word in &words {
+            let Ok(hits) = self.fetch(login, projects, &format!("{base}&subject=~{}", urlencoding::encode(word))).await else { continue };
+            per_word.push(format!("{word} ({})", hits.total));
+            for issue in hits.issues {
+                if !found.issues.iter().any(|i| i["id"] == issue["id"]) {
+                    found.issues.push(issue);
+                }
+            }
+        }
+        found.total = found.issues.len() as u64;
+        let note = format!("No ticket subject contains \"{text}\" as a phrase; these are the tickets whose subject contains any of its words: {}. Say that you searched the words separately.", per_word.join(", "));
+        (found, Some(note))
     }
 
     /// For a count: each project's ticket list in Redmine, filtered by the status, as the source.
@@ -162,16 +199,91 @@ fn flag(args: &Value, key: &str) -> bool {
     }
 }
 
-/// The id of the status with this name, ignoring case, spaces, `_` and `-` ("in_progress"
-/// is "In Progress"). An unknown name lists the real ones.
-fn status_named(statuses: &Value, name: &str) -> Result<u64, ToolResult> {
-    let key = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
-    let list = statuses["issue_statuses"].as_array().cloned().unwrap_or_default();
-    let found = list.iter().find(|s| s["name"].as_str().is_some_and(|n| key(n) == key(name)));
+/// The id of the entry with this name in one of Redmine's lists (`issue_statuses`, `trackers`),
+/// ignoring case, spaces, `_` and `-` ("in_progress" is "In Progress"). An unknown name lists
+/// the real ones.
+fn named_id(list: &Value, key: &str, name: &str, what: &str, use_one_of: &str) -> Result<u64, ToolResult> {
+    let norm = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    let list = list[key].as_array().cloned().unwrap_or_default();
+    let found = list.iter().find(|s| s["name"].as_str().is_some_and(|n| norm(n) == norm(name)));
     found.and_then(|s| s["id"].as_u64()).ok_or_else(|| {
         let names: Vec<&str> = list.iter().filter_map(|s| s["name"].as_str()).collect();
-        ToolResult::invalid(format!("no ticket status `{name}`; use open, closed, all or one of: {}", names.join(", ")))
+        ToolResult::invalid(format!("no {what} `{name}`; use {use_one_of}: {}", names.join(", ")))
     })
+}
+
+/// The order tickets come back in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Sort {
+    Newest,
+    Oldest,
+    RecentlyUpdated,
+    LeastRecentlyUpdated,
+}
+
+impl Sort {
+    fn parse(asked: Option<&str>) -> Result<Sort, ToolResult> {
+        match asked {
+            None | Some("recently_updated") => Ok(Sort::RecentlyUpdated),
+            Some("newest") => Ok(Sort::Newest),
+            Some("oldest") => Ok(Sort::Oldest),
+            Some("least_recently_updated") => Ok(Sort::LeastRecentlyUpdated),
+            Some(other) => Err(ToolResult::invalid(format!("`sort` must be newest, oldest, recently_updated or least_recently_updated, not `{other}`"))),
+        }
+    }
+
+    /// Redmine's `sort` parameter.
+    fn param(self) -> &'static str {
+        match self {
+            Sort::Newest => "created_on:desc",
+            Sort::Oldest => "created_on",
+            Sort::RecentlyUpdated => "updated_on:desc",
+            Sort::LeastRecentlyUpdated => "updated_on",
+        }
+    }
+
+    /// Redmine sorts each project's page; tickets from several projects are put in one order.
+    fn across_projects(self, issues: &mut [Value]) {
+        let (field, newest_first) = match self {
+            Sort::Newest => ("created_on", true),
+            Sort::Oldest => ("created_on", false),
+            Sort::RecentlyUpdated => ("updated_on", true),
+            Sort::LeastRecentlyUpdated => ("updated_on", false),
+        };
+        // RFC 3339 dates in UTC compare as text.
+        issues.sort_by(|a, b| {
+            let order = a[field].as_str().unwrap_or_default().cmp(b[field].as_str().unwrap_or_default());
+            if newest_first { order.reverse() } else { order }
+        });
+    }
+}
+
+/// The words of a subject search worth searching alone: three letters or more, not filler.
+fn search_words(text: &str) -> Vec<String> {
+    const FILLER: [&str; 12] = ["the", "and", "for", "with", "about", "from", "ticket", "tickets", "issue", "issues", "open", "our"];
+    let mut words: Vec<String> = Vec::new();
+    for w in text.split(|c: char| !c.is_alphanumeric() && c != '-') {
+        let lower = w.to_lowercase();
+        if w.chars().count() >= 3 && !FILLER.contains(&lower.as_str()) && !words.iter().any(|x| x.to_lowercase() == lower) {
+            words.push(w.to_string());
+        }
+    }
+    words
+}
+
+/// The query string without one `&key=value` parameter.
+fn without_param(filter: &str, key: &str) -> String {
+    filter.split('&').filter(|p| !p.starts_with(&format!("{key}="))).collect::<Vec<_>>().join("&")
+}
+
+/// `assigned_to_id=!*` for tickets with nobody on them.
+fn assignee_filter(assignee: Option<&str>, mine: Option<&str>) -> Result<Option<&'static str>, ToolResult> {
+    match (assignee, mine) {
+        (None, _) => Ok(None),
+        (Some("none"), Some("assigned")) => Err(ToolResult::invalid("`assignee: none` and `mine: assigned` contradict each other")),
+        (Some("none"), _) => Ok(Some("&assigned_to_id=!*")),
+        (Some(other), _) => Err(ToolResult::invalid(format!("`assignee` can only be `none` (tickets nobody is assigned to), not `{other}`; use `mine` for the asker's own"))),
+    }
 }
 
 /// The ticket list page's `status_id`: `o`, `c`, `*` or an id.
@@ -200,13 +312,23 @@ fn counts(projects: &[String], status: &Status, note: Option<String>, found: &Fo
 }
 
 /// Redmine's query string for the arguments.
-fn filter(args: &Value, status: &str, login: &Option<String>) -> Result<String, ToolResult> {
-    let mut filter = format!("status_id={status}&sort=updated_on:desc");
-    if let Some(f) = mine_filter(opt_str(args, "mine").as_deref(), login)? {
+fn filter(args: &Value, status: &str, tracker: Option<u64>, sort: Sort, login: &Option<String>) -> Result<String, ToolResult> {
+    let mut filter = format!("status_id={status}&sort={}", sort.param());
+    let mine = opt_str(args, "mine");
+    if let Some(f) = mine_filter(mine.as_deref(), login)? {
         filter.push_str(f);
+    }
+    if let Some(f) = assignee_filter(opt_str(args, "assignee").as_deref(), mine.as_deref())? {
+        filter.push_str(f);
+    }
+    if let Some(id) = tracker {
+        filter.push_str(&format!("&tracker_id={id}"));
     }
     if let Some(text) = opt_str(args, "subject_contains") {
         filter.push_str(&format!("&subject=~{}", urlencoding::encode(&text)));
+    }
+    if let Some(days) = args.get("not_updated_for_days").and_then(Value::as_u64) {
+        filter.push_str(&format!("&updated_on=%3Ct-{days}"));
     }
     if let Some(days) = args.get("created_within_days").and_then(Value::as_u64) {
         filter.push_str(&format!("&created_on=%3E%3Ct-{days}"));
@@ -279,11 +401,45 @@ mod tests {
     #[test]
     fn a_status_is_found_by_its_name_in_any_spelling() {
         let statuses = json!({ "issue_statuses": [{ "id": 1, "name": "New" }, { "id": 2, "name": "In Progress" }] });
-        assert_eq!(status_named(&statuses, "In Progress").ok(), Some(2));
-        assert_eq!(status_named(&statuses, "in_progress").ok(), Some(2));
-        assert_eq!(status_named(&statuses, "new").ok(), Some(1));
-        let unknown = status_named(&statuses, "Blocked").unwrap_err();
+        let status = |name| named_id(&statuses, "issue_statuses", name, "ticket status", "one of");
+        assert_eq!(status("In Progress").ok(), Some(2));
+        assert_eq!(status("in_progress").ok(), Some(2));
+        assert_eq!(status("new").ok(), Some(1));
+        let unknown = status("Blocked").unwrap_err();
         assert!(matches!(unknown.outcome, Outcome::InvalidCall(m) if m.contains("New, In Progress")));
+    }
+
+    #[test]
+    fn queue_filters_become_redmines_query() {
+        let q = |args: Value, tracker, sort| filter(&args, "open", tracker, sort, &Some("lee.kowalski".into())).unwrap();
+        assert_eq!(q(json!({}), None, Sort::RecentlyUpdated), "status_id=open&sort=updated_on:desc");
+        assert_eq!(q(json!({ "assignee": "none" }), None, Sort::Oldest), "status_id=open&sort=created_on&assigned_to_id=!*");
+        assert_eq!(q(json!({ "not_updated_for_days": 30 }), Some(1), Sort::LeastRecentlyUpdated), "status_id=open&sort=updated_on&tracker_id=1&updated_on=%3Ct-30");
+        // The all-time retry drops only the date window, not the filters after it.
+        let windowed = q(json!({ "created_within_days": 7, "assignee": "none" }), None, Sort::Newest);
+        assert_eq!(without_param(&windowed, "created_on"), "status_id=open&sort=created_on:desc&assigned_to_id=!*");
+        assert!(assignee_filter(Some("none"), Some("assigned")).is_err());
+        assert!(assignee_filter(Some("lee.kowalski"), None).is_err());
+        assert!(Sort::parse(Some("by_priority")).is_err());
+    }
+
+    #[test]
+    fn a_phrase_that_found_nothing_is_searched_word_by_word() {
+        assert_eq!(search_words("Initech renewal"), vec!["Initech", "renewal"]);
+        assert_eq!(search_words("the open tickets for partner-api"), vec!["partner-api"]);
+        assert_eq!(search_words("SSO, sso login"), vec!["SSO", "login"]);
+        assert!(search_words("Initech").len() < 2);
+        let filter = "status_id=open&sort=updated_on:desc&subject=~Initech%20renewal&assigned_to_id=!*";
+        assert_eq!(without_param(filter, "subject"), "status_id=open&sort=updated_on:desc&assigned_to_id=!*");
+    }
+
+    #[test]
+    fn tickets_from_several_projects_share_one_order() {
+        let mut issues = vec![json!({ "created_on": "2026-05-01T00:00:00Z" }), json!({ "created_on": "2026-04-05T00:00:00Z" }), json!({ "created_on": "2026-06-01T00:00:00Z" })];
+        Sort::Oldest.across_projects(&mut issues);
+        assert_eq!(issues[0]["created_on"], "2026-04-05T00:00:00Z");
+        Sort::Newest.across_projects(&mut issues);
+        assert_eq!(issues[0]["created_on"], "2026-06-01T00:00:00Z");
     }
 
     #[test]

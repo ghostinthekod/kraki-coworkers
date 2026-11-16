@@ -3,7 +3,7 @@
 
 use super::{Deps, State, step};
 use crate::application::error::RunErrorKind;
-use crate::application::guard_reply::{self, Problem};
+use crate::application::guard_reply::{self, Problem, RunFacts};
 use crate::application::{model_call, prompt, record};
 use crate::domain::envelope::{self, Envelope};
 use crate::domain::message::{Message, Usage};
@@ -47,8 +47,11 @@ pub(super) async fn correct_once<M: ChatModel>(
 ) -> Result<Option<Envelope>, RunErrorKind> {
     let Some(first) = draft else { return Ok(None) };
     let source_text = nameable_text(&s.report, config);
-    let has_draft = has_draft(s);
-    let problems = guard_reply::problems(&first, &s.report.sources, &source_text, tools, has_draft);
+    let facts = RunFacts {
+        has_draft: has_draft(s),
+        looked_up: !s.report.tool_calls.is_empty(),
+    };
+    let problems = guard_reply::problems(&first, &s.report.sources, &source_text, tools, facts);
     if problems.is_empty() {
         return Ok(Some(first));
     }
@@ -57,9 +60,11 @@ pub(super) async fn correct_once<M: ChatModel>(
     let corrected = compose(model, config, &s.messages, &mut s.usage).await?;
     let still = corrected
         .as_ref()
-        .map(|c| guard_reply::problems(c, &s.report.sources, &source_text, tools, has_draft));
+        .map(|c| guard_reply::problems(c, &s.report.sources, &source_text, tools, facts));
     guard_reply::record_correction(&mut s.guards, &problems, still.as_deref(), t);
-    Ok(corrected.or(Some(first)))
+    let mut kept = corrected.unwrap_or(first);
+    guard_reply::drop_false_lookup(&mut s.guards, &mut kept, facts.looked_up);
+    Ok(Some(kept))
 }
 
 /// The draft back to the model, with what to fix.

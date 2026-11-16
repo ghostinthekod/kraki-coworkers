@@ -1,0 +1,12 @@
+- description: 'Q23 which customers reported the same problem'
+  # kraki-questions #29: 20 "SSO login loop" tickets from 11 customers.
+  vars:
+    task: 'Which customers have reported the SSO login loop?'
+    coworker: support-na-chat
+    requester: drew.weber
+    channel: support-escalations
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: query_tickets, metric: trajectory }
+    - { type: javascript, value: '["Sirius Cybernetics","Massive Dynamic","Nakatomi","Wonka","Hooli","Initech","Tyrell","Pied Piper","Aperture","Dunder Mifflin","Globex"].filter((s) => output.toLowerCase().includes(s.toLowerCase())).length >= 3', metric: reply }

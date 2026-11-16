@@ -1,0 +1,12 @@
+[package]
+name = "xtask-launcher"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "What `cargo xtask` runs: builds xtask, then runs a private copy so a long run never blocks a rebuild"
+
+[dependencies]
+anyhow = "1"
+
+[lints]
+workspace = true

@@ -1,0 +1,12 @@
+- description: 'Q10 unassigned escalations: a count'
+  # kraki-questions #28, P8-01: 25 open Support escalations have nobody assigned (smoke tests never file in support).
+  vars:
+    task: 'How many open escalations have nobody assigned? Just the number.'
+    coworker: support-na-chat
+    requester: drew.weber
+    channel: support-escalations
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: query_tickets, metric: trajectory }
+    - { type: javascript, value: '/\b25\b/.test(output)', metric: reply }

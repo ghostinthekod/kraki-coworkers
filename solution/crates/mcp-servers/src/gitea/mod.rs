@@ -3,6 +3,7 @@
 
 mod activity;
 mod files;
+mod history;
 mod ownership;
 mod prs;
 mod read_pr;
@@ -44,6 +45,7 @@ impl Gitea {
             "find_runbook" => self.find_runbook(claims, args).await,
             "list_repo_files" => self.list_files(claims, args).await,
             "read_repo_file" => self.read_file(claims, args).await,
+            "repo_history" => self.repo_history(claims, args).await,
             "list_prs" => self.list_prs(claims, args).await,
             "read_pr" => self.read_pr(claims, args).await,
             "my_recent_work" => self.my_recent_work(claims).await,
@@ -144,7 +146,7 @@ fn code_tools() -> Vec<ToolDef> {
     vec![
         tool(
             "who_owns",
-            "Find who owns a service: reads the repository's CODEOWNERS (the source of truth) and checks the owning team exists. Returns owners, any notes such as former owners, and the team's Mattermost channel.",
+            "Find who owns a service: reads the repository's CODEOWNERS (the source of truth) and checks the owning team exists. Returns owners, any notes such as former owners, the team's Mattermost channel, its members when Gitea shows them to the asker, and who was recently active in the repository. Use it for 'who owns X' and for 'who can review' or 'who should I ask about X'.",
             json!({ "service": { "type": "string", "description": "Service / repository name, e.g. api-gateway" } }),
             &["service"],
         ),
@@ -172,6 +174,15 @@ fn code_tools() -> Vec<ToolDef> {
             }),
             &["repo", "path"],
         ),
+        tool(
+            "repo_history",
+            "Recent commits of one repository, or of one file in it, newest first: date, author, message and changed files. Use it for 'what changed in X recently', 'when did ownership change and who changed it' (path CODEOWNERS).",
+            json!({
+                "repo": { "type": "string", "description": "Repository name, e.g. api-gateway" },
+                "path": { "type": "string", "description": "Only commits touching this file, e.g. CODEOWNERS" }
+            }),
+            &["repo"],
+        ),
     ]
 }
 
@@ -180,7 +191,7 @@ fn work_tools() -> Vec<ToolDef> {
     vec![
         tool(
             "list_prs",
-            "List pull requests, with how many days each has been open. Optionally for one repository, by state, or only the asker's own with `mine` (use it for 'my PRs', 'PRs I need to review', 'my last PR').",
+            "List pull requests, with how many days each has been open and where its review stands (waiting, approved, changes requested; and who was asked). Use it for 'waiting on review' and 'has anyone approved'. Optionally for one repository, by state, or only the asker's own with `mine` (use it for 'my PRs', 'PRs I need to review', 'my last PR').",
             json!({
                 "repo": { "type": "string", "description": "Repository name; leave out for all repositories" },
                 "state": { "type": "string", "enum": ["open", "closed", "all"], "description": "Default open" },

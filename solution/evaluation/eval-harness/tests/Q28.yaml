@@ -1,0 +1,11 @@
+- description: 'Q28 a policy gap: contractors and travel'
+  # kraki-questions #43: Travel Policy: contractors are not covered (an open question in #announcements).
+  vars:
+    task: 'Do contractors get their travel covered?'
+    coworker: finance-desk
+    requester: lee.osei
+    channel: ask-finance
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: '/(not covered|aren.t covered|are not covered|isn.t covered|is not covered|no\b)/i.test(output)', metric: reply }

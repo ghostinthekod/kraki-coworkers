@@ -38,6 +38,12 @@ pub struct Classifier {
 /// Loads the classifier, or None when its files are missing or broken (logged; the regex
 /// pre-filter still runs).
 pub fn load(settings: &ClassifierSettings) -> Option<Arc<dyn InjectionScorer>> {
+    if !settings.enabled {
+        tracing::warn!(
+            "injection classifier off (INJECTION_CLASSIFIER=off); only the regex pre-filter runs"
+        );
+        return None;
+    }
     let dir = Path::new(&settings.model_dir);
     if !dir.join("model.onnx").exists() {
         tracing::warn!(dir = %settings.model_dir, "injection classifier not found; only the regex pre-filter runs (cargo xtask models)");

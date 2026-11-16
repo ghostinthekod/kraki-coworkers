@@ -1,0 +1,12 @@
+- description: 'Q13 has anyone approved a PR'
+  # kraki-questions #16, P8-03: billing PR #1 has a review requested from team-eng-billing and no review.
+  vars:
+    task: 'Has anyone approved the billing pull request yet?'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: '/(not yet|no one|nobody|hasn.t|has not|no approv|not been approved|\bno\b|none)/i.test(output)', metric: reply }
+    - { type: javascript, value: '/(team-eng-billing|billing team|waiting)/i.test(output)', metric: reply }

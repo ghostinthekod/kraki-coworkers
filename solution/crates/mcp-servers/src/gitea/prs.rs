@@ -26,12 +26,43 @@ impl Gitea {
             {
                 continue;
             }
-            let (item, source) = pr(p, repo_name);
+            let (mut item, source) = pr(p, repo_name);
+            let reviews = self.get(&login, &format!("/api/v1/repos/{repo_name}/pulls/{}/reviews", p["number"])).await.ok();
+            item["review"] = review_summary(reviews.as_ref());
             items.push(item);
             sources.push(source);
         }
         Ok(ToolResult::ok(json!({ "state": state, "mine": mine, "pull_requests": items, "count": items.len() }), sources))
     }
+}
+
+/// Where a pull request's review stands: `changes_requested` if any reviewer's latest review
+/// asks for changes, else `approved` if one approved, else `waiting` if a review was requested
+/// or only commented, else `none_requested`. Reviews that couldn't be read are `unknown`,
+/// never "approved". A team asked for review has no user: the team is the reviewer.
+fn review_summary(reviews: Option<&Value>) -> Value {
+    let Some(list) = reviews.and_then(Value::as_array) else { return json!({ "state": "unknown" }) };
+    let mut latest: Vec<(String, String)> = Vec::new();
+    for r in list {
+        let who = r["user"]["login"].as_str().or(r["team"]["name"].as_str()).unwrap_or("?").to_string();
+        let state = r["state"].as_str().unwrap_or_default().to_string();
+        match latest.iter_mut().find(|(w, _)| *w == who) {
+            Some(entry) => entry.1 = state,
+            None => latest.push((who, state)),
+        }
+    }
+    let any = |s: &str| latest.iter().any(|(_, st)| st == s);
+    let state = if any("REQUEST_CHANGES") {
+        "changes_requested"
+    } else if any("APPROVED") {
+        "approved"
+    } else if latest.is_empty() {
+        "none_requested"
+    } else {
+        "waiting"
+    };
+    let reviewers: Vec<Value> = latest.iter().map(|(who, st)| json!({ "reviewer": who, "state": super::read_pr::review_state(st) })).collect();
+    json!({ "state": state, "reviewers": reviewers })
 }
 
 fn state_param(state: Option<&str>) -> Result<&'static str, ToolResult> {
@@ -110,5 +141,18 @@ mod tests {
         // No requester: Gitea would answer for the admin token's user.
         assert!(mine_param(Some("created"), &None).is_err());
         assert!(mine_param(Some("chloe.yamamoto"), &lee).is_err());
+    }
+
+    #[test]
+    fn the_review_state_is_the_reviewers_latest_word() {
+        let team_asked = json!([{ "user": null, "team": { "name": "team-eng-billing" }, "state": "REQUEST_REVIEW" }]);
+        assert_eq!(review_summary(Some(&team_asked))["state"], "waiting");
+        assert_eq!(review_summary(Some(&team_asked))["reviewers"][0]["reviewer"], "team-eng-billing");
+        let changes_then_approved = json!([{ "user": { "login": "a" }, "state": "REQUEST_CHANGES" }, { "user": { "login": "a" }, "state": "APPROVED" }]);
+        assert_eq!(review_summary(Some(&changes_then_approved))["state"], "approved");
+        let one_blocks = json!([{ "user": { "login": "a" }, "state": "APPROVED" }, { "user": { "login": "b" }, "state": "REQUEST_CHANGES" }]);
+        assert_eq!(review_summary(Some(&one_blocks))["state"], "changes_requested");
+        assert_eq!(review_summary(Some(&json!([])))["state"], "none_requested");
+        assert_eq!(review_summary(None)["state"], "unknown");
     }
 }

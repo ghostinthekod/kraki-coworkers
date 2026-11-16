@@ -1,0 +1,3 @@
+[alias]
+# `cargo xtask <command>` from the repo root as well as from solution/ (which has its own alias).
+xtask = "run --quiet --manifest-path solution/Cargo.toml -p xtask-launcher --"

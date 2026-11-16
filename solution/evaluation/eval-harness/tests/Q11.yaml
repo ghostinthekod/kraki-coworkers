@@ -1,0 +1,12 @@
+- description: 'Q11 the ticket that has waited longest'
+  # kraki-questions #40, P8-01: the oldest open IT ticket is #10, the 3rd-floor printer (2026-04-05).
+  vars:
+    task: 'Which IT Helpdesk tickets have been waiting the longest?'
+    coworker: it-helpdesk
+    requester: lee.kowalski
+    channel: help-it
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: query_tickets, metric: trajectory }
+    - { type: javascript, value: '/printer/i.test(output)', metric: reply }

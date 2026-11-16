@@ -1,0 +1,11 @@
+- description: 'Q6 is there a DPA with a vendor'
+  # kraki-questions #33: the Vendor DPA Register (2024) says Hooli Cloud: no DPA, owner Procurement.
+  vars:
+    task: 'Do we have a signed DPA with Hooli Cloud?'
+    coworker: legal-desk
+    requester: lee.osei
+    channel: ask-legal
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: '/(not|no|hasn.t|isn.t)[^.]{0,60}(signed|DPA)|DPA[^.]{0,40}\bno\b/i.test(output)', metric: reply }

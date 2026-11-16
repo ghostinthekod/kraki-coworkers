@@ -157,7 +157,7 @@ impl System for Redmine {
         vec![
             tool(
                 "query_tickets",
-                "List or count Redmine tickets in the projects this coworker covers. Filter by project, status and subject text, or to the asker's own tickets with `mine` (use it for 'my tickets', 'what's assigned to me', 'tickets I opened'); group_by counts tickets per subject, status, tracker, assignee or project (use it for 'why is volume up' questions). For 'how many' questions set count_only, with status set to the status asked about (e.g. In Progress), and answer with the number.",
+                "List or count Redmine tickets in the projects this coworker covers. Filter by project, status and subject text, or to the asker's own tickets with `mine` (use it for 'my tickets', 'what's assigned to me', 'tickets I opened'); group_by counts tickets per subject, status, tracker, assignee or project (use it for 'why is volume up' questions). For 'how many' questions set count_only, with status set to the status asked about (e.g. In Progress), and answer with the number. For the queue: assignee none for 'nobody on it', not_updated_for_days for 'stuck' or 'untouched', sort oldest for 'waited longest', tracker for 'bugs only'.",
                 json!({
                     "project": {
                         "type": "string",
@@ -167,6 +167,10 @@ impl System for Redmine {
                     "count_only": { "type": "boolean", "description": "Only the numbers: the total and the count per status (and per project), no ticket list. Use it for 'how many' questions." },
                     "subject_contains": { "type": "string", "description": "Text the subject must contain" },
                     "created_within_days": { "type": "integer", "description": "Only tickets created in the last N days" },
+                    "not_updated_for_days": { "type": "integer", "description": "Only tickets with no change in the last N days (stuck, untouched)" },
+                    "assignee": { "type": "string", "enum": ["none"], "description": "none: only tickets nobody is assigned to" },
+                    "tracker": { "type": "string", "description": "Bug, Feature or Support" },
+                    "sort": { "type": "string", "enum": ["recently_updated", "least_recently_updated", "newest", "oldest"], "description": "Default recently_updated; oldest for 'waited longest'" },
                     "mine": {
                         "type": "string",
                         "enum": ["assigned", "created"],

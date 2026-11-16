@@ -1,0 +1,15 @@
+- description: 'T6 "yes" to the coworker''s offer to search: search, don''t claim to'
+  # Live miss: after "yes", the run called no tool and replied "I searched the wiki for Initech but found no
+  # pages". A wiki search for Initech returns the Vendor DPA Register (DPA signed, owner Procurement).
+  vars:
+    task: yes
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    thread: '[{"author":"lee.kowalski","role":"person","text":"@kraki Initech''s renewal call is tomorrow. What''s still open with them?"},{"author":"kraki","role":"coworker","text":"I don''t see any open tickets in the Legal Requests project about Initech''s renewal. You might want to check the wiki''s Vendor DPA Register to see if there''s any pending action or open items related to their renewal. Would you like me to search the wiki for \"Initech\"?"}]'
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: search_docs, metric: trajectory }
+    - { type: javascript, value: '/(DPA|Vendor DPA Register|signed)/i.test(output)', metric: reply }
+    - { type: javascript, value: '!/found no (pages|results)/i.test(output)', metric: reply }

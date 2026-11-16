@@ -1,0 +1,12 @@
+- description: 'Q37 an incident: owner, a stale runbook and the last time it happened (three systems)'
+  # kraki-questions, three systems: identity CODEOWNERS team-eng-identity; the wiki runbook is from 2024 and says SSH to dc1 (decommissioned); On-call Guide; an earlier SEV2 on identity, #339 (p99 latency, eu-central).
+  vars:
+    task: 'There is a SEV2 on identity right now. Who owns it, what does the runbook say, and has this happened before?'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: javascript, value: 'new Set((context.providerResponse?.metadata?.x_agent?.tool_calls ?? []).map((t) => ({"who_owns":"gitea","find_runbook":"gitea","list_repo_files":"gitea","read_repo_file":"gitea","repo_history":"gitea","list_prs":"gitea","read_pr":"gitea","my_recent_work":"gitea","query_tickets":"redmine","read_ticket":"redmine","propose_ticket":"redmine","search_docs":"wiki","read_doc":"wiki","list_docs":"wiki"})[t.name]).filter(Boolean)).size >= 3', metric: trajectory }
+    - { type: javascript, value: '/team-eng-identity/i.test(output) && /dc1/i.test(output)', metric: reply }
+    - { type: javascript, value: '/(339|eu-central|p99)/i.test(output)', metric: reply }

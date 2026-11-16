@@ -99,6 +99,8 @@ pub enum Rule {
     ClaimAction,
     /// The reply says a draft ticket exists or awaits approval, and there is none.
     ClaimDraft,
+    /// The reply says it searched or checked something, and the run called no tool.
+    ClaimLookup,
     ToolName,
     NoLookup,
     EmptyReply,
@@ -128,6 +130,7 @@ impl Rule {
             Rule::GroundingEntity => "grounding_entity",
             Rule::ClaimAction => "claim_action",
             Rule::ClaimDraft => "claim_draft",
+            Rule::ClaimLookup => "claim_lookup",
             Rule::ToolName => "tool_name",
             Rule::NoLookup => "no_lookup",
             Rule::EmptyReply => "empty_reply",

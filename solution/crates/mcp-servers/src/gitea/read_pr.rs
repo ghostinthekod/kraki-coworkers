@@ -86,7 +86,7 @@ fn review_states(reviews: &Value) -> Vec<Value> {
         .collect()
 }
 
-fn review_state(gitea: &str) -> &str {
+pub(super) fn review_state(gitea: &str) -> &str {
     match gitea {
         "APPROVED" => "approved",
         "REQUEST_CHANGES" => "changes requested",

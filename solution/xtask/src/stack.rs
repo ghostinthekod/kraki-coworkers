@@ -7,6 +7,7 @@ use anyhow::Result;
 
 pub(crate) fn up(observability: bool) -> Result<()> {
     ensure_env_file()?;
+    crate::ollama::ensure_model(&model())?;
     let mut args = vec!["--profile", "platform"];
     if observability {
         args.extend(["--profile", "observability"]);

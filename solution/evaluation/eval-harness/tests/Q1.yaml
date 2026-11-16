@@ -1,0 +1,12 @@
+- description: 'Q1 a customer''s whole history before a call'
+  # kraki-questions #25: Initech has 22 tickets (double charge, export rows, SSO loop, data residency).
+  vars:
+    task: 'Initech''s renewal call is tomorrow. What''s still open with them?'
+    coworker: support-na-chat
+    requester: drew.weber
+    channel: support-escalations
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: query_tickets, metric: trajectory }
+    - { type: javascript, value: '/double.?charg/i.test(output) && /(SSO|export|residency)/i.test(output)', metric: reply }

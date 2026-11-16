@@ -59,10 +59,12 @@ pub fn label(tool: &str) -> &'static str {
         "read_repo_file" => "Reading a repository file",
         "list_prs" => "Checking pull requests",
         "read_pr" => "Reading a pull request",
+        "repo_history" => "Reading the repository history",
         "my_recent_work" => "Looking at recent work",
         // BookStack
         "search_docs" => "Searching the wiki",
         "read_doc" => "Reading a wiki page",
+        "list_docs" => "Listing wiki pages",
         // Mattermost
         "read_channel" => "Reading a channel",
         "channel_info" => "Looking up a channel",

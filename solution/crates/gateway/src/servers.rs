@@ -9,9 +9,9 @@ pub const SYSTEMS: &[&str] = &["gitea", "redmine", "bookstack", "mattermost"];
 /// Which system serves a tool (ADR 0007: tools follow from scope).
 pub fn system_of(tool: &str) -> Option<&'static str> {
     Some(match tool {
-        "who_owns" | "find_runbook" | "list_repo_files" | "read_repo_file" | "list_prs" | "read_pr" | "my_recent_work" => "gitea",
+        "who_owns" | "find_runbook" | "list_repo_files" | "read_repo_file" | "repo_history" | "list_prs" | "read_pr" | "my_recent_work" => "gitea",
         "query_tickets" | "read_ticket" | "propose_ticket" => "redmine",
-        "search_docs" | "read_doc" => "bookstack",
+        "search_docs" | "read_doc" | "list_docs" => "bookstack",
         "read_channel" => "mattermost",
         _ => return None,
     })

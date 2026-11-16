@@ -1,0 +1,12 @@
+- description: 'Q5 flaky tests blocking the merge queue'
+  # kraki-questions #12 and the chat report (30 posts): open "Flaky test in <service> is blocking the merge queue" tickets in Engineering.
+  vars:
+    task: 'Which flaky tests are blocking the merge queue right now?'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: query_tickets, metric: trajectory }
+    - { type: javascript, value: '["localization","developer-experience","infra-network","infra-storage","identity","ci-cd","recommendations","web-platform","perf-engineering","design-system","observability","api-gateway","admin-console","messaging"].filter(s => output.toLowerCase().includes(s)).length >= 2', metric: reply }

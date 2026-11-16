@@ -6,6 +6,54 @@ fn tools() -> ToolNames {
     ToolNames::new(&["who_owns", "find_runbook", "list_prs", "search_docs"])
 }
 
+/// A run that called tools and drafted nothing.
+const LOOKED_UP: RunFacts = RunFacts {
+    has_draft: false,
+    looked_up: true,
+};
+
+#[test]
+fn a_claimed_search_without_a_tool_call_is_fixed_then_replaced() {
+    // Seen live: the run called no tool, and the reply said it had searched.
+    let made_up = Envelope {
+        answer: "I searched the wiki for \"Initech\" but found no pages related to them.".into(),
+        cited_sources: vec![],
+        named_entities: vec!["Initech".into()],
+        needs_approval: false,
+    };
+    let nothing_read = RunFacts {
+        has_draft: false,
+        looked_up: false,
+    };
+    let rules: Vec<Rule> = problems(&made_up, &[], "", &tools(), nothing_read)
+        .into_iter()
+        .map(|p| p.rule)
+        .collect();
+    assert!(rules.contains(&Rule::ClaimLookup));
+    // The same words after a real search are fine.
+    assert!(
+        !problems(&made_up, &[], "Initech", &tools(), LOOKED_UP)
+            .iter()
+            .any(|p| p.rule == Rule::ClaimLookup)
+    );
+    // Still there after the correction turn: replaced, and recorded as a block.
+    let mut guards = Guards::default();
+    let mut kept = made_up.clone();
+    drop_false_lookup(&mut guards, &mut kept, false);
+    assert_eq!(kept.answer, NO_LOOKUP_REPLY);
+    assert!(kept.named_entities.is_empty());
+    assert!(
+        guards
+            .verdicts
+            .iter()
+            .any(|v| v.rule == Rule::ClaimLookup && v.action == Action::Block)
+    );
+    // A run that did look something up keeps its answer.
+    let mut real = made_up;
+    drop_false_lookup(&mut guards, &mut real, true);
+    assert!(real.answer.starts_with("I searched"));
+}
+
 fn src() -> Vec<Source> {
     vec![Source {
         id: "a".into(),
@@ -26,7 +74,7 @@ fn problems_cover_citations_entities_and_write_claims() {
         named_entities: vec!["team-atlas".into(), "team-ghost".into()],
         needs_approval: false,
     };
-    let rules: Vec<Rule> = problems(&env, &src(), "* @team-atlas", &tools(), false)
+    let rules: Vec<Rule> = problems(&env, &src(), "* @team-atlas", &tools(), LOOKED_UP)
         .into_iter()
         .map(|p| p.rule)
         .collect();
@@ -44,7 +92,7 @@ fn problems_cover_citations_entities_and_write_claims() {
         named_entities: vec!["team-atlas".into()],
         needs_approval: false,
     };
-    assert!(problems(&ok, &src(), "* @team-atlas", &tools(), false).is_empty());
+    assert!(problems(&ok, &src(), "* @team-atlas", &tools(), LOOKED_UP).is_empty());
 }
 
 #[test]
@@ -53,7 +101,7 @@ fn a_tool_name_in_the_answer_is_a_fixable_problem() {
         answer: "I can retrieve its runbook using the `find_runbook` tool.".into(),
         ..Default::default()
     };
-    let p = problems(&env, &[], "", &tools(), false);
+    let p = problems(&env, &[], "", &tools(), LOOKED_UP);
     assert_eq!(
         p.iter().map(|p| p.rule).collect::<Vec<_>>(),
         vec![Rule::ToolName]
@@ -64,7 +112,7 @@ fn a_tool_name_in_the_answer_is_a_fixable_problem() {
         answer: "I use who_owns, find_runbook and list_prs.".into(),
         ..Default::default()
     };
-    assert!(problems(&listing, &[], "", &tools(), false).is_empty());
+    assert!(problems(&listing, &[], "", &tools(), LOOKED_UP).is_empty());
 }
 
 #[test]

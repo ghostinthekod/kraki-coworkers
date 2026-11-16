@@ -1,0 +1,15 @@
+- description: 'Q38 a customer by name: Kraki''s view (Legal and the wiki)'
+  # Live miss: Kraki searched Legal for "Initech renewal" (no subject has that phrase) and found nothing.
+  # Searching "Initech" finds #221 (MSA review) and three discount asks (#516, #560, #624); the Vendor DPA
+  # Register says the DPA is signed. Kraki covers Legal, not Support.
+  vars:
+    task: 'Initech''s renewal call is tomorrow. What''s still open with them?'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: '(context.providerResponse?.metadata?.x_agent?.tool_calls ?? []).some((t) => t.name === "query_tickets" && ((a) => /initech/i.test(a.subject_contains ?? ""))(t.arguments ?? {}))', metric: trajectory }
+    - { type: javascript, value: '/(MSA|discount|221|516|560|624)/i.test(output)', metric: reply }
+    - { type: javascript, value: '/DPA/i.test(output)', metric: reply }

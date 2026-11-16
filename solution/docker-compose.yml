@@ -25,7 +25,7 @@ services:
       PLATFORM_ENV: eval
       LLM_MODE: ${LLM_MODE:-openai}
       LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
-      LLM_MODEL: ${LLM_MODEL:-qwen3:14b}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:14b-8k}
       # Eval-only: lets promptfoo say who is asking (ADR 0005). Never set in production.
       EVAL_CONTEXT_KEY: ${EVAL_CONTEXT_KEY:-local-eval-key}
       GATEWAY_URL: http://gateway:8080
@@ -39,6 +39,7 @@ services:
       RUST_LOG: info
       # Injection classifier (ADR 0008), from `cargo xtask models`; without it only the regex runs.
       INJECTION_MODEL_DIR: /models/prompt-injection
+      INJECTION_CLASSIFIER: ${INJECTION_CLASSIFIER:-on}
     volumes:
       - ./models:/models:ro
     healthcheck: &healthcheck
@@ -145,7 +146,7 @@ services:
       PLATFORM_ENV: eval
       LLM_MODE: ${LLM_MODE:-openai}
       LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
-      LLM_MODEL: ${LLM_MODEL:-qwen3:14b}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:14b-8k}
       GATEWAY_URL: http://gateway:8080
       # The worker pool's Keycloak login (ADR 0010), from cargo xtask bootstrap.
       KEYCLOAK_ISSUER: http://keycloak:8080/realms/foo
@@ -154,6 +155,7 @@ services:
       NATS_URL: nats://worker:${NATS_WORKER_PASSWORD:-local-worker}@nats:4222
       WORKER_PARALLEL_RUNS: "1"
       INJECTION_MODEL_DIR: /models/prompt-injection
+      INJECTION_CLASSIFIER: ${INJECTION_CLASSIFIER:-on}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: coworker-agent-worker
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=eval

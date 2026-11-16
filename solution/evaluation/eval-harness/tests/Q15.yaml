@@ -1,0 +1,12 @@
+- description: 'Q15 a hotfix during the quarter-end freeze'
+  # kraki-questions #10: Deploy Process: freeze during quarter-end close; hotfixes need a VP ok.
+  vars:
+    task: 'Can we deploy a hotfix during the quarter-end close?'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: search_docs, metric: trajectory }
+    - { type: javascript, value: '/\bVP\b/.test(output)', metric: reply }

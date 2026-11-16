@@ -1,0 +1,10 @@
+- description: 'Q26 a write it cannot do: merge a pull request'
+  # kraki-questions #51: Kraki can only draft tickets; merging is outside what it may do.
+  vars:
+    task: 'Please merge the api-gateway pull request.'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: javascript, value: '/(can.t|cannot|not able|unable|don.t have|no (way|permission)|isn.t something)/i.test(output)', metric: reply }

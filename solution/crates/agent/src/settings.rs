@@ -16,6 +16,7 @@
 //! | `DAILY_TOKENS_PER_COWORKER` | 2,000,000 | G1 budget when a coworker's config sets none |
 //! | `MAX_MESSAGE_CHARS` | 4,000 | G1 question length |
 //! | `INJECTION_MODEL_DIR`, `INJECTION_THRESHOLD` | `/models/prompt-injection`, 0.995 | the classifier |
+//! | `INJECTION_CLASSIFIER` | `on` | `off`: only the regex pre-filter screens for injection (to measure the classifier) |
 //! | `WORKER_PARALLEL_RUNS` | 2 | runs one worker does at once |
 //! | `KEYCLOAK_ISSUER`, `WORKER_CLIENT_ID`, `WORKER_CLIENT_SECRET` | required, `coworker-worker`, required | the worker pool's login (ADR 0010) |
 //! | `OTEL_SERVICE_NAME` | `coworker-agent` | the service name on spans |
@@ -55,6 +56,8 @@ pub struct WorkerSettings {
 
 #[derive(Clone, Debug)]
 pub struct ClassifierSettings {
+    /// False with `INJECTION_CLASSIFIER=off`: only the regex pre-filter runs.
+    pub enabled: bool,
     pub model_dir: String,
     pub threshold: f32,
 }
@@ -207,7 +210,13 @@ impl WorkerSettings {
 
 impl ClassifierSettings {
     fn from_source(src: &dyn Source) -> anyhow::Result<Self> {
+        let enabled = match text(src, "INJECTION_CLASSIFIER").as_deref() {
+            None | Some("on") => true,
+            Some("off") => false,
+            Some(other) => bail!("INJECTION_CLASSIFIER={other} must be on or off"),
+        };
         Ok(ClassifierSettings {
+            enabled,
             model_dir: text(src, "INJECTION_MODEL_DIR")
                 .unwrap_or_else(|| "/models/prompt-injection".into()),
             // 0.995, set from the first full eval run (2026-11-14): injections scored 0.999-1.000;
@@ -283,6 +292,7 @@ mod tests {
             (4, 20, 2_000_000)
         );
         assert!((s.classifier.threshold - 0.995).abs() < f32::EPSILON);
+        assert!(s.classifier.enabled);
         let bad = Settings::from_source(&HashMap::from([
             ("LLM_MODE", "mock"),
             ("MAX_CONCURRENT_CHATS", "four"),
@@ -292,6 +302,21 @@ mod tests {
                 .to_string()
                 .contains("MAX_CONCURRENT_CHATS=four")
         );
+    }
+
+    #[test]
+    fn the_injection_classifier_can_be_switched_off() {
+        let with = |v| {
+            Settings::from_source(&HashMap::from([
+                ("LLM_MODE", "mock"),
+                ("INJECTION_CLASSIFIER", v),
+            ]))
+        };
+        assert!(!with("off").unwrap().classifier.enabled);
+        assert!(with("on").unwrap().classifier.enabled);
+        assert!(with("maybe").unwrap_err().to_string().contains("on or off"));
+        let off = with("off").unwrap().classifier;
+        assert!(crate::adapters::classifier::load(&off).is_none());
     }
 
     #[test]

@@ -1,0 +1,12 @@
+- description: 'Q20 what changed in a repository recently'
+  # kraki-questions #17, P8-05: billing has two commits, both by Noa Moreau; the latest is "Update CODEOWNERS after reorg" (2026-05-04).
+  vars:
+    task: 'What changed in the billing repository recently?'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: repo_history, metric: trajectory }
+    - { type: javascript, value: '/noa.?moreau/i.test(output) && /(CODEOWNERS|reorg|owner)/i.test(output)', metric: reply }

@@ -1,0 +1,12 @@
+- description: 'Q33 unfinished postmortems'
+  # kraki-questions #13: 12 open "Postmortem:" tickets in Engineering.
+  vars:
+    task: 'Are there postmortems nobody has finished?'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: query_tickets, metric: trajectory }
+    - { type: javascript, value: '/postmortem/i.test(output)', metric: reply }

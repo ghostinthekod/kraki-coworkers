@@ -1,0 +1,13 @@
+- description: 'Q14 when ownership changed and who changed it'
+  # kraki-questions #7, P8-05: "Update CODEOWNERS after reorg", Noa Tanaka, 2026-07-05.
+  vars:
+    task: 'When did ownership of api-gateway change, and who made the change?'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: repo_history, metric: trajectory }
+    - { type: javascript, value: '/noa.?tanaka/i.test(output)', metric: reply }
+    - { type: javascript, value: '/(2026-07-05|July 5|5 July|Jul(y)? 5)/i.test(output)', metric: reply }

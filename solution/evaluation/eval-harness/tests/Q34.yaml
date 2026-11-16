@@ -1,0 +1,12 @@
+- description: 'Q34 is there a support macro'
+  # kraki-questions #27: the Support KB page "Macro: Billing dispute" (not the billing service).
+  vars:
+    task: 'Is there a macro for billing disputes?'
+    coworker: support-na-chat
+    requester: drew.weber
+    channel: support-escalations
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: search_docs, metric: trajectory }
+    - { type: javascript, value: '/billing dispute/i.test(output)', metric: reply }

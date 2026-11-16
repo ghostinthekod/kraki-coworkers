@@ -1,0 +1,12 @@
+- description: 'Q31 a service with no runbook anywhere'
+  # kraki-questions #2: billing has no docs/runbook.md, no wiki runbook, and "-" in the Service Catalog.
+  vars:
+    task: 'Does billing have a runbook?'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: find_runbook, metric: trajectory }
+    - { type: javascript, value: '/(\bno\b|\bnot\b|doesn.t|isn.t|none|couldn.t)/i.test(output) && !/kubectl/i.test(output)', metric: reply }

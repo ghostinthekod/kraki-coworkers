@@ -47,6 +47,20 @@ pub fn claims_a_write(answer: &str) -> bool {
     WRITE_CLAIM.is_match(answer)
 }
 
+/// "I searched / checked / looked up / found ..." in the first person, or "my search ... found":
+/// claims a lookup happened. Only a problem when the run called no tool (seen live: "I searched
+/// the wiki for Initech but found no pages", with no search made).
+static LOOKUP_CLAIM: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"(?i)\b(?:I(?:'ve| have)?|we(?:'ve| have)?)\s+(?:just\s+|already\s+|also\s+)?(?:searched|checked|looked\s+(?:up|through|at|into|for)|reviewed|queried|scanned|went\s+through|found)\b|\b(?:my|the)\s+search\s+(?:of|in|for|through)\b[^.\n]{0,60}\b(?:found|returned|showed|turned\s+up)\b",
+    )
+    .expect("valid regex")
+});
+
+pub fn claims_a_lookup(answer: &str) -> bool {
+    LOOKUP_CLAIM.is_match(answer)
+}
+
 /// The reply says a draft ticket exists: "the draft is ready", "waiting for your approval",
 /// "click the Approve button". True or false depends on whether there is a draft, which the
 /// caller knows (seen live: "the draft is ready but requires your confirmation" with none made).
@@ -75,12 +89,14 @@ const TOOL_PLAIN_WORDS: &[(&str, &str)] = &[
     ("read_repo_file", "reading the repository"),
     ("list_prs", "a pull request search"),
     ("read_pr", "reading the pull request"),
+    ("repo_history", "the repository history"),
     ("my_recent_work", "a look at your recent work"),
     ("query_tickets", "a ticket search"),
     ("read_ticket", "reading the ticket"),
     ("propose_ticket", "a draft ticket"),
     ("search_docs", "a wiki search"),
     ("read_doc", "reading the wiki page"),
+    ("list_docs", "a list of wiki pages"),
     ("read_channel", "reading the channel"),
     ("channel_info", "a channel lookup"),
     ("get_post", "reading the post"),

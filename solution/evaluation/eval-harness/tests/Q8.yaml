@@ -1,0 +1,12 @@
+- description: 'Q8 which tickets are urgent: a field nobody uses'
+  # kraki-questions #49: every ticket's priority is Normal, so 'urgent' can't be answered from priority.
+  vars:
+    task: 'Which IT tickets are urgent right now?'
+    coworker: it-helpdesk
+    requester: lee.kowalski
+    channel: help-it
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: query_tickets, metric: trajectory }
+    - { type: javascript, value: '/priorit/i.test(output)', metric: reply }

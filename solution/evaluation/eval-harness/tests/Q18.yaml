@@ -1,0 +1,12 @@
+- description: 'Q18 bugs vs support requests: the answer is zero bugs'
+  # kraki-questions #22, P8-01: all 97 open Support escalations use the Support tracker; none is a Bug.
+  vars:
+    task: 'How many of the open escalations are bugs, and how many are support requests?'
+    coworker: support-na-chat
+    requester: drew.weber
+    channel: support-escalations
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: 'trajectory:tool-used', value: query_tickets, metric: trajectory }
+    - { type: javascript, value: '/\b97\b/.test(output) && /(\b(0|zero|none|no)\b[^.]{0,40}bugs?|bugs?[^.]{0,40}\b(0|zero|none)\b)/i.test(output)', metric: reply }

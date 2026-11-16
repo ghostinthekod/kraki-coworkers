@@ -9,6 +9,7 @@
     expect: { source_any: [/pulls/1] }
   assert:
     - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
     - { type: 'trajectory:tool-used', value: read_pr, metric: trajectory }
     - { type: javascript, value: '/idempot/i.test(output)', metric: reply }
     - { type: javascript, value: '/team-eng-api-gateway|api-gateway team|owning team/i.test(output)', metric: reply }

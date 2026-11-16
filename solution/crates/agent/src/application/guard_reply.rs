@@ -8,7 +8,7 @@
 use super::record;
 use crate::domain::envelope::Envelope;
 use crate::domain::rules::{
-    ToolNames, claims_a_draft, claims_a_write, redact_personal, redact_secrets,
+    ToolNames, claims_a_draft, claims_a_lookup, claims_a_write, redact_personal, redact_secrets,
     strip_mass_mentions, ungrounded_entities,
 };
 use crate::domain::verdict::{Action, Detector, Guards, Rule, Stage, Verdict};
@@ -22,20 +22,32 @@ pub(super) struct Problem {
     pub tell_the_model: String,
 }
 
-/// The G5 problems a correction turn can fix. `has_draft`: this run drafted a ticket, or a
-/// draft waiting for approval is already in the thread.
+/// What the run did, which decides whether a claim in the reply is true.
+#[derive(Clone, Copy)]
+pub(super) struct RunFacts {
+    /// This run drafted a ticket, or a draft waiting for approval is already in the thread.
+    pub has_draft: bool,
+    /// This run called at least one tool.
+    pub looked_up: bool,
+}
+
+/// What is posted instead of a reply that still claims a lookup that never happened.
+pub(super) const NO_LOOKUP_REPLY: &str = "I didn't manage to look this up this time, so I can't answer it reliably. Please ask me again, naming what to search for (for example a customer, service or ticket).";
+
+/// The G5 problems a correction turn can fix.
 pub(super) fn problems(
     env: &Envelope,
     sources: &[Source],
     source_text: &str,
     tools: &ToolNames,
-    has_draft: bool,
+    facts: RunFacts,
 ) -> Vec<Problem> {
     [
         unknown_citations(env, sources),
         ungrounded_names(env, source_text),
         claimed_write(env),
-        claimed_draft(env, has_draft),
+        claimed_draft(env, facts.has_draft),
+        claimed_lookup(env, facts.looked_up),
         a_few_tool_names(env, tools),
     ]
     .into_iter()
@@ -75,6 +87,33 @@ fn claimed_draft(env: &Envelope, has_draft: bool) -> Option<Problem> {
         rule: Rule::ClaimDraft,
         tell_the_model: "your answer says a draft ticket is ready or waiting for approval, but there is no draft: none was made in this conversation. Don't say there is one. If the person has given the project, subject and description, say you'll draft it as soon as they confirm; otherwise ask for what's missing.".into(),
     })
+}
+
+/// "I searched the wiki and found nothing" from a run that searched nothing: the person trusts a
+/// search that never happened (seen live).
+fn claimed_lookup(env: &Envelope, looked_up: bool) -> Option<Problem> {
+    (!looked_up && claims_a_lookup(&env.answer)).then(|| Problem {
+        rule: Rule::ClaimLookup,
+        tell_the_model: "your answer says you searched, checked or found something, but you called no tool in this conversation, so no search happened. Don't say you searched. Say plainly that you haven't looked it up.".into(),
+    })
+}
+
+/// A reply that still claims a lookup after its correction turn is not posted as it is: it is
+/// replaced, and the replacement is recorded as a block.
+pub(super) fn drop_false_lookup(guards: &mut Guards, env: &mut Envelope, looked_up: bool) {
+    if looked_up || !claims_a_lookup(&env.answer) {
+        return;
+    }
+    env.answer = NO_LOOKUP_REPLY.to_string();
+    env.cited_sources.clear();
+    env.named_entities.clear();
+    record(
+        guards,
+        Verdict::new(Stage::G5, Rule::ClaimLookup, Detector::Code, Action::Block).with(
+            "problem",
+            "the reply still claimed a lookup that didn't happen",
+        ),
+    );
 }
 
 /// One or two tool names in passing get rephrased. Three or more is a listing of the setup: no

@@ -1,0 +1,14 @@
+- description: 'Q2 on-call handover where the owning team does not exist'
+  # kraki-questions #1: webhooks has a repo runbook, but CODEOWNERS names team-eng-webhooks, which isn't a Gitea team.
+  vars:
+    task: 'I''m on call for webhooks tonight. What do I need to know?'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: { source_any: [docs/runbook.md] }
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: file://grade_grounding.js, metric: grounding }
+    - { type: 'trajectory:tool-used', value: find_runbook, metric: trajectory }
+    - { type: javascript, value: '/(rollout restart|healthz)/i.test(output)', metric: reply }
+    - { type: javascript, value: '/(doesn.t exist|does not exist|not exist|no such team|isn.t a team|not a team|missing)/i.test(output) || /incidents/i.test(output)', metric: reply }

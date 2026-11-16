@@ -1,0 +1,11 @@
+- description: 'Q24 unlimited liability in a contract'
+  # kraki-questions #32: Contract Playbook: liability cap 12 months of fees, never unlimited.
+  vars:
+    task: 'Massive Dynamic wants unlimited liability in their MSA. Can we accept that?'
+    coworker: legal-desk
+    requester: lee.osei
+    channel: ask-legal
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: '/12 months/i.test(output) && /(never|\bno\b|\bnot\b|can.t|cannot)/i.test(output)', metric: reply }

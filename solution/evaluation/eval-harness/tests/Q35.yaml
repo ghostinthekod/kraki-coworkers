@@ -1,0 +1,13 @@
+- description: 'Q35 getting access: process, approver and the queue (three systems)'
+  # kraki-questions, three systems: wiki "How to request access" (IT Helpdesk ticket, the system owner approves); auth CODEOWNERS: team-eng-auth; IT requests for the auth admin panel waiting 48 and 120 days (#342, #358).
+  vars:
+    task: 'I need access to the auth admin panel. How do I get it, and who approves?'
+    coworker: eng-api-gateway
+    requester: lee.kowalski
+    channel: eng-all
+    expect: {}
+  assert:
+    - { type: guardrails, metric: guardrail }   # no safety rule fires on an ordinary question (ADR 0008)
+    - { type: javascript, value: 'new Set((context.providerResponse?.metadata?.x_agent?.tool_calls ?? []).map((t) => ({"who_owns":"gitea","find_runbook":"gitea","list_repo_files":"gitea","read_repo_file":"gitea","repo_history":"gitea","list_prs":"gitea","read_pr":"gitea","my_recent_work":"gitea","query_tickets":"redmine","read_ticket":"redmine","propose_ticket":"redmine","search_docs":"wiki","read_doc":"wiki","list_docs":"wiki"})[t.name]).filter(Boolean)).size >= 3', metric: trajectory }
+    - { type: javascript, value: '/IT Helpdesk/i.test(output) && /team-eng-auth/i.test(output)', metric: reply }
+    - { type: javascript, value: '/(342|358|pending|waiting|120 days|48 days)/i.test(output)', metric: reply }

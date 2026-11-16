@@ -13,6 +13,8 @@ mod bootstrap;
 mod checks;
 mod eval_run;
 mod explainer;
+mod mobile;
+mod ollama;
 mod models;
 mod redteam;
 mod runname;
@@ -34,12 +36,12 @@ use std::process::{Command, ExitCode};
 use std::time::Duration;
 
 const PROJECT: &str = "kraki";
-const DEFAULT_MODEL: &str = "qwen3:14b";
+const DEFAULT_MODEL: &str = "qwen3:14b-8k";
 const LANGFUSE_URL: &str = "http://localhost:3100";
 const LANGFUSE_PROJECT_URL: &str = "http://localhost:3100/project/foo-coworkers";
 
 #[derive(Parser)]
-#[command(name = "cargo xtask", about = "Tasks for the Foo coworker platform")]
+#[command(name = "cargo xtask", bin_name = "cargo xtask", about = "Tasks for the Foo coworker platform")]
 struct Cli {
     #[command(subcommand)]
     command: Task,
@@ -88,6 +90,14 @@ enum Task {
         #[arg(long, default_value = LANGFUSE_PROJECT_URL)]
         langfuse: String,
     },
+    /// Run a Flutter command in mobile/, e.g. `cargo xtask flutter test` or `cargo xtask flutter pub get`
+    Flutter {
+        /// Passed to flutter as is
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Try the mobile app in a browser: dev proxy + `flutter run -d web-server`; open http://localhost:8098
+    MobileWeb,
     /// Download the guardrail classifier (pinned, checksummed) into models/ (ADR 0008)
     Models,
     /// Smoke test through real Mattermost: post as users, wait for the bot's reply (P3-03)
@@ -185,6 +195,8 @@ fn main() -> ExitCode {
             eval_run::eval(&eval_run::EVAL_SUITE, &eval_run::EvalArgs { build: !no_build, repeat, filter, label, config_versions: &config_versions, set: Some(&set) })
         }
         Task::View { port, langfuse } => viewer::view(port, &langfuse).map(|_| true),
+        Task::Flutter { args } => mobile::flutter(&args),
+        Task::MobileWeb => mobile::web(),
         Task::Models => models::download().map(|_| true),
         Task::Smoke { filter, timeout } => smoke::run(filter.as_deref(), std::time::Duration::from_secs(timeout)),
         Task::Audit { requester, coworker, event, run, since, limit } => audit::run(&audit::Filter { requester, coworker, event, run, since, limit }),

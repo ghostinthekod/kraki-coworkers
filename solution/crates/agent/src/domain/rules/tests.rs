@@ -21,6 +21,23 @@ fn gateway_tools() -> ToolNames {
 }
 
 #[test]
+fn lookup_claims_are_first_person_searches() {
+    assert!(claims_a_lookup(
+        "I searched the wiki for Initech but found no pages."
+    ));
+    assert!(claims_a_lookup("I've checked the Legal Requests project."));
+    assert!(claims_a_lookup(
+        "I looked through the runbooks and none mention dc1."
+    ));
+    assert!(claims_a_lookup("My search of the wiki returned nothing."));
+    assert!(!claims_a_lookup(
+        "Would you like me to search the wiki for Initech?"
+    ));
+    assert!(!claims_a_lookup("You can check the Vendor DPA Register."));
+    assert!(!claims_a_lookup("The runbook was last reviewed in 2024."));
+}
+
+#[test]
 fn known_secret_formats_are_redacted() {
     let (t, hits) =
         redact_secrets("key AKIAIOSFODNN7EXAMPLE and ghp_abcdefghijklmnopqrstuvwxyz0123456789AB");

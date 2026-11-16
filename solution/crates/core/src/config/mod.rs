@@ -44,10 +44,10 @@ impl Scope {
     pub fn tools(&self) -> Vec<&'static str> {
         let mut t = Vec::new();
         if self.bookstack {
-            t.extend(["search_docs", "read_doc"]);
+            t.extend(["search_docs", "read_doc", "list_docs"]);
         }
         if self.gitea {
-            t.extend(["who_owns", "find_runbook", "list_repo_files", "read_repo_file", "list_prs", "read_pr", "my_recent_work"]);
+            t.extend(["who_owns", "find_runbook", "list_repo_files", "read_repo_file", "repo_history", "list_prs", "read_pr", "my_recent_work"]);
         }
         if !self.redmine_projects.is_empty() {
             t.extend(["query_tickets", "read_ticket"]);
@@ -215,7 +215,7 @@ mod tests {
         let c = find_seed("eng-api-gateway").unwrap();
         let text = c.instructions();
         let platform = text.find("# Untrusted content").unwrap();
-        let template = text.find("engineering-team/v6").unwrap();
+        let template = text.find("engineering-team/v7").unwrap();
         let team = text.find("foo/api-gateway").unwrap();
         assert!(platform < template && template < team);
     }
@@ -247,7 +247,7 @@ mod tests {
     #[test]
     fn tools_follow_scope() {
         let people = find_seed("people-desk").unwrap();
-        assert_eq!(people.scope.tools(), vec!["search_docs", "read_doc", "read_channel"]);
+        assert_eq!(people.scope.tools(), vec!["search_docs", "read_doc", "list_docs", "read_channel"]);
         assert!(find_seed("eng-api-gateway").unwrap().scope.tools().contains(&"who_owns"));
     }
 

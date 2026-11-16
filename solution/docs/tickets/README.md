@@ -90,7 +90,7 @@ One file per ticket, grouped by the phases in [plan.md](../plan.md). Status live
 
 ## Phase 7: Metrics
 
-Where each kind of metric lives: ADR 0019. Background: [docs/research/agent-metrics.md](../research/agent-metrics.md).
+Where each kind of metric lives: [ADR 0019](../adr/0019-where-metrics-live.md).
 
 | Ticket | Title | Depends on | Status |
 |---|---|---|---|

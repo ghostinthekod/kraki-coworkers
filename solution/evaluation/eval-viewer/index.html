@@ -226,6 +226,7 @@
   .trcard .d { color: var(--muted); font-size: 12.5px; } .trcard.change { border-color: var(--warn); } .trcard.change .k { color: var(--warn); } .trcard.change .v { font-size: 15px; }
   .trpanel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 6px; margin-bottom: 14px; }
   .trpanel h3 { margin: 0; font-size: 14px; } .trpanel .phead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; align-items: baseline; }
+  .trcmp { display: inline-flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 12.5px; } .trcmp select { margin-left: 4px; }
   .trsvg { width: 100%; height: auto; display: block; margin-top: 6px; }
   .trsvg .grid { stroke: var(--line); } .trsvg .base { stroke: var(--muted); stroke-opacity: .5; }
   .trsvg text { fill: var(--muted); font-size: 12px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -488,7 +489,7 @@ function renderRun(r) {
       ${tile('Trials passed', `${r.passed}/${r.trials}`, pct(r.passRate), 'trials')}
       ${tile(`pass@${r.k}`, pct(r.passAtK), 'at least one trial passed', 'passAtK')}
       ${tile(`pass^${r.k}`, pct(r.passHatK), 'every trial passed', 'passHatK')}
-      ${tile('Latency p50 / p90', `${fmtS(r.latencyP50)}`, `p90 ${fmtS(r.latencyP90)}`, 'latency')}
+      ${tile('Answer time, median (p50)', `${fmtS(r.latencyP50)}`, `90% of tries under ${fmtS(r.latencyP90)} (p90)`, 'latency')}
       ${tile('Tokens', r.tokens ? r.tokens.toLocaleString() : '–', 'agent input + output', 'tokens')}
     </div>
     <h3>Scores by metric</h3>
@@ -912,7 +913,10 @@ function renderHistory(name) {
 // ---------------------------------------------------------------------------
 // kind: which runs to compare ('' all, 'full', 'partial', 'set:<name>'); tries: '' any, '2+' or 'x3';
 // last: how many of the newest matching runs to show (0 = all).
-const tr = { case: null, model: '', kind: '', tries: '', last: 10, marks: true, search: '', early: false, sameCases: true };
+// cases: what the full-runs chart compares on: 'common' (the cases every shown run has), 'own'
+// (each run's own cases) or 'n:<count>' (a fixed set: the cases of the newest run with that many);
+// firstK: only each case's first k tries (0 = all).
+const tr = { case: null, model: '', kind: '', tries: '', last: 10, marks: true, search: '', early: false, cases: 'common', firstK: 0 };
 const median = (xs) => quantile(xs, 0.5);
 const short = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s ?? '');
 
@@ -1164,27 +1168,70 @@ function renderTrendCase(c) {
 function trFullRuns() {
   return tr.kind ? trRuns() : trLast(trPool().filter((r) => trKind(r) === 'full'));
 }
-function fullStats(runsShown) {
-  const common = runsShown.length ? runsShown.map((r) => new Set(r.cases.map((c) => c.name))).reduce((a, b) => new Set([...a].filter((x) => b.has(x)))) : new Set();
+// The fixed case sets on offer: one per case count among the matching full runs, each the case
+// list of the newest run with that many cases.
+function trCaseSets(runs) {
+  const sets = new Map();
+  for (const r of runs) sets.set(r.cases.length, r);
+  return [...sets.entries()].sort((a, b) => a[0] - b[0]).map(([n, r]) => ({ n, names: new Set(r.cases.map((c) => c.name)), from: r }));
+}
+// The case names the runs are compared on (null = each run's own).
+function trCompareSet(runsShown, pool) {
+  if (tr.cases === 'own') return null;
+  if (tr.cases.startsWith('n:')) return trCaseSets(pool).find((x) => x.n === Number(tr.cases.slice(2)))?.names ?? new Set();
+  return runsShown.length ? runsShown.map((r) => new Set(r.cases.map((c) => c.name))).reduce((a, b) => new Set([...a].filter((x) => b.has(x)))) : new Set();
+}
+// The runs that can be compared on the chosen cases and tries: a fixed set needs every one of its
+// cases in the run; "the first k tries" needs at least k tries of each.
+function trComparable(runs, pool) {
+  const fixed = tr.cases.startsWith('n:') ? trCompareSet(runs, pool) : null;
+  const hasCases = (r) => !fixed || [...fixed].every((n) => r.cases.some((c) => c.name === n));
+  const hasTries = (r) => !tr.firstK || r.cases.filter((c) => !fixed || fixed.has(c.name)).every((c) => c.trials.length >= tr.firstK);
+  const ok = (r) => hasCases(r) && hasTries(r);
+  return { runs: runs.filter(ok), left: runs.filter((r) => !ok(r)) };
+}
+const trTrials = (c) => (tr.firstK ? c.trials.slice(0, tr.firstK) : c.trials);
+function fullStats(runsShown, pool) {
+  const set = trCompareSet(runsShown, pool);
   return runsShown.map((r) => {
-    const cases = tr.sameCases ? r.cases.filter((c) => common.has(c.name)) : r.cases;
-    const tries = cases.flatMap((c) => c.trials);
+    const cases = set ? r.cases.filter((c) => set.has(c.name)) : r.cases;
+    const tries = cases.flatMap(trTrials);
     const ok = tries.filter((t) => t.pass).length;
     const groups = new Map();
     for (const c of cases) {
       const g = groups.get(caseGroup(caseId(c.name))) ?? { ok: 0, n: 0 };
-      for (const t of c.trials) { g.n++; if (t.pass) g.ok++; }
+      for (const t of trTrials(c)) { g.n++; if (t.pass) g.ok++; }
       groups.set(caseGroup(caseId(c.name)), g);
     }
     return {
-      run: r, cases: cases.length, k: Math.max(0, ...cases.map((c) => c.trials.length)),
+      run: r, cases: cases.length, k: Math.max(0, ...cases.map((c) => trTrials(c).length)),
       tries: ok / (tries.length || 1), triesOk: ok, triesN: tries.length,
-      hat: cases.filter((c) => c.trials.every((t) => t.pass)).length / (cases.length || 1),
-      at: cases.filter((c) => c.trials.some((t) => t.pass)).length / (cases.length || 1),
+      hat: cases.filter((c) => trTrials(c).every((t) => t.pass)).length / (cases.length || 1),
+      at: cases.filter((c) => trTrials(c).some((t) => t.pass)).length / (cases.length || 1),
       time: median(tries.map((t) => (t.latency ?? 0) / 1000)),
       groups,
     };
-  }).concat().map((x) => Object.assign(x, { common: common.size }));
+  }).map((x) => Object.assign(x, { common: set ? set.size : 0 }));
+}
+// The two choices in the full-runs panel: which cases, and how many tries of each.
+function trCompareControls(pool, runs) {
+  const opt = (v, label, on) => `<option value="${esc(v)}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
+  const common = trCompareSet(runs.length ? runs : pool, pool);
+  const runName = (r) => (r.meta?.git?.commit ?? r.date.slice(5)) + (r.meta?.label ? ' · ' + short(r.meta.label, 22) : '');
+  const sets = trCaseSets(pool).map((x) => opt(`n:${x.n}`, `a fixed set of ${x.n} cases (as in ${runName(x.from)})`, tr.cases === `n:${x.n}`)).join('');
+  const commonLabel = 'the cases every run shown has' + (tr.cases === 'common' && common ? ` (${common.size})` : '');
+  const maxK = Math.max(1, ...pool.flatMap((r) => r.cases.map((c) => c.trials.length)));
+  const firstK = Array.from({ length: maxK }, (_, i) => i + 1).map((k) => opt(String(k), `the first ${k}`, tr.firstK === k)).join('');
+  return `<span class="trcmp">
+    <label class="muted" title="Which cases every run on the chart is scored on">Cases <select id="tr-cases">${opt('common', commonLabel, tr.cases === 'common')}${sets}${opt('own', "each run's own cases", tr.cases === 'own')}</select></label>
+    <label class="muted" title="Score each case on its first tries only, so runs with different tries compare directly">Tries per case <select id="tr-firstk">${opt('0', 'all tries', !tr.firstK)}${firstK}</select></label>
+  </span>`;
+}
+// Why some runs aren't on the chart, if any.
+function trLeftNote(left) {
+  if (!left.length) return '';
+  const why = [tr.cases.startsWith('n:') ? 'all of these cases' : '', tr.firstK ? `${tr.firstK} tries of each` : ''].filter(Boolean).join(' or ');
+  return ` Left out: ${left.length} run${left.length === 1 ? '' : 's'} (${left.map((r) => esc(r.meta?.git?.commit ?? r.date.slice(5))).join(', ')}) without ${why}.`;
 }
 function trFullChart(st) {
   // The axis starts just below the lowest value (in steps of 10%), so small changes are visible.
@@ -1230,16 +1277,26 @@ function renderFullRuns() {
   const what = tr.kind ? trKindLabel(tr.kind) : 'full suite';
   const title = tr.kind === 'partial' ? 'Partial runs over time' : tr.kind.startsWith('set:') ? `Test set ${tr.kind.slice(4)} over time` : 'Full runs over time';
   if (fr.length < 2) return `<div class="trnote">${esc(title)}: ${fr.length ? 'only one run matches' : 'no run matches'} these settings${tr.last === 1 ? ' (showing the last 1 run)' : ''}. ${tr.kind ? 'Pick more runs or another kind to draw a line.' : 'Run the whole suite (<code>cargo xtask eval</code>) to compare full runs here.'}</div>`;
-  const st = fullStats(fr);
-  if (tr.sameCases && !st[0].common) return `<div class="trnote">${esc(title)}: these ${fr.length} runs share no case, so there is no line to draw on shared cases. Compare them case by case in the table below, or untick this to plot each run on its own cases: <label class="muted"><input type="checkbox" id="tr-same" ${tr.sameCases ? 'checked' : ''}> same cases in every run</label></div>`;
-  const sizes = [...new Set(fr.map((r) => r.cases.length))];
-  const note = tr.sameCases
-    ? `Compared on the ${st[0].common} cases every ${esc(what)} run shown has${sizes.length > 1 ? ` (the runs have ${Math.min(...sizes)} to ${Math.max(...sizes)} cases)` : ''}.`
-    : 'Each run on all its own cases: rates move when cases are added, not only when answers change.';
+  const pool = tr.kind ? trPool() : trPool().filter((r) => trKind(r) === 'full');
+  const controls = trCompareControls(pool, fr);
+  const { runs: cmp, left } = trComparable(fr, pool);
+  const head = `<div class="phead"><h3>${esc(title)}</h3>${controls}</div>`;
+  if (cmp.length < 2) return `<div class="trpanel">${head}<div class="trnote">${cmp.length ? 'Only one run' : 'No run'} can be compared on these cases and tries.${trLeftNote(left)} Pick other cases or fewer tries, or show more runs.</div></div>`;
+  const st = fullStats(cmp, pool);
+  if (tr.cases === 'common' && !st[0].common) return `<div class="trpanel">${head}<div class="trnote">These ${cmp.length} runs share no case, so there is no line to draw on shared cases. Pick a fixed set, or each run's own cases.</div></div>`;
+  const sizes = [...new Set(cmp.map((r) => r.cases.length))];
+  const caseNote = tr.cases === 'own'
+    ? 'Each run on all its own cases: rates move when cases are added, not only when answers change.'
+    : tr.cases.startsWith('n:')
+      ? `Every run on the same ${st[0].common} cases.`
+      : `Compared on the ${st[0].common} cases every ${esc(what)} run shown has${sizes.length > 1 ? ` (the runs have ${Math.min(...sizes)} to ${Math.max(...sizes)} cases)` : ''}.`;
   const kinds = [...new Set(st.map((x) => x.k))];
+  const triesNote = tr.firstK
+    ? ` Each case on its first ${tr.firstK} ${tr.firstK === 1 ? 'try' : 'tries'}.`
+    : kinds.length > 1 ? ` Tries per case differ (${kinds.map((k) => 'x' + k).join(', ')}): pass^k is stricter with more tries; pick "the first ${Math.min(...kinds)}" to compare them directly.` : '';
   return `<div class="trpanel" style="padding-bottom:12px">
-    <div class="phead"><h3>${esc(title)}</h3><label class="muted"><input type="checkbox" id="tr-same" ${tr.sameCases ? 'checked' : ''}> same cases in every run</label></div>
-    <div class="muted" style="font-size:12.5px;margin:4px 0">${note}${kinds.length > 1 ? ` Tries per case differ (${kinds.map((k) => 'x' + k).join(', ')}): pass^k is stricter with more tries.` : ''} Click a dot to open the run.</div>
+    ${head}
+    <div class="muted" style="font-size:12.5px;margin:4px 0">${caseNote}${triesNote}${trLeftNote(left)} Click a dot to open the run.</div>
     <div class="trlegend"><span><i style="background:var(--accent)"></i>tries passed</span><span><i style="background:var(--good)"></i>cases that passed every try (pass^k)</span><span><i style="background:var(--warn)"></i>cases that passed at least once (pass@k)</span></div>
     ${trFullChart(st)}
     <h3 style="margin:8px 0 0;font-size:13px">Median answer time</h3>${trFullTime(st)}
@@ -1777,7 +1834,8 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'tr-tries') { tr.tries = e.target.value; render(); return; }
   if (e.target.id === 'tr-last') { const n = Math.floor(Number(e.target.value)); tr.last = n >= 1 ? n : 0; render(); return; }
   if (e.target.id === 'tr-early') { tr.early = e.target.checked; render(); return; }
-  if (e.target.id === 'tr-same') { tr.sameCases = e.target.checked; render(); return; }
+  if (e.target.id === 'tr-cases') { tr.cases = e.target.value; render(); return; }
+  if (e.target.id === 'tr-firstk') { tr.firstK = Number(e.target.value) || 0; render(); return; }
   if (e.target.id === 'rt-run') { rt.run = e.target.value; rt.cmp = null; rt.open = null; render(); }
   else if (e.target.id === 'rt-cmp') { rt.cmp = e.target.value; render(); }
   else if (e.target.id === 'rt-filter') { rt.filter = e.target.value; rerenderList(); }

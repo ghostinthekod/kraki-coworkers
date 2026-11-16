@@ -582,6 +582,38 @@ html { scroll-behavior: smooth; }
       </table></div>
       <p><strong>What we still have to trust:</strong> Mattermost's own login. If someone takes over an account in Mattermost, they look like the real person. That is why, in production, Mattermost sign-in should go through the company's login provider with two-factor authentication.</p>
 
+      <h3 id="auth-run-token">The run token: how it is made and checked</h3>
+      <p>The run token service is not a container of its own: it is the gateway's <code>POST /tokens</code> route (<code>crates/gateway/src/tokens/</code>), next to the tool calls (<code>tools/</code>) and approvals (<code>approvals/</code>). One process issues the tokens and checks them on every tool call.</p>
+      <p><strong>Issuing, on the production path</strong> (<code>tokens/post.rs</code>). The worker sends <code>{post_id, coworker, job_id}</code> with its Keycloak token. The service then:</p>
+      <ol>
+        <li>Checks the Keycloak token against the realm's published keys: signature, issuer, audience <code>run-token-service</code>, expiry, and that it was issued to <code>coworker-worker</code> (<code>worker_login.rs</code>).</li>
+        <li>Reads the coworker's current config. Paused or deleted: no token.</li>
+        <li>Reads the post from Mattermost with a 60-second internal gateway token (<code>get_post</code>), and runs the checks in the ladder above on Mattermost's record.</li>
+        <li>Claims the post: the first token creates <code>post-tokens/&lt;post&gt;.&lt;coworker&gt; = &lt;job&gt;|1</code> (create-only). Later tokens only for the same job, while its <code>job-status</code> isn't <code>done</code>, at most 3, counted up by compare-and-set so two requests at once can't both win (<a href="nats.html">NATS</a>).</li>
+        <li>Builds the claims: the asker's email from <code>whois</code>, the audience from <code>channel_info</code>, the scope and config version from the config, a new run id, expiry in 15 minutes.</li>
+        <li>Records <code>token_issued</code> in the audit log, then signs. A token that can't be recorded isn't handed out (503).</li>
+      </ol>
+      <p>The answer carries the token and what the run needs from the post: the question without the @mention, and the thread, both read from Mattermost just now. The eval path (<code>tokens/eval.rs</code>) replaces steps 1–4 with the signed eval context and shares steps 5–6.</p>
+      <p><strong>What's inside.</strong> A JWT signed with HMAC-SHA256 and <code>RUN_TOKEN_KEY</code> (<code>crates/core/src/token.rs</code>):</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Claim</th><th>What it says</th><th>Used by</th></tr></thead>
+        <tbody>
+          <tr><td><code>sub</code>, <code>email</code></td><td>Who asked: Mattermost username and email.</td><td>MCP servers: the email finds the asker's login in Gitea and Redmine (<a href="#identity">identity</a>).</td></tr>
+          <tr><td><code>act</code></td><td>The coworker answering.</td><td>Gateway: audit log, traces.</td></tr>
+          <tr><td><code>scope</code>, <code>config_version</code></td><td>What the coworker may touch, and which saved version that came from.</td><td>Gateway: which tools are listed and allowed, which channels and projects.</td></tr>
+          <tr><td><code>audience</code>, <code>home_channel</code></td><td>Who will see the reply: a DM, or a channel and whether it is public or private.</td><td>Gateway: private results are withheld from replies that reach other people.</td></tr>
+          <tr><td><code>freshness_threshold_days</code></td><td>When a source counts as stale.</td><td>Gateway: marks stale sources.</td></tr>
+          <tr><td><code>run_id</code>, <code>iat</code>, <code>exp</code></td><td>The run, and a 15-minute life.</td><td>Everyone: expiry; the audit log ties every call to the run.</td></tr>
+        </tbody>
+      </table></div>
+      <p><strong>Checking.</strong> The agent sends the token as <code>Authorization: Bearer</code> on every MCP call; the model never sees it.</p>
+      <ul>
+        <li><strong>Gateway</strong> (<code>tools/mod.rs</code>, <code>tools/call.rs</code>, <code>tools/policy.rs</code>): verifies the signature and expiry, refuses its own internal tokens, lists only the tools in the token's scope, and checks each call's tool, channel and project against it. The call is recorded before it is made, and the result is checked against the audience after.</li>
+        <li><strong>Each MCP server</strong> (<code>crates/mcp-servers/src/endpoint.rs</code>): verifies the same token again with the same key, so a call that went around the gateway still fails. It maps the token's email to the asker's login and calls the system as them: <code>Sudo:</code> in Gitea, <code>X-Redmine-Switch-User:</code> in Redmine.</li>
+        <li><strong>Gitea and Redmine</strong> then apply that person's own permissions. Kraki never sees more than the person who asked.</li>
+      </ul>
+      <p>Because the key is shared, any MCP server could also make a run token, not only check one. <a href="#auth-production">Before production</a> says how that changes.</p>
+
       <h3 id="auth-travels">What travels where</h3>
       <div class="table-wrap"><table>
         <thead><tr><th>Token or key</th><th>Made by</th><th>Kept by</th><th>Sent to</th><th>Valid for</th><th>Contains</th><th>Status</th></tr></thead>

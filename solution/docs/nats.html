@@ -266,7 +266,13 @@ h3.seq-part { margin-top: 22px; }
           <tr><th>Auditor</th><td></td><td><span class="uw">write</span></td><td><span class="ur">read</span></td><td></td><td></td><td></td><td></td><td></td><td></td><td><span class="uw">write</span></td></tr>
         </tbody>
       </table></div>
-      <p class="muted"><span class="uw">write</span> publishes or stores; <span class="ur">read</span> consumes, reads, watches or subscribes. Hover a row or a column to follow one service or one stream. The details are in the next table.</p>
+      <p class="muted"><span class="uw">write</span> publishes to a stream or stores a key; <span class="uw">publish</span> sends a core NATS message that nothing stores. Hover a row or a column to follow one service or one stream. The details are in the next table.</p>
+      <p>The three ways of reading differ in what happens to a message the service isn't there to receive:</p>
+      <ul>
+        <li><span class="ur">read</span>, on a stream (<code>RUNS</code>, <code>REPLIES</code>, <code>AUDIT</code>): a durable JetStream consumer. The service pulls messages and acks each one; NATS keeps a message until it is acked, so a service that was down picks up where it stopped, and one that dies mid-job gets the message again. On <code>RUNS</code> each job goes to one worker. On a bucket: a one-off get of a key's current value when it's needed, as workers and the gateway read <code>current.&lt;id&gt;</code> for every job or token.</li>
+        <li><span class="ur">subscribe</span> (<code>progress</code>): a plain core NATS subscription, no JetStream. Nothing is stored and nothing is acked; the connector gets a step only while it is connected. That's enough for a label like "Checking Redmine tickets" (<code>crates/connector/src/progress.rs</code>).</li>
+        <li><span class="ur">watch</span> (<code>coworker-configs</code>): a key-value watch on <code>current.&gt;</code>. NATS first sends the current values, then every change as it happens, so a new coworker's bot starts within seconds and a deleted one stops, without a restart (<code>crates/connector/src/bots.rs</code>).</li>
+      </ul>
       <p>And in words: what each one writes, what it reads, and what it waits for.</p>
       <div class="table-wrap">
         <table>

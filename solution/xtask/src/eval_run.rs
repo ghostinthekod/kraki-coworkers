@@ -44,6 +44,10 @@ pub(crate) struct EvalArgs<'a> {
 /// Returns true when every trial passed.
 pub(crate) fn eval(suite: &Suite, args: &EvalArgs) -> Result<bool> {
     ensure_env_file()?;
+    let missing = crate::bootstrap::missing_credentials();
+    if !missing.is_empty() {
+        anyhow::bail!("{} not in .env yet: start the stack once with `cargo xtask up`, which creates them", missing.join(", "));
+    }
     check_pins(args.config_versions)?;
     // Check the filter before building anything: it also decides the run's name.
     let config = std::fs::read_to_string(root().join(suite.host_config)).with_context(|| format!("reading {}", suite.host_config))?;

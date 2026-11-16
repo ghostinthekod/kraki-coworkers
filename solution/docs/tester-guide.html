@@ -255,7 +255,7 @@ dialog.lightbox img { display: block; max-width: 96vw; max-height: 94vh; border-
     <section id="start">
       <h2>Before you start</h2>
       <ol class="steps">
-        <li><b>The stack is up.</b> <code>cargo xtask up --observability</code>, then <code>cargo xtask bootstrap</code> once (see <a href="xtask.md">the xtask reference</a>). The model runs in Ollama on the same machine, so the machine must stay on.</li>
+        <li><b>The stack is up.</b> <code>cargo xtask up --observability</code>; the first start also creates the keys and the <code>@kraki</code> bot (see <a href="xtask.md">the xtask reference</a>). The model runs in Ollama on the same machine, so the machine must stay on.</li>
         <li><b>Open Mattermost</b> at <a href="http://localhost:8065">http://localhost:8065</a>. When a scenario has two people, use two browser windows (one of them private), so both stay signed in.</li>
         <li><b>Everyone's password</b> is <code>Foo-User-2026!</code> (documented in the README). <code>admin</code> uses <code>Foo-Admin-2026!</code>.</li>
       </ol>

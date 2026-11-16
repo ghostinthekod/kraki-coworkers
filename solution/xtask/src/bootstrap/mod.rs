@@ -27,14 +27,57 @@ use std::process::Command;
 /// The seed's documented admin password (README.md).
 pub(crate) const ADMIN_PASSWORD: &str = "Foo-Admin-2026!";
 
+/// The .env values that bootstrap makes, apart from the per-coworker bot tokens.
+const CREDENTIALS: &[&str] = &[
+    "MATTERMOST_TOKEN",
+    "GITEA_TOKEN",
+    "REDMINE_API_KEY",
+    "BOOKSTACK_TOKEN_ID",
+    "BOOKSTACK_TOKEN_SECRET",
+    "SETUP_SLASH_TOKENS",
+    "SETUP_STATE_KEY",
+    "AUDIT_OWNER_PASSWORD",
+    "AUDIT_WRITER_PASSWORD",
+    "AUDIT_READER_PASSWORD",
+    "AUDITOR_ADMINS",
+    "ALERTS_BOT_TOKEN",
+    "ALERTS_CHANNEL_ID",
+    "WORKER_CLIENT_SECRET",
+];
+
+/// `cargo xtask bootstrap`: makes what is missing (everything with `--force`), then says to
+/// restart the platform so it picks the values up.
 pub fn bootstrap(force: bool) -> Result<()> {
+    create_credentials(force)?;
+    println!("\nCredentials are in .env (gitignored). Restart the platform to pick them up: cargo xtask up");
+    Ok(())
+}
+
+/// Makes the credentials and the seed extras. Needs only the Foo stack running, so
+/// `cargo xtask up` calls it on a first start before the platform starts.
+pub(crate) fn create_credentials(force: bool) -> Result<()> {
     let need = |key: &str| force || env_get(key).is_none();
     system_credentials(&need)?;
     coworker_bots(&need)?;
     platform_secrets(&need)?;
-    seed_extras()?;
-    println!("\nCredentials are in .env (gitignored). Restart the platform to pick them up: cargo xtask up");
-    Ok(())
+    seed_extras()
+}
+
+/// Every credential bootstrap makes, the bot tokens included.
+fn credential_keys() -> Vec<String> {
+    let bots = BOTS.iter().map(|b| bot_token_key(b.coworker));
+    CREDENTIALS.iter().map(|k| k.to_string()).chain(bots).collect()
+}
+
+/// The credentials not in .env yet: any at all means the platform can't start.
+pub(crate) fn missing_credentials() -> Vec<String> {
+    credential_keys().into_iter().filter(|k| env_get(k).is_none()).collect()
+}
+
+/// Forgets the credentials, after `down --volumes` deleted the accounts and databases they
+/// belong to; the next `up` makes new ones.
+pub(crate) fn forget_credentials() -> Result<()> {
+    crate::settings::env_remove(&credential_keys())
 }
 
 /// Whether a .env value still has to be made (missing, or --force).

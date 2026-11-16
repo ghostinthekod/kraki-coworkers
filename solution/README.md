@@ -27,7 +27,7 @@ cargo xtask eval                 # one eval run of the default test set; exit co
                                  #   --config eng-api-gateway@3 runs a coworker's cases against a stored config version
 cargo xtask view                 # eval viewer on http://localhost:15600 over evaluation/eval-results/runs
 cargo xtask models               # download the injection classifier into models/ (once)
-cargo xtask bootstrap            # per-system keys for the MCP servers, plus the eval-only P5 wiki page (once)
+cargo xtask bootstrap            # the per-system keys again (the first `up` makes them); --force for new ones
 cargo xtask redteam run          # the pinned red-team suite (36 attacks), graded by code
 cargo xtask smoke                # 7 questions posted to @kraki in Mattermost as real users, answers checked
 cargo xtask smoke-setup          # /kraki create, edit, scope, pause, delete through real Mattermost; token refusals

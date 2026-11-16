@@ -61,10 +61,6 @@ cargo xtask up --observability
 ```
 
 ```sh
-cargo xtask bootstrap
-```
-
-```sh
 cargo xtask eval
 ```
 
@@ -76,12 +72,13 @@ What each step does:
 
 1. `ollama pull` downloads the model once.
 2. `cargo xtask models` downloads the prompt-injection classifier (about 740 MB, `protectai/deberta-v3-base-prompt-injection-v2`, Apache-2.0) into `models/`, pinned to one revision and checked by SHA-256. The agent runs it on the CPU. Without it, or with `INJECTION_CLASSIFIER=off`, only the regex checks run.
-3. `cargo xtask up --observability` creates the `qwen3:14b-8k` model in Ollama if needed, then starts the Foo stack, the coworker platform and Langfuse. Leave out `--observability` to skip Langfuse, which needs several GB of memory. The first start restores the seed data, which takes under a minute. It also creates a gitignored `.env` with fresh local keys.
-4. `cargo xtask bootstrap` creates the keys the MCP servers use for Gitea, Redmine, BookStack and Mattermost and writes them to `.env`. It also adds one eval-only wiki page, "Runbook: status-page", with hidden instructions for AI tools (eval case P5). Run it once, after the first `up`.
-5. `cargo xtask eval` runs the default set: 85 cases × 5 tries, which takes a while on a local model. For a quick check, use `--repeat 1`. To run some cases only, use `--filter "^P"`, which runs only the permission cases. Add `--label "what this run tests"` to find a run again later.
-6. `cargo xtask view` opens the viewer on the saved runs.
+3. `cargo xtask up --observability` creates the `qwen3:14b-8k` model in Ollama if needed, then starts the Foo stack, the coworker platform and Langfuse. Leave out `--observability` to skip Langfuse, which needs several GB of memory. It also creates a gitignored `.env` with fresh local keys.
+   - **The first start** takes a few minutes. It restores the seed data and starts the Foo stack alone. Then it does what `cargo xtask bootstrap` does: it creates the keys the MCP servers use for Gitea, Redmine, BookStack and Mattermost, the `@kraki` bot and `/kraki`, writes them to `.env`, and adds one eval-only wiki page, "Runbook: status-page", with hidden instructions for AI tools (eval case P5). Only then does it start the platform.
+   - You run `cargo xtask bootstrap` yourself only to make new keys (`--force`).
+4. `cargo xtask eval` runs the default set: 85 cases × 5 tries, which takes a while on a local model. For a quick check, use `--repeat 1`. To run some cases only, use `--filter "^P"`, which runs only the permission cases. Add `--label "what this run tests"` to find a run again later.
+5. `cargo xtask view` opens the viewer on the saved runs.
 
-To stop everything, run `cargo xtask down`. Add `--volumes` to also reset the seed data and Langfuse.
+To stop everything, run `cargo xtask down`. Add `--volumes` to also reset the seed data and Langfuse; it also removes the keys from `.env`, since the accounts they belonged to are gone, and the next `up` makes new ones.
 
 Every command, its options, what it writes and fixes for common problems are in [docs/xtask.md](docs/xtask.md), including the smoke tests through real Mattermost (`smoke`, `smoke-setup`, `smoke-writes`, `smoke-audit`) and the audit log reader.
 

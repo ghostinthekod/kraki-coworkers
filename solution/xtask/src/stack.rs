@@ -8,13 +8,34 @@ use anyhow::Result;
 pub(crate) fn up(observability: bool) -> Result<()> {
     ensure_env_file()?;
     crate::ollama::ensure_model(&model())?;
+    let missing = crate::bootstrap::missing_credentials();
+    if !missing.is_empty() {
+        first_start(&missing)?;
+    }
+    start_platform(observability)?;
+    print_ready(observability);
+    Ok(())
+}
+
+/// The platform needs credentials that only exist once the Foo stack runs: start the Foo stack
+/// alone, make them (what `cargo xtask bootstrap` does), so the platform starts with them.
+fn first_start(missing: &[String]) -> Result<()> {
+    step(&format!("First start: {} not in .env yet. Starting the Foo stack alone (restores the seed, ~1 min)", missing.join(", ")));
+    compose(&["up", "-d", "--wait"])?;
+    crate::bootstrap::create_credentials(false)
+}
+
+fn start_platform(observability: bool) -> Result<()> {
     let mut args = vec!["--profile", "platform"];
     if observability {
         args.extend(["--profile", "observability"]);
     }
     args.extend(["up", "-d", "--build", "--wait"]);
-    step("Starting the Foo stack and the coworker platform (first start restores the seed, ~1 min)");
-    compose(&args)?;
+    step("Starting the Foo stack and the coworker platform");
+    compose(&args)
+}
+
+fn print_ready(observability: bool) {
     println!("\nReady:");
     println!("  Mattermost  http://localhost:8065   admin / {ADMIN_PASSWORD}");
     println!("  Gitea       http://localhost:3000   foo-admin / {ADMIN_PASSWORD}");
@@ -24,8 +45,7 @@ pub(crate) fn up(observability: bool) -> Result<()> {
     if observability {
         println!("  Langfuse    {LANGFUSE_URL}   admin@foo.example / {ADMIN_PASSWORD} (or LANGFUSE_ADMIN_PASSWORD in .env)");
     }
-    println!("\nNext: cargo xtask eval, then cargo xtask view");
-    Ok(())
+    println!("\nNext: cargo xtask smoke, cargo xtask eval, then cargo xtask view");
 }
 
 pub(crate) fn down(volumes: bool) -> Result<()> {
@@ -33,7 +53,12 @@ pub(crate) fn down(volumes: bool) -> Result<()> {
     if volumes {
         args.push("-v");
     }
-    compose(&args)
+    compose(&args)?;
+    if volumes {
+        crate::bootstrap::forget_credentials()?;
+        println!("The volumes are gone, and with them the accounts the credentials in .env belonged to: removed them. The next `cargo xtask up` makes new ones.");
+    }
+    Ok(())
 }
 
 /// Writes `.env` on first use with a random eval key (shared by the agent and promptfoo).
@@ -56,11 +81,6 @@ pub(crate) fn ensure_env_file() -> Result<()> {
     // Signs run tokens between the gateway and the MCP servers (ADR 0001).
     if env_get("RUN_TOKEN_KEY").is_none() {
         env_set("RUN_TOKEN_KEY", &random())?;
-    }
-    let missing: Vec<&str> =
-        ["GITEA_TOKEN", "REDMINE_API_KEY", "BOOKSTACK_TOKEN_ID", "MATTERMOST_TOKEN"].into_iter().filter(|k| env_get(k).is_none()).collect();
-    if !missing.is_empty() {
-        println!("Note: {} not in .env yet; run `cargo xtask bootstrap` once the Foo stack is up.", missing.join(", "));
     }
     Ok(())
 }

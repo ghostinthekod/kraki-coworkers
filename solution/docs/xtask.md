@@ -36,10 +36,8 @@ talk to the running services over HTTP. Docker must be running and on `PATH`.
 **First start on a new machine**
 
 ```bash
-cargo xtask up --observability   # Foo stack, platform, OTel Collector, Langfuse; creates .env
 cargo xtask models               # the injection classifier (~740 MB, once)
-cargo xtask bootstrap            # credentials, bots, /kraki, alert channel; writes them to .env
-cargo xtask up --observability   # restart so the services pick up the new credentials
+cargo xtask up --observability   # Foo stack, then credentials, bots, /kraki (into .env), then the platform and Langfuse
 cargo xtask smoke                # is @kraki answering in Mattermost?
 ```
 
@@ -68,9 +66,8 @@ cargo xtask smoke-audit
 **Start over from the seed**
 
 ```bash
-cargo xtask down --volumes
-cargo xtask up --observability
-cargo xtask bootstrap --force
+cargo xtask down --volumes       # also removes the credentials from .env
+cargo xtask up --observability   # restores the seed and makes new credentials
 ```
 
 <a id="stack"></a>
@@ -91,8 +88,10 @@ Before starting, `up` creates the coworker model in Ollama when the repository h
 for it (`ollama/<name>-<tag>.Modelfile`, e.g. `qwen3:14b-8k`: `qwen3:14b` with an 8,192-token
 context; [models.md](models.md)). Only the base model must be pulled.
 
-The first start restores the seed data (about a minute). `up` also creates `.env` if it's
-missing (see [The `.env` file](#the-env-file)) and tells you which credentials are still
+`up` creates `.env` if it's missing (see [The `.env` file](#the-env-file)). **On the first
+start**, while `.env` has none of the credentials yet, it starts the Foo stack alone (restoring
+the seed data, about a minute), does what [`bootstrap`](#bootstrap) does, and only then starts
+the platform, so every service starts with its keys. It does the same whenever a credential is
 missing.
 
 ### `down`
@@ -101,12 +100,13 @@ Stops every container of every profile.
 
 | Option | What it does |
 |---|---|
-| `--volumes` | Also deletes the volumes: the Foo seed data, NATS (queue, configs, bot tokens) and Langfuse. The next `up` restores the seed; run `bootstrap --force` after it, because the old credentials no longer exist. |
+| `--volumes` | Also deletes the volumes: the Foo seed data, NATS (queue, configs, bot tokens) and Langfuse. It also removes the credentials from `.env`, because the accounts they belonged to no longer exist; the next `up` restores the seed and makes new ones. |
 
 ### `bootstrap`
 
 Creates everything the platform needs inside the Foo systems and writes the secrets to `.env`.
-Run it once after the first `up`, then restart with `up`. Idempotent: a credential already in
+The first `up` runs it for you, between the Foo stack and the platform. Run it yourself to
+make new credentials (`--force`), then restart with `up`. Idempotent: a credential already in
 `.env` is kept, and objects that already exist are reused.
 
 | Option | What it does |
@@ -368,10 +368,10 @@ Any other result exits with 1 and prints `error:` with the reason, so the comman
 
 | What you see | Why, and what to do |
 |---|---|
-| `Note: GITEA_TOKEN, … not in .env yet` | Run `cargo xtask bootstrap` once the stack is up, then `cargo xtask up` again. |
+| `GITEA_TOKEN, … not in .env yet: start the stack once with cargo xtask up` | An eval before the first start. Run `cargo xtask up`: it makes them. |
 | `Note: Langfuse is not running` | The run is kept locally only. Start it with `cargo xtask up --observability` if you want traces. |
 | `port 15600 is busy` | Another viewer is running: stop it, or `cargo xtask view --port 15601`. |
 | `failed to remove … xtask.exe` (Windows) | A running `cargo xtask view` or eval holds the program file. Stop it, then retry. |
 | A smoke test times out | The model may be slow or down: is Ollama running with `LLM_MODEL` pulled? `docker compose -p kraki logs agent-worker` shows what the workers do. |
-| `/kraki` says the command isn't set up | `SETUP_SLASH_TOKENS` is empty: run `cargo xtask bootstrap` and restart with `up`. |
-| Everything is broken after `down --volumes` | The old credentials are gone with the volumes: `cargo xtask bootstrap --force`, then `up`. |
+| `/kraki` says the command isn't set up | `SETUP_SLASH_TOKENS` is empty: run `cargo xtask up`, which makes missing credentials. |
+| Everything is broken after the volumes were deleted some other way (`docker volume rm`, an `.env` from before) | `.env` still holds credentials for accounts that are gone: `cargo xtask bootstrap --force`, then `up`. (`cargo xtask down --volumes` removes them itself.) |

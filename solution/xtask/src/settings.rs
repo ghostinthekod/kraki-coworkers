@@ -37,6 +37,15 @@ pub(crate) fn env_set(key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
+/// Removes the lines of these keys from `.env`, if it exists.
+pub(crate) fn env_remove(keys: &[String]) -> Result<()> {
+    let path = root().join(".env");
+    let Ok(text) = std::fs::read_to_string(&path) else { return Ok(()) };
+    let kept: Vec<&str> = text.lines().filter(|l| !keys.iter().any(|k| l.starts_with(&format!("{k}=")))).collect();
+    std::fs::write(&path, kept.join("\n") + "\n")?;
+    Ok(())
+}
+
 /// The coworker model: LLM_MODEL from the environment or .env, else the default.
 pub(crate) fn model() -> String {
     var("LLM_MODEL").unwrap_or_else(|| {

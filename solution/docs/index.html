@@ -236,10 +236,8 @@ footer { margin-top: 48px; color: var(--muted); font-size: 13.5px; border-top: 1
         <div class="cmd"><code>ollama pull qwen3:14b</code><button class="copy" type="button">Copy</button></div></li>
       <li><strong>Download the injection classifier</strong> once (about 740 MB, pinned and checksummed).
         <div class="cmd"><code>cargo xtask models</code><button class="copy" type="button">Copy</button></div></li>
-      <li><strong>Start the Foo stack, the platform and Langfuse.</strong> The first start restores the seed data; drop <code>--observability</code> to skip Langfuse.
+      <li><strong>Start the Foo stack, the platform and Langfuse.</strong> The first start takes a few minutes: it restores the seed data, creates the keys for each system and the <code>@kraki</code> bot (writing them to <code>.env</code>), then starts the platform with them. Later starts take seconds. Drop <code>--observability</code> to skip Langfuse.
         <div class="cmd"><code>cargo xtask up --observability</code><button class="copy" type="button">Copy</button></div></li>
-      <li><strong>Create the per-system keys</strong> and the <code>@kraki</code> bot, once, after the first start.
-        <div class="cmd"><code>cargo xtask bootstrap</code><button class="copy" type="button">Copy</button></div></li>
       <li><strong>Check it end to end</strong> through real Mattermost: questions as real users, answers checked.
         <div class="cmd"><code>cargo xtask smoke</code><button class="copy" type="button">Copy</button></div></li>
       <li><strong>Run the evals and look at them.</strong> A full run takes about an hour on a local GPU; <code>--repeat 1</code> is quicker. The viewer already holds our 51 runs, so you can compare yours with them.

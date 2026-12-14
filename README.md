@@ -31,6 +31,6 @@ docker compose -p kraki down -v
 
 ## The coworker platform
 
-Everything for the coworker platform is in [solution/](solution/README.md): the coworker platform
+Everything for it is in [solution/](solution/README.md): the coworker platform
 (Rust services, evals, docs, the Kraki app). Start it with `cargo xtask up` from `solution/`;
 it brings up this stack too. The files at the root are the Foo Corp stack.
